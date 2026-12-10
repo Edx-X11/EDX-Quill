@@ -3,5 +3,5 @@
 version = 3
 
 [[package]]
-name = "my-project"
+name = "note-keeping"
 version = "0.1.0"
