@@ -1,0 +1,111 @@
+package io.github.edxx11.quill.io;
+
+import io.github.edxx11.quill.Samples;
+import io.github.edxx11.quill.model.Align;
+import io.github.edxx11.quill.model.Block;
+import io.github.edxx11.quill.model.Doc;
+import io.github.edxx11.quill.model.Mark;
+import io.github.edxx11.quill.model.Style;
+import org.junit.jupiter.api.Test;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Random;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/** Word 97–2003 (.doc), and RTF or HTML saved with a .doc name. */
+class LegacyWordTest {
+
+    /** The same document saved by LibreOffice as Word 97 and as RTF reads the same as the .docx original. */
+    @Test
+    void readsWord97AndRtfLikeTheOriginal() throws IOException {
+        Doc docx = DocxReader.read(new java.io.ByteArrayInputStream(Samples.resource("corpus.docx")));
+        for (String name : List.of("corpus.doc", "corpus-rtf.doc")) {
+            Doc d = DocReader.read(Samples.resource(name));
+            assertEquals(texts(docx), texts(d), name + ": same words, same paragraphs");
+            List<Block> b = d.body();
+            assertEquals(Style.TITLE, ((Block.Para) b.get(0)).style(), name);
+            assertEquals(Style.HEADING1, ((Block.Para) b.get(1)).style(), name);
+            assertEquals(Style.HEADING2, ((Block.Para) b.get(3)).style(), name);
+            assertEquals(Style.BULLET, ((Block.Para) b.get(4)).style(), name);
+            assertEquals(Style.NUMBERED, ((Block.Para) b.get(6)).style(), name);
+            assertEquals(Align.CENTER, ((Block.Para) b.get(8)).align(), name);
+            assertEquals(Style.QUOTE, ((Block.Para) b.get(9)).style(), name);
+            Block.Para marks = (Block.Para) b.get(2);
+            assertTrue(marks.runs().stream().anyMatch(r -> r.text().equals("bold") && r.has(Mark.BOLD)), name);
+            assertTrue(marks.runs().stream().anyMatch(r -> r.text().equals("italic") && r.has(Mark.ITALIC)), name);
+            assertTrue(marks.runs().stream().anyMatch(r -> r.text().equals("under") && r.has(Mark.UNDERLINE)), name);
+            assertTrue(marks.runs().stream().anyMatch(r -> r.text().equals("struck") && r.has(Mark.STRIKE)), name);
+            assertTrue(b.get(10) instanceof Block.Table t && t.rows().size() == 2 && t.columns() == 3, name + " table");
+            assertTrue(b.stream().anyMatch(x -> x instanceof Block.PageBreak), name + " page break");
+        }
+    }
+
+    private static List<String> texts(Doc d) {
+        return Arrays.stream(d.plainText().split("\n")).filter(s -> !s.equals("\f")).toList();
+    }
+
+    @Test
+    void htmlSavedAsDocOpensAsText() throws IOException {
+        byte[] html = "<html><head><style>p{}</style><title>T</title></head><body><h1>Big</h1><p>Hello &amp; welcome&nbsp;here</p><li>item</li></body></html>"
+                .getBytes(StandardCharsets.UTF_8);
+        Doc d = DocReader.read(html);
+        assertEquals(List.of("Big", "Hello & welcome here", "item"), d.body().stream().map(b -> ((Block.Para) b).text()).toList());
+        assertEquals("T", d.meta().title());
+        assertEquals(Style.HEADING1, ((Block.Para) d.body().get(0)).style());
+    }
+
+    @Test
+    void notAWordFile() {
+        IOException e = assertThrows(IOException.class, () -> DocReader.read("just some words".getBytes(StandardCharsets.UTF_8)));
+        assertTrue(e.getMessage().contains("doesn't look like a Word document"));
+    }
+
+    @Test
+    void encryptedFilesSaySo() throws IOException {
+        byte[] doc = Samples.resource("corpus.doc").clone();
+        // find the WordDocument stream's FIB in the file and set its "encrypted" flag
+        int at = indexOf(doc, new byte[]{(byte) 0xEC, (byte) 0xA5});
+        assertTrue(at > 0);
+        doc[at + 0x0B] |= 0x01;
+        IOException e = assertThrows(IOException.class, () -> DocReader.read(doc));
+        assertTrue(e.getMessage().contains("password"), e.getMessage());
+    }
+
+    private static int indexOf(byte[] hay, byte[] needle) {
+        outer:
+        for (int i = 512; i < hay.length - needle.length; i += 512) {
+            for (int j = 0; j < needle.length; j++) if (hay[i + j] != needle[j]) continue outer;
+            return i;
+        }
+        return -1;
+    }
+
+    /** Damaged files must fail politely: an IOException with a message, never a crash or a hang. */
+    @Test
+    void damagedFilesFailPolitely() throws IOException {
+        Random random = new Random(20261211);
+        for (String name : List.of("corpus.doc", "corpus-rtf.doc", "corpus.docx", "corpus-libreoffice.docx")) {
+            byte[] good = Samples.resource(name);
+            for (int round = 0; round < 150; round++) {
+                byte[] bad = good.clone();
+                int flips = 1 + random.nextInt(40);
+                for (int i = 0; i < flips; i++) bad[random.nextInt(bad.length)] = (byte) random.nextInt(256);
+                if (round % 10 == 0) bad = Arrays.copyOf(bad, random.nextInt(bad.length));
+                byte[] input = bad;
+                long start = System.nanoTime();
+                try {
+                    Formats.read(input, name);
+                } catch (IOException expected) {
+                    assertTrue(expected.getMessage() != null, name + " round " + round);
+                } catch (RuntimeException | StackOverflowError e) {
+                    fail(name + " round " + round + " threw " + e);
+                }
+                assertTrue(System.nanoTime() - start < 5_000_000_000L, name + " round " + round + " took too long");
+            }
+        }
+    }
+}

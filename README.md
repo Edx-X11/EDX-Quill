@@ -1,15 +1,74 @@
-# Note Keeping Program
+<p align="center"><img src="docs/edx-quill-icon.png" alt="EDX Quill icon" width="96"></p>
 
-This program allows the user to add notes with an index and content. The user can add notes indefinitely until they choose to stop by typing 'exit'. The program then displays the added notes and exports them to a text file named 'notes.txt'.
+<h1 align="center">EDX Quill</h1>
 
-## How to run
+<p align="center">A document editor for Windows and Linux, themed with <a href="https://github.com/Edx-X11/E_DX-Rose">E_DX Rose</a>.<br>
+Opens Word documents (.docx and the old .doc), text and JSON. Saves Word, text and JSON. Packs documents into <a href="https://github.com/Edx-X11/rbi">RBI crates</a>.</p>
 
-You need [Rust](https://rustup.rs/) installed (Arch: `sudo pacman -S rust`).
+<p align="center">
+<a href="https://github.com/Edx-X11/EDX-Quill/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/Edx-X11/EDX-Quill?style=for-the-badge&labelColor=160c12&color=e7a3ad&label=download"></a>
+<a href="https://github.com/Edx-X11/EDX-Quill/actions/workflows/ci.yml"><img alt="Build" src="https://img.shields.io/github/actions/workflow/status/Edx-X11/EDX-Quill/ci.yml?branch=main&style=for-the-badge&labelColor=160c12&color=8fd6a5&label=build"></a>
+<a href="https://github.com/Edx-X11/EDX-Quill/wiki"><img alt="Wiki" src="https://img.shields.io/badge/wiki-read%20me-f3c1c9?style=for-the-badge&labelColor=160c12"></a>
+</p>
+
+![EDX Quill on Night paper](docs/screenshot-night-paper.png)
+
+## Download
+
+Get the newest version from **[Releases](https://github.com/Edx-X11/EDX-Quill/releases/latest)**. Java is built in, so there's nothing else to install.
+
+| System | File | How |
+|---|---|---|
+| Windows 10 and 11 | `EDX-Quill-…-windows-x64.msi` | Double-click it. No admin password needed. EDX Quill appears in the Start menu. |
+| Windows, no install | `EDX-Quill-…-windows-x64-portable.zip` | Unzip anywhere and run `EDX Quill.exe`. |
+| Linux, any distribution | `EDX-Quill-…-x86_64.AppImage` | Make it executable (`chmod +x`, or Properties → Allow executing), then double-click it. |
+| Debian, Ubuntu, Mint | `edx-quill_…_amd64.deb` | `sudo apt install ./edx-quill_…_amd64.deb` |
+| Anything with Java 21 | `edx-quill-….jar` | `java -jar edx-quill-….jar` |
+
+Every release lists a `SHA256SUMS` file to check downloads with.
+
+## What it does
+
+- **Opens** `.docx`, `.doc` (Word 97–2003, plus RTF and web pages saved with a `.doc` name), `.txt` and `.json`, and the documents inside `.rbicrate` files.
+- **Saves** `.docx` (opens in Word, LibreOffice and Google Docs), `.txt` and `.json`. It tells you before plain text would drop formatting.
+- **Exports** to an RBI crate: the document as `.docx`, EDX Quill JSON and `.txt`, each with a SHA-256 checksum. `rbi crate open` and double-click both work on it.
+- **Writes** with title, three heading levels, quotes, code blocks, bulleted and numbered lists (nested, with Tab), bold, italic, underline, strikethrough, inline code, links, tables, page breaks, and four alignments.
+- **Helps you find your way**: an outline of your headings, find and replace (match case, whole words, regex), a command palette (`Ctrl+Shift+P`) and Word's keyboard shortcuts.
+- **Keeps your work safe**: saves never half-write a file, and unsaved work is kept every 30 seconds and offered back if EDX Quill or the computer stops unexpectedly.
+- **Looks after your eyes**: Night paper or White paper (`Ctrl+Shift+T`), zoom from 50% to 300%, and pages the real size of A4 or Letter with markers where each printed page starts.
+
+Typing `#`, `##`, `###`, `-`, `1.` or `>` and a space at the start of a line makes a heading, list or quote, like Markdown.
+
+![EDX Quill on White paper](docs/screenshot-white-paper.png)
+
+## Command line
 
 ```bash
-cargo run --release
+edx-quill report.docx                       # open files in the editor
+edx-quill --convert old.doc new.docx        # convert: .docx, .txt, .json or .rbicrate, from the name
+edx-quill --text notes.docx                 # print the text
+edx-quill --json notes.docx                 # print the document as EDX Quill JSON
 ```
 
-See `example notes.txt` for what the output looks like.
+## How well does it handle Word files?
 
-Author: EDX
+Text, paragraphs, headings, lists, bold/italic/underline/strikethrough, alignment, links, tables and page breaks come through both ways. Pictures show as `[image]`, and headers, footers, footnotes, comments, tracked changes and text colours aren't kept. The [File formats](https://github.com/Edx-X11/EDX-Quill/wiki/File-Formats) page has the details for every format.
+
+## Building it yourself
+
+You need JDK 21 and Maven:
+
+```bash
+mvn verify                      # build and run the tests
+java -jar target/edx-quill.jar  # start it
+```
+
+The release workflow builds the installers with `jpackage` (and `appimagetool` for the AppImage) on every change to `main`. See [Building and contributing](https://github.com/Edx-X11/EDX-Quill/wiki/Building-and-Contributing).
+
+## History
+
+This repository started as **Note-Keeping**, a small Rust program that collected numbered notes and wrote them to `notes.txt`. That code is still in the git history. EDX Quill replaces it as a full desktop app.
+
+## Licence
+
+MIT. See [LICENSE](LICENSE). Made by EDX ([Edx-X11](https://github.com/Edx-X11)).

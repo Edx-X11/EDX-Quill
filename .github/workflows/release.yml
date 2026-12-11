@@ -1,0 +1,75 @@
+name: Release
+
+# Every change to EDX Quill on main becomes a release with installers for Windows and Linux.
+# Versions are <series>.<build>: the series (e.g. 1.0) is <revision> in pom.xml.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - 'pom.xml'
+      - 'packaging/**'
+      - '.github/workflows/release.yml'
+      - '.github/workflows/package.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        run: |
+          series=$(sed -n 's:.*<revision>\(.*\)</revision>.*:\1:p' pom.xml | head -1 | sed 's/-dev$//')
+          [ -n "$series" ] || { echo "No <revision> in pom.xml"; exit 1; }
+          echo "version=$series.${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
+
+  package:
+    needs: version
+    uses: ./.github/workflows/package.yml
+    with:
+      version: ${{ needs.version.outputs.version }}
+
+  publish:
+    needs: [version, package]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - name: Gather the files
+        run: |
+          mkdir -p release
+          cp artifacts/packages-linux/* artifacts/packages-windows/* release/
+          cp artifacts/jar/edx-quill.jar "release/edx-quill-${{ needs.version.outputs.version }}.jar"
+          (cd release && sha256sum * > SHA256SUMS && cat SHA256SUMS)
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v="${{ needs.version.outputs.version }}"
+          cat > notes.md <<NOTES
+          ## Download
+
+          | System | File |
+          |---|---|
+          | Windows 10 and 11 | \`EDX-Quill-$v-windows-x64.msi\` (installer, no admin needed) or \`...-portable.zip\` |
+          | Linux, any distribution | \`EDX-Quill-$v-x86_64.AppImage\`: make it executable and double-click it |
+          | Debian, Ubuntu, Mint | \`edx-quill_${v}_amd64.deb\` |
+          | Anywhere with Java 21 | \`edx-quill-$v.jar\`: \`java -jar edx-quill-$v.jar\` |
+
+          Java is included in every download except the .jar. Check a download with \`sha256sum -c SHA256SUMS\`.
+          The [wiki](https://github.com/${GITHUB_REPOSITORY}/wiki) explains everything else.
+
+          NOTES
+          gh release create "v$v" release/* --title "EDX Quill $v" --notes-file notes.md --generate-notes --latest

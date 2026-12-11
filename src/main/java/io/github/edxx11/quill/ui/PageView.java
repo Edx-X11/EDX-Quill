@@ -1,0 +1,207 @@
+package io.github.edxx11.quill.ui;
+
+import io.github.edxx11.quill.model.Doc;
+
+import javax.swing.BorderFactory;
+import javax.swing.JPanel;
+import javax.swing.Scrollable;
+import javax.swing.SwingConstants;
+import javax.swing.text.BadLocationException;
+import javax.swing.text.Element;
+import java.awt.BasicStroke;
+import java.awt.BorderLayout;
+import java.awt.Color;
+import java.awt.Dimension;
+import java.awt.Font;
+import java.awt.Graphics;
+import java.awt.Graphics2D;
+import java.awt.GridBagConstraints;
+import java.awt.GridBagLayout;
+import java.awt.Insets;
+import java.awt.Rectangle;
+import java.awt.RenderingHints;
+import java.awt.geom.Rectangle2D;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * The page on its backdrop: a sheet the size of the real paper (A4 or Letter, at the current zoom) with the
+ * document's margins, a soft shadow, and markers in the margin where each new page will start when printed.
+ */
+public final class PageView extends JPanel implements Scrollable {
+
+    private final EditorPane editor;
+    private final Sheet sheet = new Sheet();
+    private Theme.Paper paper;
+    private float zoom;
+    private Doc.Meta meta;
+    /** Where pages start, in editor coordinates; worked out when the layout changes. */
+    private final List<Integer> pageStarts = new ArrayList<>();
+
+    public PageView(EditorPane editor, Theme.Paper paper, float zoom, Doc.Meta meta) {
+        super(new GridBagLayout());
+        this.editor = editor;
+        sheet.setLayout(new BorderLayout());
+        sheet.add(editor, BorderLayout.CENTER);
+        GridBagConstraints c = new GridBagConstraints();
+        c.anchor = GridBagConstraints.NORTH;
+        c.weightx = 1;
+        c.weighty = 1;
+        c.insets = new Insets(28, 24, 48, 24);
+        add(sheet, c);
+        configure(paper, zoom, meta);
+    }
+
+    public void configure(Theme.Paper paper, float zoom, Doc.Meta meta) {
+        this.paper = paper;
+        this.zoom = zoom;
+        this.meta = meta;
+        setBackground(paper.backdrop);
+        sheet.setBackground(paper.page);
+        int m = marginPx();
+        sheet.setBorder(BorderFactory.createEmptyBorder(m, m, m, m));
+        // (no editor.setForeground: Swing would record that as a change to the document; paragraphs carry colour)
+        revalidate();
+        repaint();
+    }
+
+    public int pageWidthPx() {
+        return Math.round(meta.pageSize().widthTwips / 1440f * 96f * zoom);
+    }
+
+    public int pageHeightPx() {
+        return Math.round(meta.pageSize().heightTwips / 1440f * 96f * zoom);
+    }
+
+    public int marginPx() {
+        return Math.round(meta.marginTwips() / 1440f * 96f * zoom);
+    }
+
+    /** Width available for text inside the margins. */
+    public int contentWidthPx() {
+        return pageWidthPx() - 2 * marginPx();
+    }
+
+    public int pages() {
+        return Math.max(1, pageStarts.size());
+    }
+
+    /** The page the given editor position is on, from 1. */
+    public int pageAt(int y) {
+        int n = 1;
+        for (int i = 1; i < pageStarts.size(); i++) if (y >= pageStarts.get(i)) n = i + 1;
+        return n;
+    }
+
+    /** Works out the page starts: every printable-height of text, and after every page break. */
+    public void paginate() {
+        pageStarts.clear();
+        pageStarts.add(0);
+        int printable = Math.max(100, pageHeightPx() - 2 * marginPx());
+        List<int[]> breaks = new ArrayList<>();   // {top, bottom} of each page break block
+        QuillDocument doc = editor.quillDocument();
+        Element root = doc.getDefaultRootElement();
+        try {
+            for (int i = 0; i < root.getElementCount(); i++) {
+                Element para = root.getElement(i);
+                if (QuillDocument.blockOf(para) instanceof Blocks.PageBreak) {
+                    Rectangle2D r = editor.modelToView2D(para.getStartOffset());
+                    if (r != null) breaks.add(new int[]{(int) r.getY(), (int) (r.getY() + r.getHeight())});
+                }
+            }
+        } catch (BadLocationException | RuntimeException e) {
+            // layout not ready yet
+        }
+        int height = editor.getHeight();
+        int start = 0;
+        int b = 0;
+        while (true) {
+            int next = start + printable;
+            if (b < breaks.size() && breaks.get(b)[0] < next) {
+                next = breaks.get(b)[1];
+                b++;
+            }
+            if (next >= height || pageStarts.size() > 10_000) break;
+            pageStarts.add(next);
+            start = next;
+        }
+        repaint();
+    }
+
+    @Override
+    protected void paintComponent(Graphics g) {
+        super.paintComponent(g);
+        Graphics2D g2 = (Graphics2D) g.create();
+        g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+        Rectangle s = sheet.getBounds();
+        for (int i = 1; i <= 8; i++) {
+            g2.setColor(new Color(0, 0, 0, 30 - i * 3));
+            g2.fillRoundRect(s.x - i + 2, s.y - i + 5, s.width + 2 * i - 4, s.height + 2 * i - 2, 6 + i, 6 + i);
+        }
+        g2.dispose();
+    }
+
+    /** The sheet of paper. Draws the page-start markers in its margins. */
+    private final class Sheet extends JPanel {
+        @Override
+        public Dimension getPreferredSize() {
+            Dimension d = super.getPreferredSize();
+            return new Dimension(pageWidthPx(), Math.max(d.height, pageHeightPx()));
+        }
+
+        @Override
+        public Dimension getMinimumSize() {
+            return getPreferredSize();
+        }
+
+        @Override
+        protected void paintChildren(Graphics g) {
+            super.paintChildren(g);
+            if (pageStarts.size() < 2) return;
+            Graphics2D g2 = (Graphics2D) g.create();
+            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+            int m = marginPx();
+            g2.setFont(Theme.ui(Font.PLAIN, Math.max(9, 10 * zoom)));
+            for (int i = 1; i < pageStarts.size(); i++) {
+                int y = m + pageStarts.get(i);
+                g2.setColor(paper.rule);
+                g2.setStroke(new BasicStroke(1f, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER, 1f, new float[]{3f, 3f}, 0f));
+                g2.drawLine(0, y, m - 8, y);
+                g2.drawLine(getWidth() - m + 8, y, getWidth(), y);
+                g2.setColor(paper.faint);
+                String label = String.valueOf(i + 1);
+                int w = g2.getFontMetrics().stringWidth(label);
+                g2.drawString(label, getWidth() - m / 2 - w / 2, y - 4);
+            }
+            g2.dispose();
+        }
+    }
+
+    // ------------------------------------------------------------------------------------- scrolling
+
+    @Override
+    public Dimension getPreferredScrollableViewportSize() {
+        return getPreferredSize();
+    }
+
+    @Override
+    public int getScrollableUnitIncrement(Rectangle visible, int orientation, int direction) {
+        return orientation == SwingConstants.VERTICAL ? Math.round(24 * zoom) : 24;
+    }
+
+    @Override
+    public int getScrollableBlockIncrement(Rectangle visible, int orientation, int direction) {
+        return orientation == SwingConstants.VERTICAL ? visible.height - 48 : visible.width - 48;
+    }
+
+    @Override
+    public boolean getScrollableTracksViewportWidth() {
+        return getParent() != null && getParent().getWidth() > getPreferredSize().width;
+    }
+
+    @Override
+    public boolean getScrollableTracksViewportHeight() {
+        return getParent() != null && getParent().getHeight() > getPreferredSize().height;
+    }
+}

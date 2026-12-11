@@ -1,0 +1,163 @@
+name: Package
+
+# Builds EDX Quill and its installers for one version. Used by CI (to check every change still packages)
+# and by Release (to publish). Windows: .msi installer and a portable .zip. Linux: AppImage, .deb and .tar.gz.
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: Numeric version, e.g. 1.0.12
+        required: true
+        type: string
+
+jobs:
+  jar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Build and test
+        run: |
+          # Maven Central sometimes turns busy builds away (429): wait and try again
+          for attempt in 1 2 3; do
+            mvn -B -ntp -Drevision=${{ inputs.version }} verify && exit 0
+            echo "Build attempt $attempt failed; retrying in 30 seconds"; sleep 30
+          done
+          exit 1
+      - name: Check the jar knows its version
+        run: |
+          got=$(java -jar target/edx-quill.jar --version)
+          echo "$got"
+          [ "$got" = "EDX Quill ${{ inputs.version }}" ] || { echo "Wrong version in the jar"; exit 1; }
+      - name: Convert the samples with the built jar
+        run: |
+          for f in src/test/resources/samples/*; do java -jar target/edx-quill.jar --convert "$f" "/tmp/$(basename "$f").docx"; done
+      - name: Make the icons
+        run: java -Djava.awt.headless=true -cp target/edx-quill.jar io.github.edxx11.quill.ui.IconExport target/icons
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jar
+          path: |
+            target/edx-quill.jar
+            target/icons/
+          retention-days: 7
+
+  linux:
+    needs: jar
+    runs-on: ubuntu-22.04   # oldest supported glibc, so the AppImage runs on older distributions too
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/download-artifact@v4
+        with:
+          name: jar
+          path: target
+      - name: App image (Java included)
+        run: |
+          mkdir -p build/input
+          cp target/edx-quill.jar build/input/
+          jpackage --type app-image --name edx-quill --dest build \
+            --input build/input --main-jar edx-quill.jar --main-class io.github.edxx11.quill.Main \
+            --app-version "${{ inputs.version }}" --vendor "EDX (Edx-X11)" \
+            --description "EDX Quill document editor" --icon target/icons/edx-quill-256.png \
+            --add-modules java.base,java.desktop,java.xml,java.prefs,jdk.charsets,jdk.localedata,jdk.accessibility,jdk.unsupported.desktop,jdk.zipfs \
+            --jlink-options "--strip-debug --no-man-pages --no-header-files --compress=zip-6" \
+            --java-options "-Dawt.useSystemAAFontSettings=lcd" --java-options "-Dswing.aatext=true"
+          ls build/edx-quill/bin
+          build/edx-quill/bin/edx-quill --version
+      - name: AppImage
+        run: |
+          APPDIR=build/EDX_Quill.AppDir
+          mkdir -p "$APPDIR/usr/share/applications" "$APPDIR/usr/share/icons/hicolor/256x256/apps" "$APPDIR/usr/share/metainfo"
+          cp -r build/edx-quill/. "$APPDIR/usr/"
+          cp packaging/linux/AppRun "$APPDIR/AppRun"
+          chmod +x "$APPDIR/AppRun"
+          cp packaging/linux/edx-quill.desktop "$APPDIR/edx-quill.desktop"
+          cp packaging/linux/edx-quill.desktop "$APPDIR/usr/share/applications/"
+          cp packaging/linux/io.github.edxx11.quill.metainfo.xml "$APPDIR/usr/share/metainfo/"
+          cp target/icons/edx-quill-256.png "$APPDIR/edx-quill.png"
+          cp target/icons/edx-quill-256.png "$APPDIR/.DirIcon"
+          cp target/icons/edx-quill-256.png "$APPDIR/usr/share/icons/hicolor/256x256/apps/edx-quill.png"
+          curl -fsSL -o appimagetool https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          chmod +x appimagetool
+          mkdir -p dist
+          ARCH=x86_64 ./appimagetool --appimage-extract-and-run --no-appstream "$APPDIR" "dist/EDX-Quill-${{ inputs.version }}-x86_64.AppImage"
+          chmod +x dist/*.AppImage
+          "dist/EDX-Quill-${{ inputs.version }}-x86_64.AppImage" --appimage-extract-and-run --version
+      - name: Debian package
+        run: |
+          mkdir -p build/resources
+          cp packaging/linux/deb.desktop build/resources/edx-quill.desktop   # jpackage fills in the launcher and icon paths
+          jpackage --type deb --app-image build/edx-quill --name edx-quill --dest dist \
+            --app-version "${{ inputs.version }}" --vendor "EDX (Edx-X11)" --about-url https://github.com/Edx-X11/EDX-Quill \
+            --description "EDX Quill: a document editor for .docx, .doc, .txt and .json files" \
+            --icon target/icons/edx-quill-256.png --resource-dir build/resources \
+            --linux-package-name edx-quill --linux-shortcut --linux-menu-group Office --linux-app-category editors \
+            --linux-deb-maintainer "edx-x11@users.noreply.github.com"
+          ls -la dist
+          dpkg-deb -c dist/*.deb | grep -E "bin/edx-quill|\.desktop" || true
+      - name: Portable tar.gz
+        run: tar -C build -czf "dist/EDX-Quill-${{ inputs.version }}-linux-x86_64.tar.gz" edx-quill
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages-linux
+          path: dist/*
+          retention-days: 14
+
+  windows:
+    needs: jar
+    runs-on: windows-2022   # has the WiX 3 toolset jpackage 21 uses for .msi files
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/download-artifact@v4
+        with:
+          name: jar
+          path: target
+      - name: App image (Java included)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force build/input | Out-Null
+          Copy-Item target/edx-quill.jar build/input/
+          jpackage --type app-image --name "EDX Quill" --dest build `
+            --input build/input --main-jar edx-quill.jar --main-class io.github.edxx11.quill.Main `
+            --app-version "${{ inputs.version }}" --vendor "EDX (Edx-X11)" `
+            --description "EDX Quill document editor" --icon target/icons/edx-quill.ico `
+            --add-modules java.base,java.desktop,java.xml,java.prefs,jdk.charsets,jdk.localedata,jdk.accessibility,jdk.unsupported.desktop,jdk.zipfs `
+            --jlink-options "--strip-debug --no-man-pages --no-header-files --compress=zip-6"
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Get-ChildItem "build/EDX Quill"
+      - name: Check it starts (command-line mode)
+        shell: pwsh
+        run: |
+          $out = & "build/EDX Quill/runtime/bin/java.exe" -cp "build/EDX Quill/app/edx-quill.jar" io.github.edxx11.quill.Main --version
+          Write-Output $out
+          if ($out -ne "EDX Quill ${{ inputs.version }}") { exit 1 }
+      - name: Installer (.msi)
+        shell: pwsh
+        run: |
+          jpackage --type msi --app-image "build/EDX Quill" --name "EDX Quill" --dest dist `
+            --app-version "${{ inputs.version }}" --vendor "EDX (Edx-X11)" `
+            --description "EDX Quill document editor" --about-url https://github.com/Edx-X11/EDX-Quill `
+            --win-menu --win-menu-group "EDX" --win-shortcut --win-shortcut-prompt --win-dir-chooser --win-per-user-install `
+            --win-upgrade-uuid 6f0b8a43-2c1e-4f6e-9d0e-3b7c5a1e9d42
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Rename-Item "dist/EDX Quill-${{ inputs.version }}.msi" "EDX-Quill-${{ inputs.version }}-windows-x64.msi"
+      - name: Portable zip
+        shell: pwsh
+        run: Compress-Archive -Path "build/EDX Quill" -DestinationPath "dist/EDX-Quill-${{ inputs.version }}-windows-x64-portable.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages-windows
+          path: dist/*
+          retention-days: 14

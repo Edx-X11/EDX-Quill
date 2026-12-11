@@ -1,0 +1,101 @@
+package io.github.edxx11.quill;
+
+import io.github.edxx11.quill.io.Formats;
+import io.github.edxx11.quill.io.QuillJson;
+import io.github.edxx11.quill.model.Doc;
+
+import java.io.IOException;
+import java.io.PrintStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+
+/**
+ * Starts EDX Quill. With no arguments, or with files, opens the editor. A few command-line jobs work without a
+ * window: converting between formats and printing a document's text or structure.
+ */
+public final class Main {
+
+    public static final String NAME = "EDX Quill";
+    public static final String VERSION = Optional.ofNullable(Main.class.getPackage().getImplementationVersion()).orElse("dev");
+
+    private Main() {
+    }
+
+    public static void main(String[] args) {
+        int code = cli(List.of(args), System.out, System.err);
+        if (code >= 0) {
+            System.exit(code);
+            return;
+        }
+        List<Path> files = new ArrayList<>();
+        for (String a : args) if (!a.startsWith("--")) files.add(Path.of(a));
+        io.github.edxx11.quill.ui.QuillApp.launch(files);
+    }
+
+    /** Runs a command-line job and returns its exit code, or -1 if the editor should open instead. */
+    static int cli(List<String> args, PrintStream out, PrintStream err) {
+        if (args.isEmpty()) return -1;
+        try {
+            switch (args.getFirst()) {
+                case "--version", "-v" -> {
+                    out.println(NAME + " " + VERSION);
+                    return 0;
+                }
+                case "--help", "-h" -> {
+                    out.println("""
+                            %s %s, a document editor by EDX.
+
+                              edx-quill [FILE...]                open the editor (with these files)
+                              edx-quill --convert IN OUT         convert IN to OUT; the type comes from OUT's name:
+                                                                 .docx, .txt, .json or .rbicrate
+                              edx-quill --text FILE              print a document's text
+                              edx-quill --json FILE              print a document as EDX Quill JSON
+                              edx-quill --version
+
+                            Opens .docx, .doc (Word 97–2003, and RTF saved as .doc), .txt, .json and .rbicrate.
+                            """.formatted(NAME, VERSION));
+                    return 0;
+                }
+                case "--convert" -> {
+                    if (args.size() != 3) {
+                        err.println("Usage: edx-quill --convert IN OUT");
+                        return 2;
+                    }
+                    Path in = Path.of(args.get(1));
+                    Path to = Path.of(args.get(2));
+                    if (Files.exists(to) && Files.isSameFile(in, to)) {
+                        err.println("IN and OUT are the same file.");
+                        return 2;
+                    }
+                    Doc doc = Formats.open(in).doc();
+                    Formats.Kind kind = Formats.Kind.byName(to.getFileName().toString());
+                    Formats.save(doc, to, kind);
+                    out.println("Saved " + to + " (" + kind.label + ", " + doc.wordCount() + " words)");
+                    return 0;
+                }
+                case "--text", "--json" -> {
+                    if (args.size() != 2) {
+                        err.println("Usage: edx-quill " + args.getFirst() + " FILE");
+                        return 2;
+                    }
+                    Doc doc = Formats.open(Path.of(args.get(1))).doc();
+                    out.print(args.getFirst().equals("--text") ? doc.plainText() : QuillJson.write(doc));
+                    return 0;
+                }
+                default -> {
+                    if (args.getFirst().startsWith("--")) {
+                        err.println("Unknown option " + args.getFirst() + ". Try --help.");
+                        return 2;
+                    }
+                    return -1;
+                }
+            }
+        } catch (IOException | RuntimeException e) {
+            err.println("Couldn't do that: " + (e.getMessage() == null ? e.toString() : e.getMessage()));
+            return 1;
+        }
+    }
+}
