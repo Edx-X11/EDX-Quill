@@ -2,6 +2,7 @@ name: Package
 
 # Builds EDX Quill and its installers for one version. Used by CI (to check every change still packages)
 # and by Release (to publish). Windows: .msi installer and a portable .zip. Linux: AppImage, .deb and .tar.gz.
+# macOS: a .dmg for Apple silicon Macs (M1 and later) and one for Intel Macs.
 on:
   workflow_call:
     inputs:
@@ -160,4 +161,88 @@ jobs:
         with:
           name: packages-windows
           path: dist/*
+          retention-days: 14
+
+  mac:
+    needs: jar
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15         # Apple silicon (arm64)
+            kind: apple-silicon
+            arch: arm64
+          - runner: macos-15-intel   # Intel (x86_64), for Macs from before 2020
+            kind: intel
+            arch: x86_64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/download-artifact@v4
+        with:
+          name: jar
+          path: target
+      - name: Check this Mac and Java match the download
+        run: |
+          uname -m
+          java -XshowSettings:properties -version 2>&1 | grep os.arch
+          [ "$(uname -m)" = "${{ matrix.arch }}" ] || { echo "Built on the wrong kind of Mac"; exit 1; }
+      - name: App (Java included)
+        run: |
+          v="${{ inputs.version }}"
+          # jpackage on macOS won't take a version starting with 0, as test builds do: they get 1.0.0 inside,
+          # and info_plist.py puts the real version back where people see it
+          case "$v" in 0.*) appv=1.0.0 ;; *) appv="$v" ;; esac
+          mkdir -p build/input
+          cp target/edx-quill.jar build/input/
+          jpackage --type app-image --name "EDX Quill" --dest build \
+            --input build/input --main-jar edx-quill.jar --main-class io.github.edxx11.quill.Main \
+            --app-version "$appv" --vendor "EDX (Edx-X11)" --copyright "MIT licence" \
+            --description "EDX Quill document editor" --icon target/icons/edx-quill.icns \
+            --mac-package-identifier io.github.edxx11.quill --mac-package-name "EDX Quill" \
+            --add-modules java.base,java.desktop,java.xml,java.prefs,jdk.charsets,jdk.localedata,jdk.accessibility,jdk.unsupported.desktop,jdk.zipfs \
+            --jlink-options "--strip-debug --no-man-pages --no-header-files --compress=zip-6" \
+            --java-options "-Dapple.awt.application.appearance=NSAppearanceNameDarkAqua"
+          ls "build/EDX Quill.app/Contents/Resources"
+          python3 packaging/mac/info_plist.py "build/EDX Quill.app" "$v"
+          plutil -lint "build/EDX Quill.app/Contents/Info.plist"
+      - name: Sign it so macOS will run it
+        run: |
+          # No Apple Developer ID here, so the app is signed ad hoc: Apple silicon Macs refuse to run unsigned code
+          # at all, and Gatekeeper asks once before the first start (see the wiki's Mac page)
+          codesign --force --deep --sign - "build/EDX Quill.app"
+          codesign --verify --deep --strict --verbose=2 "build/EDX Quill.app"
+          lipo -archs "build/EDX Quill.app/Contents/runtime/Contents/Home/lib/libjava.dylib"
+      - name: Check it starts (command-line mode)
+        run: |
+          out=$("build/EDX Quill.app/Contents/MacOS/EDX Quill" --version)
+          echo "$out"
+          [ "$out" = "EDX Quill ${{ inputs.version }}" ] || exit 1
+          "build/EDX Quill.app/Contents/MacOS/EDX Quill" --convert src/test/resources/samples/corpus.doc /tmp/check.docx
+          ls -la /tmp/check.docx
+      - name: Disk image (.dmg)
+        run: |
+          v="${{ inputs.version }}"
+          case "$v" in 0.*) appv=1.0.0 ;; *) appv="$v" ;; esac
+          mkdir -p dist
+          jpackage --type dmg --app-image "build/EDX Quill.app" --name "EDX Quill" --dest dist \
+            --app-version "$appv" --vendor "EDX (Edx-X11)" --about-url https://edx-x11.github.io/EDX-Quill/
+          mv dist/*.dmg "dist/EDX-Quill-$v-mac-${{ matrix.kind }}.dmg"
+          hdiutil imageinfo "dist/EDX-Quill-$v-mac-${{ matrix.kind }}.dmg" | grep -E "Format:|Checksum Type" || true
+      - name: Check the disk image
+        run: |
+          v="${{ inputs.version }}"
+          hdiutil attach -nobrowse -readonly -mountpoint /tmp/quill-dmg "dist/EDX-Quill-$v-mac-${{ matrix.kind }}.dmg"
+          ls -la /tmp/quill-dmg
+          codesign --verify --deep --strict "/tmp/quill-dmg/EDX Quill.app"
+          "/tmp/quill-dmg/EDX Quill.app/Contents/MacOS/EDX Quill" --version
+          hdiutil detach /tmp/quill-dmg
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages-mac-${{ matrix.kind }}
+          path: dist/*.dmg
           retention-days: 14
