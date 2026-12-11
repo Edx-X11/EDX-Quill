@@ -4,3 +4,6 @@ target/
 *.class
 .idea/
 *.iml
+# the website, built locally
+/_site/
+/release.json
