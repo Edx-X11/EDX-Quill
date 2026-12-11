@@ -24,6 +24,8 @@ public record Install(Kind kind, Path root, Path launcher) {
         LINUX_FOLDER("Linux portable", "linux-x86_64.tar.gz"),
         DEB("Debian package", "_amd64.deb"),
         AUR("Arch (AUR) package", null),
+        FLATPAK("Flatpak (Flathub)", null),
+        SNAP("Snap (Snap Store)", null),
         JAR("Java .jar", ".jar"),
         DEVELOPMENT("development build", null);
 
@@ -48,6 +50,12 @@ public record Install(Kind kind, Path root, Path launcher) {
     public static Install detect() {
         String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
         Path jar = ownJar();
+        // app stores that update apps themselves: EDX Quill leaves updating to them
+        if (os.startsWith("linux") && Files.exists(Path.of("/.flatpak-info"))) return new Install(Kind.FLATPAK, null, null);
+        String snap = System.getenv("SNAP");
+        if (os.startsWith("linux") && snap != null && !snap.isBlank() && System.getenv("SNAP_NAME") != null) {
+            return new Install(Kind.SNAP, Path.of(snap), null);
+        }
         String appImage = System.getenv("APPIMAGE");
         if (appImage != null && !appImage.isBlank() && os.startsWith("linux")) {
             Path p = Path.of(appImage).toAbsolutePath();
@@ -105,10 +113,15 @@ public record Install(Kind kind, Path root, Path launcher) {
      * has nothing to replace, and anything in a folder EDX Quill can't write to needs the person to do it.
      */
     public boolean canUpdateItself() {
-        if (kind == Kind.DEB || kind == Kind.AUR || kind == Kind.DEVELOPMENT || root == null) return false;
+        if (kind == Kind.DEB || kind == Kind.AUR || kind == Kind.FLATPAK || kind == Kind.SNAP || kind == Kind.DEVELOPMENT || root == null) return false;
         if (kind == Kind.WINDOWS_MSI) return true;   // per-user install: msiexec needs no administrator
         Path parent = root.getParent();
         return parent != null && Files.isWritable(parent) && (Files.isDirectory(root) ? Files.isWritable(root) : Files.isWritable(root));
+    }
+
+    /** Whether an app store keeps this copy up to date, so EDX Quill shouldn't even check. */
+    public boolean storeManaged() {
+        return kind == Kind.FLATPAK || kind == Kind.SNAP;
     }
 
     /** Why it can't, in a sentence, for the update dialog. */
@@ -116,6 +129,8 @@ public record Install(Kind kind, Path root, Path launcher) {
         return switch (kind) {
             case DEB -> "EDX Quill was installed as a Debian package, which needs your password to update.";
             case AUR -> "EDX Quill was installed from the AUR, so your AUR helper updates it: yay -Syu (or paru -Syu).";
+            case FLATPAK -> "EDX Quill was installed from Flathub, which keeps it up to date (or run: flatpak update).";
+            case SNAP -> "EDX Quill was installed from the Snap Store, which keeps it up to date (or run: sudo snap refresh).";
             case DEVELOPMENT -> "This is a development build.";
             default -> "EDX Quill can't write to " + (root == null ? "its folder" : root.getParent()) + ".";
         };

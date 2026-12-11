@@ -60,6 +60,11 @@ final class UpdateManager {
     /** The daily check from a new window, or the Help menu's check ({@code asked}). */
     static void check(EditorWindow from, boolean asked) {
         Settings settings = Settings.get();
+        io.github.edxx11.quill.update.Install here = io.github.edxx11.quill.update.Install.detect();
+        if (asked && here.storeManaged()) {
+            JOptionPane.showMessageDialog(from, here.whyNot(), Main.NAME, JOptionPane.INFORMATION_MESSAGE);
+            return;
+        }
         if (asked && !Updates.allowed()) {
             JOptionPane.showMessageDialog(from, "This is a development build (" + Main.VERSION + "), so it doesn't check for updates.\n"
                     + "Released versions are at " + Updates.RELEASES, Main.NAME, JOptionPane.INFORMATION_MESSAGE);
