@@ -98,6 +98,7 @@ jobs:
         run: |
           mkdir -p build/resources
           cp packaging/linux/deb.desktop build/resources/edx-quill.desktop   # jpackage fills in the launcher and icon paths
+          cp packaging/linux/postinst packaging/linux/prerm build/resources/   # a missing desktop menu mustn't stop installing
           jpackage --type deb --app-image build/edx-quill --name edx-quill --dest dist \
             --app-version "${{ inputs.version }}" --vendor "EDX (Edx-X11)" --about-url https://github.com/Edx-X11/EDX-Quill \
             --description "EDX Quill: a document editor for .docx, .doc, .txt and .json files" \
@@ -139,10 +140,12 @@ jobs:
           [ -f t2/edx-quill/lib/app/portable.txt ]
           t2/edx-quill/bin/edx-quill --version
           echo "--- .deb (updates through apt, so it only says how)"
-          sudo apt-get install -y -q "./dist/edx-quill_${v}_amd64.deb" > /dev/null
+          sudo apt-get install -y -q "./dist/edx-quill_${v}_amd64.deb"
           /opt/edx-quill/bin/edx-quill --update-info | tee info.txt
           grep -q "kind: DEB" info.txt
           grep -q "updates itself: no" info.txt
+          sudo apt-get remove -y -q edx-quill
+          [ ! -e /opt/edx-quill/bin/edx-quill ] || { echo "Removing the .deb left EDX Quill behind"; exit 1; }
       - uses: actions/upload-artifact@v4
         with:
           name: packages-linux
