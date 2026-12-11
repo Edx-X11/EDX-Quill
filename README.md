@@ -2,7 +2,7 @@
 
 <h1 align="center">EDX Quill</h1>
 
-<p align="center">A document editor for Windows and Linux, themed with <a href="https://github.com/Edx-X11/E_DX-Rose">E_DX Rose</a>.<br>
+<p align="center">A document editor for Windows, Mac and Linux, themed with <a href="https://github.com/Edx-X11/E_DX-Rose">E_DX Rose</a>.<br>
 Opens Word documents (.docx and the old .doc), text and JSON. Saves Word, text and JSON. Packs documents into <a href="https://github.com/Edx-X11/rbi">RBI crates</a>.</p>
 
 <p align="center">
@@ -24,11 +24,13 @@ Get the newest version from **[Releases](https://github.com/Edx-X11/EDX-Quill/re
 |---|---|---|
 | Windows 10 and 11 | `EDX-Quill-…-windows-x64.msi` | Double-click it. No admin password needed. EDX Quill appears in the Start menu. |
 | Windows, no install | `EDX-Quill-…-windows-x64-portable.zip` | Unzip anywhere and run `EDX Quill.exe`. |
+| Mac with Apple silicon (M1 and later) | `EDX-Quill-…-mac-apple-silicon.dmg` | Open it and drag EDX Quill to Applications. |
+| Mac with an Intel processor | `EDX-Quill-…-mac-intel.dmg` | Open it and drag EDX Quill to Applications. |
 | Linux, any distribution | `EDX-Quill-…-x86_64.AppImage` | Make it executable (`chmod +x`, or Properties → Allow executing), then double-click it. |
 | Debian, Ubuntu, Mint | `edx-quill_…_amd64.deb` | `sudo apt install ./edx-quill_…_amd64.deb` |
 | Anything with Java 21 | `edx-quill-….jar` | `java -jar edx-quill-….jar` |
 
-Every release lists a `SHA256SUMS` file to check downloads with.
+Every release lists a `SHA256SUMS` file to check downloads with. Windows and macOS ask once before opening an app that isn't signed with a paid certificate; the wiki's install pages for [Windows](https://github.com/Edx-X11/EDX-Quill/wiki/Installing-on-Windows), [Mac](https://github.com/Edx-X11/EDX-Quill/wiki/Installing-on-a-Mac) and [Linux](https://github.com/Edx-X11/EDX-Quill/wiki/Installing-on-Linux) show what to click.
 
 ## What it does
 
