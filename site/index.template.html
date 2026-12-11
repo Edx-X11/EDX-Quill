@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>EDX Quill: a document editor for Windows and Linux</title>
-<meta name="description" content="EDX Quill is a free document editor for Windows and Linux. It opens Word files old and new (.docx and .doc), text and JSON, saves files Word opens, and keeps your work safe.">
+<title>EDX Quill: a document editor for Windows, Mac and Linux</title>
+<meta name="description" content="EDX Quill is a free document editor for Windows, Mac and Linux. It opens Word files old and new (.docx and .doc), text and JSON, saves files Word opens, and keeps your work safe.">
 <meta name="theme-color" content="#0f080c">
 <meta property="og:title" content="EDX Quill">
-<meta property="og:description" content="A free document editor for Windows and Linux that reads Word files old and new.">
+<meta property="og:description" content="A free document editor for Windows, Mac and Linux that reads Word files old and new.">
 <meta property="og:image" content="static/img/night.jpg">
 <link rel="icon" type="image/png" href="static/img/favicon-32.png">
 <link rel="preload" href="static/fonts/Gelasio.woff" as="font" type="font/woff" crossorigin>
@@ -37,9 +37,10 @@
 <section class="hero">
   <div class="hero-copy">
     <h1>Open the .doc from 2003.<br>Save the .docx for today.</h1>
-    <p class="lede">EDX Quill is a free document editor for Windows and Linux. It reads Word files old and new, writes files Word opens without a fuss, and keeps a copy of your work while you go.</p>
+    <p class="lede">EDX Quill is a free document editor for Windows, Mac and Linux. It reads Word files old and new, writes files Word opens without a fuss, and keeps a copy of your work while you go.</p>
     <div class="cta">
       <span class="os-pick" data-for="windows">{{PRIMARY_WINDOWS}}</span>
+      <span class="os-pick" data-for="mac">{{PRIMARY_MAC}}</span>
       <span class="os-pick" data-for="linux">{{PRIMARY_LINUX}}</span>
       <a class="btn btn-quiet" href="#download">All downloads</a>
     </div>
@@ -214,7 +215,7 @@
         </tbody>
       </table>
     </div>
-    <p class="note">Check a download against {{SUMS}}. Older versions are on the <a href="{{RELEASES}}">releases page</a>. Windows may say "Windows protected your PC" because EDX Quill isn't signed yet: choose <em>More info</em>, then <em>Run anyway</em>.</p>
+    <p class="note">Check a download against {{SUMS}}. Older versions are on the <a href="{{RELEASES}}">releases page</a>. Windows may say "Windows protected your PC" because EDX Quill isn't signed yet: choose <em>More info</em>, then <em>Run anyway</em>. A Mac asks once before opening it: <a href="{{WIKI}}/Installing-on-a-Mac">here's how</a>. Not sure which Mac you have? <strong>Apple menu → About This Mac</strong>: "Chip: Apple M…" is Apple silicon, "Processor: … Intel" is Intel.</p>
   </section>
 
   <section id="questions" class="block">
@@ -229,7 +230,7 @@
     </details>
     <details>
       <summary>Does it work on a Mac?</summary>
-      <p>The .jar runs anywhere with Java 21, Macs included, but there's no Mac installer yet.</p>
+      <p>Yes, on macOS 11 Big Sur or newer. There's a download for Macs with Apple silicon (M1 and later) and one for Intel Macs: <strong>Apple menu → About This Mac</strong> says which you have. Open the .dmg and drag EDX Quill to Applications. The first time, macOS asks before opening an app from outside the App Store; <a href="{{WIKI}}/Installing-on-a-Mac">Installing on a Mac</a> shows the two clicks.</p>
     </details>
     <details>
       <summary>The AppImage won't start.</summary>

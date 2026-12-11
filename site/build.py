@@ -23,6 +23,8 @@ def size(n):
 KINDS = [
     ("windows-x64.msi", "windows", "Windows 10 and 11", "Installer (.msi). Installs for you only, no admin password."),
     ("windows-x64-portable.zip", "windows", "Windows, portable", "Unzip anywhere, even a USB stick, and run EDX Quill.exe."),
+    ("mac-apple-silicon.dmg", "mac", "Mac with Apple silicon", "M1 and newer (most Macs from late 2020). Open it and drag EDX Quill to Applications."),
+    ("mac-intel.dmg", "mac", "Mac with an Intel processor", "Older Macs. Open it and drag EDX Quill to Applications."),
     ("x86_64.AppImage", "linux", "Linux, any distribution", "AppImage. Make it executable, then double-click it."),
     ("_amd64.deb", "linux", "Debian, Ubuntu, Mint", "sudo apt install ./ the file, then find it under Office."),
     ("linux-x86_64.tar.gz", "linux", "Linux, portable", "Unpack it and run edx-quill/bin/edx-quill."),
@@ -59,6 +61,16 @@ def build(out, release, repo):
     wiki = f"{gh}/wiki"
     version_line = (f'Version {esc(info["version"])}, released {esc(info["date"])}' if info else "See the releases page for the newest version")
 
+    def mac_buttons():
+        out = []
+        for kind, text in (("arm", "Download for Mac (Apple silicon)"), ("intel", "Download for Mac (Intel)")):
+            f = next((x for x in files if x["name"].endswith("mac-apple-silicon.dmg" if kind == "arm" else "mac-intel.dmg")), None)
+            href = f["url"] if f else page
+            meta = f' <span class="btn-meta">{esc(f["size"])}</span>' if f else ""
+            cls = "btn btn-primary" if kind == "arm" else "btn btn-secondary"
+            out.append(f'<a class="{cls}" data-os="mac" data-arch="{kind}" href="{esc(href)}">{text}{meta}</a>')
+        return "".join(out)
+
     def primary(os_, text):
         f = by_os.get(os_)
         href = f["url"] if f else page
@@ -77,6 +89,7 @@ def build(out, release, repo):
     for k, v in {
         "{{PRIMARY_WINDOWS}}": primary("windows", "Download for Windows"),
         "{{PRIMARY_LINUX}}": primary("linux", "Download for Linux"),
+        "{{PRIMARY_MAC}}": mac_buttons(),
         "{{VERSION_LINE}}": version_line,
         "{{DOWNLOAD_ROWS}}": rows,
         "{{SUMS}}": sums,
