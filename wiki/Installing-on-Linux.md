@@ -33,7 +33,7 @@ AppImages need **FUSE 2**, which some systems no longer include:
 
 Or run it without FUSE: `./EDX-Quill-*.AppImage --appimage-extract-and-run`.
 
-**Adding it to your app menu**: [Gear Lever](https://flathub.org/apps/it.mijorus.gearlever) (any desktop) or AppImageLauncher move the AppImage somewhere tidy and add a menu entry with the EDX Quill icon. **Updating** means downloading the new AppImage and deleting the old one (Gear Lever can do this for you).
+**Adding it to your app menu**: [Gear Lever](https://flathub.org/apps/it.mijorus.gearlever) (any desktop) or AppImageLauncher move the AppImage somewhere tidy and add a menu entry with the EDX Quill icon. **Updating** happens by itself: EDX Quill downloads the new AppImage and replaces its own file when you close it (see [Privacy and updates](Privacy-and-Updates)). If you'd rather manage it, choose **Help → Updates → Only tell me about updates** and let Gear Lever do it.
 
 ## Debian and Ubuntu (.deb)
 
@@ -43,7 +43,7 @@ sudo apt install ./edx-quill_*_amd64.deb
 
 - EDX Quill appears under **Office** in your app menu, and on the command line as `/opt/edx-quill/bin/edx-quill`.
 - **Open with** offers it for Word, RTF, text and JSON files. It never makes itself the default app.
-- **Updating**: install the new `.deb` the same way; it replaces the old one.
+- **Updating**: EDX Quill tells you when there's a new version, but can't install a `.deb` without your password. Download the new `.deb` and install it the same way; it replaces the old one.
 - **Uninstalling**: `sudo apt remove edx-quill`.
 
 ## The .tar.gz (Arch and others)
@@ -67,7 +67,7 @@ MimeType=application/vnd.openxmlformats-officedocument.wordprocessingml.document
 Terminal=false
 ```
 
-To update, delete the `edx-quill` folder and unpack the new version in its place. Your settings are elsewhere (`~/.config/edx-quill`) and stay.
+EDX Quill updates this folder by itself when you close it (if you can write to the folder it's in). To update by hand, delete the `edx-quill` folder and unpack the new version in its place. Your settings are elsewhere (`~/.config/edx-quill`) and stay either way.
 
 ## The .jar
 

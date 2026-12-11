@@ -46,7 +46,7 @@ Not at the same time. Send the `.docx` back and forth, or use an `.rbicrate` if 
 
 ### Is my writing sent anywhere?
 
-No. Documents stay on your computer. The only thing EDX Quill sends is a once-a-day question to GitHub, "is there a newer version?", which you can switch off. See [Privacy and updates](Privacy-and-Updates).
+No. Documents stay on your computer. The only thing EDX Quill sends is a once-a-day question to GitHub, "is there a newer version?" (and then downloads it, if you let it), which you can switch off. See [Privacy and updates](Privacy-and-Updates).
 
 ### Where does it keep its settings?
 
@@ -54,7 +54,7 @@ See [Settings and files](Settings-and-Files).
 
 ### How do I update?
 
-**Help → Check for updates** tells you if there's a new version and opens the download page. Install the new version over the old one; your settings and recent files stay.
+You don't need to: EDX Quill checks once a day, downloads a new version in the background, and installs it when you close EDX Quill. Out of the box it asks first; **Help → Updates** can make it fully automatic, only tell you, or never check. **Help → Check for updates** checks straight away. The `.deb` is the exception: it needs your password, so EDX Quill shows the command instead. [Privacy and updates](Privacy-and-Updates) explains it all.
 
 ### How do I uninstall it?
 

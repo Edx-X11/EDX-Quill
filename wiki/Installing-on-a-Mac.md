@@ -64,7 +64,9 @@ The long number should match the line for that file in `SHA256SUMS`.
 
 ## Updating
 
-Download the new `.dmg` and drag EDX Quill onto Applications again, choosing **Replace**. Settings and recent files stay. macOS may ask once more the first time you open the new version.
+EDX Quill updates itself: when a new version is out it downloads the one for your kind of Mac, asks (or not, as you choose under **Help → Updates**), and replaces itself when you close it. Settings and recent files stay, and macOS doesn't ask again about the new version. [Privacy and updates](Privacy-and-Updates) has the details.
+
+To update by hand, download the new `.dmg` and drag EDX Quill onto Applications again, choosing **Replace**. macOS may ask once more the first time you open a version updated this way.
 
 ## Uninstalling
 

@@ -35,7 +35,9 @@ EDX Quill doesn't register itself for any file type, so Word stays the default. 
 
 ### Updating
 
-Run the new `.msi`. It replaces the old version in place (same folder, same Start menu entry), and your settings and recent files stay.
+EDX Quill updates itself: when a new version is out it downloads it, asks (or not, as you choose under **Help → Updates**), and installs it when you close EDX Quill, into the same folder with the same Start menu entry. Your settings and recent files stay. [Privacy and updates](Privacy-and-Updates) has the details.
+
+To update by hand, run the new `.msi`; it replaces the old version the same way. The portable version updates itself too, by replacing its folder.
 
 ### Installing silently, for several computers
 

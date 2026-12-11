@@ -69,4 +69,6 @@ EDX Quill remembers these, your window size and your recent files between sessio
 
 ## 7. Stay up to date
 
-Once a day, EDX Quill checks whether there's a newer version and says so in the status bar. **Help → Check for updates** checks straight away and opens the download page. Install the new version over the old one; your settings and recent files stay. [Privacy and updates](Privacy-and-Updates) explains what the check sends, and how to switch it off.
+EDX Quill keeps itself up to date. Once a day it checks GitHub for a new version and downloads it in the background; then it asks whether to **Restart and update now** or **Update when I close**. Installing takes a few seconds, and your settings and recent files stay.
+
+**Help → Updates** changes how this works: install automatically without asking, only tell you, or never check. **Help → Check for updates** checks straight away. [Privacy and updates](Privacy-and-Updates) explains what's sent and how each kind of install is updated.
