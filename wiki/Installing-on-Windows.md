@@ -9,6 +9,16 @@ There are two downloads on the [latest release](https://github.com/Edx-X11/EDX-Q
 | `EDX-Quill-…-windows-x64.msi` | The installer. Adds EDX Quill to the Start menu and to **Installed apps**. |
 | `EDX-Quill-…-windows-x64-portable.zip` | No installing: unzip and run. Good for a USB stick or a computer where you can't install things. |
 
+## With winget
+
+If you use the Windows Package Manager:
+
+```powershell
+winget install Edx-X11.EDXQuill
+```
+
+It installs the same `.msi` as below, for your account. EDX Quill keeps itself up to date either way, and `winget upgrade` works too.
+
 ## The installer (.msi)
 
 1. Double-click the `.msi`.

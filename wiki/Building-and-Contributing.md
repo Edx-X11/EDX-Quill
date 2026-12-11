@@ -57,3 +57,38 @@ The **Website** workflow publishes it to GitHub Pages when `site/` changes and a
 ## Contributing
 
 Issues and pull requests are welcome. Please keep EDX Quill dependency-free, add a test for anything you fix, and match the existing style: plain words in the interface, and messages that say what happened and what to do.
+
+## Store listings
+
+After each release, the **Stores** workflow updates EDX Quill in three app stores. For each one, `packaging/stores/make.py` writes the listing from the release's files and checksums, and the workflow installs it on a real system and starts EDX Quill before publishing anything. Pull requests that change the listings are checked the same way, without publishing.
+
+| Store | Listing | Install command | Secret it needs |
+|---|---|---|---|
+| winget (Windows) | `Edx-X11.EDXQuill` in [microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs) | `winget install Edx-X11.EDXQuill` | `WINGET_TOKEN` |
+| Homebrew (Mac) | `Casks/edx-quill.rb` in [Edx-X11/homebrew-tap](https://github.com/Edx-X11/homebrew-tap) | `brew install --cask edx-x11/tap/edx-quill` | `HOMEBREW_TAP_TOKEN` |
+| AUR (Arch Linux) | [`edx-quill-bin`](https://aur.archlinux.org/packages/edx-quill-bin) | `yay -S edx-quill-bin` | `AUR_SSH_PRIVATE_KEY` |
+
+A store without its secret is skipped; the listing files are still kept with the workflow run. Secrets go in the repository's **Settings → Secrets and variables → Actions → New repository secret**. Setting each one up, once:
+
+### winget
+
+1. Create a **classic** personal access token at **GitHub → Settings → Developer settings → Personal access tokens → Tokens (classic)**, with only the `public_repo` scope, and save it as `WINGET_TOKEN`.
+2. That's all: `wingetcreate` forks microsoft/winget-pkgs to your account and opens a pull request there for each release. Microsoft's checks and a moderator review the first one (this can take a few days); later versions usually go through by themselves.
+
+### Homebrew
+
+1. Create a public repository named exactly **`homebrew-tap`** under Edx-X11, with a README so it isn't empty.
+2. Create a **fine-grained** token with access to only that repository and **Contents: Read and write**, and save it as `HOMEBREW_TAP_TOKEN`.
+
+The cask installs the right `.dmg` for each Mac, removes the "downloaded from the internet" mark (EDX Quill has no paid Apple certificate), and is marked as updating itself, so EDX Quill's own updates and `brew upgrade` don't get in each other's way.
+
+### AUR
+
+1. Make an account at [aur.archlinux.org](https://aur.archlinux.org/register).
+2. Make a key just for this: `ssh-keygen -t ed25519 -f aur-edx-quill -C "EDX Quill releases"`.
+3. Paste the contents of `aur-edx-quill.pub` into **My Account → SSH Public Key** on the AUR, and the contents of `aur-edx-quill` (the private half) into the `AUR_SSH_PRIVATE_KEY` secret.
+
+The first publish creates the `edx-quill-bin` package. It installs the Linux `.tar.gz` into `/opt/edx-quill`, with a menu entry, icon and the `edx-quill` command; pacman updates it, so EDX Quill doesn't update itself there and points to `yay -Syu` instead.
+
+To publish straight away rather than waiting for the next release, open **Actions → Stores → Run workflow**.
+

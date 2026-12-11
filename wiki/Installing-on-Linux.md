@@ -11,6 +11,14 @@ EDX Quill runs on **64-bit (x86_64) Linux**. Java is built into every Linux down
 
 All are on the [latest release](https://github.com/Edx-X11/EDX-Quill/releases/latest).
 
+## Arch, Manjaro and EndeavourOS (AUR)
+
+```bash
+yay -S edx-quill-bin      # or: paru -S edx-quill-bin
+```
+
+This installs EDX Quill in `/opt/edx-quill`, with the `edx-quill` command, a menu entry and the icon. Your AUR helper keeps it up to date (`yay -Syu`), so EDX Quill doesn't update itself here; it tells you when there's a new version.
+
 ## AppImage
 
 1. Make it executable: right-click → **Properties → Permissions → Allow executing file as program**, or

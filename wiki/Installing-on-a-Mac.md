@@ -17,6 +17,17 @@ Both are on the [latest release](https://github.com/Edx-X11/EDX-Quill/releases/l
 
 ## 2. Install
 
+### With Homebrew
+
+```bash
+brew install --cask edx-x11/tap/edx-quill
+```
+
+Homebrew picks the right download for your Mac, and macOS doesn't ask before the first start. Skip to [Using EDX Quill on a Mac](#using-edx-quill-on-a-mac).
+
+### From the .dmg
+
+
 1. Double-click the `.dmg` you downloaded. A window opens with **EDX Quill** and your **Applications** folder.
 2. Drag **EDX Quill** onto **Applications**.
 3. Eject the disk image (the ⏏ next to it in Finder's sidebar) and delete the `.dmg` if you like.
