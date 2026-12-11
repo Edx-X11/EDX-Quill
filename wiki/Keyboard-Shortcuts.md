@@ -1,0 +1,68 @@
+# Keyboard shortcuts
+
+On a Mac, use `Cmd` where this page says `Ctrl`. **Help → Keyboard shortcuts** (`F1`) shows this list in the app.
+
+## Files
+
+| Action | Keys |
+|---|---|
+| New document (new window) | `Ctrl+N` |
+| Open | `Ctrl+O` |
+| Save | `Ctrl+S` |
+| Save as | `Ctrl+Shift+S` |
+| Export to RBI crate | `Ctrl+Shift+E` |
+| Print | `Ctrl+P` |
+| Close the window | `Ctrl+W` |
+| Exit | `Ctrl+Q` |
+
+## Editing
+
+| Action | Keys |
+|---|---|
+| Undo | `Ctrl+Z` |
+| Redo | `Ctrl+Y` or `Ctrl+Shift+Z` |
+| Cut, copy, paste | `Ctrl+X`, `Ctrl+C`, `Ctrl+V` |
+| Paste as plain text | `Ctrl+Shift+V` |
+| Select all | `Ctrl+A` |
+| Find | `Ctrl+F` |
+| Replace | `Ctrl+H` |
+| Next / previous match | `F3` / `Shift+F3` |
+| Today's date | `Ctrl+Shift+D` |
+
+## Formatting
+
+| Action | Keys |
+|---|---|
+| Bold, italic, underline | `Ctrl+B`, `Ctrl+I`, `Ctrl+U` |
+| Strikethrough | `Alt+Shift+5` |
+| Inline code | ``Ctrl+` `` |
+| Clear formatting | `Ctrl+Space` |
+| Link | `Ctrl+K` |
+| Body text | `Ctrl+Shift+N` |
+| Heading 1, 2, 3 | `Ctrl+Alt+1`, `Ctrl+Alt+2`, `Ctrl+Alt+3` |
+| Quote | `Ctrl+Shift+Q` |
+| Bulleted list | `Ctrl+Shift+L` |
+| Numbered list | `Ctrl+Shift+7` |
+| Indent / outdent a list item | `Tab` / `Shift+Tab` |
+| Align left, centre, right, justify | `Ctrl+L`, `Ctrl+E`, `Ctrl+R`, `Ctrl+J` |
+| Page break | `Ctrl+Enter` |
+
+## View
+
+| Action | Keys |
+|---|---|
+| Command palette | `Ctrl+Shift+P` or `Ctrl+/` |
+| Night / White paper | `Ctrl+Shift+T` |
+| Zoom in, out, 100% | `Ctrl+=`, `Ctrl+-`, `Ctrl+0` |
+| Keyboard shortcuts | `F1` |
+
+## Typing shortcuts
+
+At the start of a body text paragraph, type one of these and a space:
+
+| Type | You get |
+|---|---|
+| `#` `##` `###` | Heading 1, 2, 3 |
+| `-` or `*` | Bulleted list |
+| `1.` or `1)` | Numbered list |
+| `>` | Quote |

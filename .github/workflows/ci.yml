@@ -1,0 +1,23 @@
+name: CI
+
+# Every push and pull request: build, run the tests (the editor tests run on a virtual screen), then build
+# every installer, so a change that breaks packaging is caught before it reaches a release.
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - id: v
+        run: echo "version=0.0.${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
+
+  package:
+    needs: version
+    uses: ./.github/workflows/package.yml
+    with:
+      version: ${{ needs.version.outputs.version }}
