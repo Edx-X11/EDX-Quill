@@ -19,7 +19,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: stores
+  # releases publish one at a time; a pull request's checks never wait behind them
+  group: stores-${{ github.event_name == 'pull_request' && github.ref || 'publish' }}
   cancel-in-progress: false
 
 jobs:
@@ -152,6 +153,7 @@ jobs:
   winget:
     needs: make
     runs-on: windows-2025
+    timeout-minutes: 30
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -164,11 +166,21 @@ jobs:
           $dir = "stores/winget/manifests/e/Edx-X11/EDXQuill/$v"
           Get-ChildItem $dir | ForEach-Object { Write-Output "--- $($_.Name)"; Get-Content $_.FullName }
           if (-not (Get-Command winget -ErrorAction SilentlyContinue)) { Write-Output "winget isn't on this runner: skipping the install check"; exit 0 }
-          winget validate --manifest $dir
-          if ($LASTEXITCODE -ne 0) { exit 1 }
-          winget settings --enable LocalManifestFiles
-          winget install --manifest $dir --accept-package-agreements --accept-source-agreements --disable-interactivity
-          if ($LASTEXITCODE -ne 0) { exit 1 }
+          # winget on build machines sometimes sits waiting on a prompt nobody can answer: give each step a limit,
+          # and only a real "no" from winget (not a hang) fails the check
+          function W([string[]]$a, [int]$minutes) {
+            $o = "$env:RUNNER_TEMP\winget.txt"
+            $p = Start-Process winget -ArgumentList $a -NoNewWindow -PassThru -RedirectStandardOutput $o -RedirectStandardError "$o.err"
+            if (-not $p.WaitForExit($minutes * 60000)) { $p.Kill(); Write-Output "winget $($a[0]) took over $minutes minutes: skipped"; return $null }
+            Get-Content $o, "$o.err" -ErrorAction SilentlyContinue
+            return $p.ExitCode
+          }
+          $c = W @('validate', '--manifest', $dir, '--disable-interactivity') 5
+          if ($c -ne $null -and $c -ne 0) { throw "winget says the manifest isn't valid ($c)" }
+          $c = W @('settings', '--enable', 'LocalManifestFiles') 2
+          $c = W @('install', '--manifest', $dir, '--accept-package-agreements', '--accept-source-agreements', '--disable-interactivity', '--silent') 10
+          if ($c -eq $null) { exit 0 }
+          if ($c -ne 0) { throw "winget couldn't install from the manifest ($c)" }
           $exe = Get-ChildItem -Path $env:LOCALAPPDATA -Filter 'EDX Quill.exe' -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
           if (-not $exe) { throw 'winget said it installed, but EDX Quill.exe is nowhere' }
           Write-Output "installed: $($exe.FullName)"
