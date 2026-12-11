@@ -30,6 +30,8 @@ Get the newest version from **[Releases](https://github.com/Edx-X11/EDX-Quill/re
 | Debian, Ubuntu, Mint | `edx-quill_…_amd64.deb` | `sudo apt install ./edx-quill_…_amd64.deb` |
 | Anything with Java 21 | `edx-quill-….jar` | `java -jar edx-quill-….jar` |
 
+Or use your package manager: `winget install Edx-X11.EDXQuill` on Windows, `brew install --cask edx-x11/tap/edx-quill` on a Mac, or `yay -S edx-quill-bin` on Arch.
+
 Every release lists a `SHA256SUMS` file to check downloads with. Windows and macOS ask once before opening an app that isn't signed with a paid certificate; the wiki's install pages for [Windows](https://github.com/Edx-X11/EDX-Quill/wiki/Installing-on-Windows), [Mac](https://github.com/Edx-X11/EDX-Quill/wiki/Installing-on-a-Mac) and [Linux](https://github.com/Edx-X11/EDX-Quill/wiki/Installing-on-Linux) show what to click.
 
 ## What it does
