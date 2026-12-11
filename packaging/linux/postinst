@@ -1,0 +1,16 @@
+#!/bin/sh
+# EDX Quill .deb: after installing. Adds the menu entry; on systems with no desktop menu (servers, containers,
+# WSL) there's nothing to add it to, which mustn't stop EDX Quill installing.
+set -e
+case "$1" in
+    configure)
+        xdg-desktop-menu install /opt/edx-quill/lib/edx-quill-edx-quill.desktop 2>/dev/null || true
+        ;;
+    abort-upgrade|abort-remove|abort-deconfigure)
+        ;;
+    *)
+        echo "postinst called with unknown argument \`$1'" >&2
+        exit 1
+        ;;
+esac
+exit 0
