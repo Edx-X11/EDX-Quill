@@ -90,7 +90,7 @@ jobs:
           namcap PKGBUILD || true
           pacman -U --noconfirm ./edx-quill-bin-*.pkg.tar.zst
           edx-quill --version
-          edx-quill --update-info
+          edx-quill --update-info || echo "(this release is older than --update-info)"
           test -f /usr/share/applications/edx-quill.desktop
           test -f /usr/share/icons/hicolor/256x256/apps/edx-quill.png
           test -f /usr/share/licenses/edx-quill-bin/LICENSE
