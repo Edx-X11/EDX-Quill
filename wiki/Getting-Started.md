@@ -1,69 +1,72 @@
 # Getting started
 
-## 1. Download
+This page takes you from download to a saved, formatted document in about ten minutes. On a Mac, press `Cmd` wherever it says `Ctrl`.
 
-Open the [latest release](https://github.com/Edx-X11/EDX-Quill/releases/latest) and pick the file for your computer. Java is built into every download except the `.jar`, so there's nothing else to install.
+## 1. Install
 
-| System | File |
-|---|---|
-| Windows 10 and 11 | `EDX-Quill-…-windows-x64.msi` (installer) or `EDX-Quill-…-windows-x64-portable.zip` (no install) |
-| Linux, any distribution | `EDX-Quill-…-x86_64.AppImage` |
-| Debian, Ubuntu, Linux Mint | `edx-quill_…_amd64.deb` |
-| Any system with Java 21 | `edx-quill-….jar` |
+Get the download for your computer from the [latest release](https://github.com/Edx-X11/EDX-Quill/releases/latest) or the [website](https://edx-x11.github.io/EDX-Quill/#download). Java is built into all of them except the `.jar`, so there's nothing else to install.
 
-## 2. Install
+| System | File | Step by step |
+|---|---|---|
+| Windows 10 and 11 | `EDX-Quill-…-windows-x64.msi`, or the portable `.zip` | [Installing on Windows](Installing-on-Windows) |
+| Mac with Apple silicon (M1 and later) | `EDX-Quill-…-mac-apple-silicon.dmg` | [Installing on a Mac](Installing-on-a-Mac) |
+| Mac with an Intel processor | `EDX-Quill-…-mac-intel.dmg` | [Installing on a Mac](Installing-on-a-Mac) |
+| Linux, any distribution | `EDX-Quill-…-x86_64.AppImage` | [Installing on Linux](Installing-on-Linux) |
+| Debian, Ubuntu, Linux Mint | `edx-quill_…_amd64.deb` | [Installing on Linux](Installing-on-Linux#debian-and-ubuntu-deb) |
+| Anything with Java 21 | `edx-quill-….jar` | `java -jar edx-quill-*.jar` |
 
-### Windows
+Windows and macOS each ask once before starting an app from outside their stores; the install pages show what to click.
 
-Double-click the `.msi`. It installs for your account only, so it doesn't ask for an admin password, and it adds **EDX Quill** to the Start menu (in the **EDX** folder) and, if you tick the box, the desktop.
+## 2. Find your way around
 
-EDX Quill isn't signed with a paid certificate yet, so Windows may show **"Windows protected your PC"**. Click **More info**, then **Run anyway**.
+![The EDX Quill window](https://raw.githubusercontent.com/Edx-X11/EDX-Quill/main/docs/screenshot-night-paper.png)
 
-To remove it, use **Settings → Apps → Installed apps → EDX Quill → Uninstall**.
+- **The toolbar**, left to right: new, open, save; undo, redo; the **paragraph style** box; the **font** and **size** boxes; bold, italic, underline, strikethrough and code; lists; alignment; link, table and page break; then find, outline, paper, export to RBI crate, and the command palette.
+- **The outline** on the left lists your headings. Click one to jump there. **View → Show outline** hides it.
+- **The page** in the middle is the width it'll be on paper.
+- **The status bar** at the bottom shows the page you're on, the word count (or how many words are selected), the file type, the zoom, and **Edited** or **Saved**.
 
-The portable `.zip` needs no installing: unzip it anywhere (a USB stick works) and run `EDX Quill.exe` inside.
+Can't find something? Press `Ctrl+Shift+P` and type what you want, like `table` or `zoom`.
 
-### Linux (AppImage)
+## 3. Write your first document
 
-1. Make the file executable: right-click it, **Properties → Permissions → Allow executing file as program**, or run `chmod +x EDX-Quill-*.AppImage`.
-2. Double-click it.
+Try this to see the main features:
 
-If nothing happens, see [Troubleshooting](Troubleshooting#the-appimage-doesnt-start). To have it in your app menu, use a tool like [Gear Lever](https://flathub.org/apps/it.mijorus.gearlever) or AppImageLauncher.
+1. Press `Ctrl+Alt+1` and type a heading, like `Trip notes`. Press `Enter`: the next line goes back to body text by itself.
+2. Type `- ` (dash, space) at the start of a line: it becomes a bulleted list. Type a few items, pressing `Enter` after each. Press `Tab` to indent one, and `Enter` on an empty item to finish the list.
+3. Type `1. ` at the start of a line for a numbered list.
+4. Select a word and press `Ctrl+B` for bold, or `Ctrl+]` a few times to make it bigger.
+5. Select a word, press `Ctrl+K`, type `example.com` and press `Enter`. It's now a link: `Ctrl+click` it to open it.
+6. **Insert → Table**, choose 3 columns and 2 rows. Click a cell and type; `Tab` moves to the next cell.
 
-### Debian, Ubuntu and Mint (.deb)
-
-```bash
-sudo apt install ./edx-quill_*_amd64.deb
-```
-
-EDX Quill then appears in the **Office** section of your app menu, and **Open with** offers it for Word, text and JSON files. It never makes itself the default app for anything.
-
-### The .jar
-
-```bash
-java -jar edx-quill-*.jar
-```
-
-You need Java 21 or newer (`winget install EclipseAdoptium.Temurin.21.JDK` on Windows, `sudo pacman -S jdk21-openjdk` on Arch).
-
-## 3. Open a document
-
-- **File → Open** (`Ctrl+O`), or drag files onto the window.
-- **File → Open recent** lists your last twelve documents.
-- From a terminal: `edx-quill report.docx`.
-
-EDX Quill opens `.docx`, `.doc`, `.rtf`, `.txt` and `.json` files, and the document inside an `.rbicrate`. Opening an old `.doc` file never changes it: **Save** makes a new `.docx` next to it.
+[Writing in EDX Quill](Writing-in-EDX-Quill) covers all of this in more detail.
 
 ## 4. Save
 
-- **File → Save** (`Ctrl+S`) saves in the file's own format.
-- **File → Save as** (`Ctrl+Shift+S`) picks a new name. The ending you type decides the format: `.docx`, `.txt` or `.json`. No ending means `.docx`.
-- **File → Export** saves a copy in another format, including an **RBI crate**, without changing which file you're editing.
+- `Ctrl+S` saves. The first time, choose a name and folder; the file type is a Word document (`.docx`) unless you type `.txt` or `.json` at the end of the name.
+- `Ctrl+Shift+S` (**Save as**) saves under a new name and keeps working on that one.
+- **File → Export** saves a *copy* in another format, including an [RBI crate](RBI-Crates), and leaves you working on the same file.
 
-The title bar shows a dot (•) while there are unsaved changes, and the bottom-right corner says **Edited** or **Saved**.
+The title bar shows a dot (•) while there are unsaved changes. Closing a window with unsaved changes asks first.
 
-If EDX Quill or your computer stops unexpectedly, the next start offers to recover what you hadn't saved. It keeps a copy every 30 seconds.
+Every 30 seconds while there are unsaved changes, EDX Quill also keeps a recovery copy. If it or your computer stops unexpectedly, the next start offers to bring your work back.
 
-## 5. Stay up to date
+## 5. Open a document someone sent you
 
-Once a day EDX Quill checks for a new version and says so in the status bar. **Help → Check for updates** checks now and opens the download page. Install the new version over the old one; settings and recent files stay. ([What the check sends](Privacy-and-Updates).)
+- `Ctrl+O`, **File → Open recent**, or drag the file onto the window.
+- EDX Quill opens `.docx`, old `.doc` files from Word 97 to 2003, `.rtf`, `.txt`, `.json` and `.rbicrate`.
+- An old `.doc` is never changed: **Save** makes a new `.docx` next to it.
+
+[Working with Word documents](Working-with-Word) explains what comes through, what doesn't yet, and how to send documents back to Word users safely.
+
+## 6. Make it yours
+
+- **Night or White paper**: `Ctrl+Shift+T`. Printing always uses white.
+- **Zoom**: `Ctrl+=` and `Ctrl+-`, or `Ctrl+0` for 100%.
+- **Paper size and margins**: **File → Document settings** (see [Printing and page setup](Printing-and-Page-Setup)).
+
+EDX Quill remembers these, your window size and your recent files between sessions.
+
+## 7. Stay up to date
+
+Once a day, EDX Quill checks whether there's a newer version and says so in the status bar. **Help → Check for updates** checks straight away and opens the download page. Install the new version over the old one; your settings and recent files stay. [Privacy and updates](Privacy-and-Updates) explains what the check sends, and how to switch it off.

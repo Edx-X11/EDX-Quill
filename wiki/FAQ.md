@@ -6,11 +6,23 @@ Yes, completely. It's open source under the MIT licence: no account, no adverts,
 
 ### Which computers does it run on?
 
-Windows 10 and 11 (64-bit) and 64-bit Linux, with installers for both. The `.jar` runs anywhere Java 21 does, Macs included, but there's no Mac installer yet.
+- **Windows** 10 and 11, 64-bit.
+- **macOS** 11 Big Sur or newer, with a download for Apple silicon Macs (M1 and later) and one for Intel Macs.
+- **Linux**, 64-bit (x86_64): AppImage for any distribution, `.deb` for Debian and Ubuntu, and a `.tar.gz`.
+
+The `.jar` runs anywhere Java 21 does, including ARM Linux boards like the Raspberry Pi. Step-by-step help: [Windows](Installing-on-Windows), [Mac](Installing-on-a-Mac), [Linux](Installing-on-Linux).
+
+### Which Mac download do I need?
+
+**Apple menu → About This Mac.** If it says **Chip: Apple M1** (or M2, M3, M4…), get `mac-apple-silicon`. If it says **Processor: … Intel**, get `mac-intel`.
+
+### Why does my Mac or Windows warn me before opening it?
+
+Both trust apps signed with a paid developer certificate, which a free project like EDX Quill doesn't have yet. The warning only appears the first time. The install pages for [Windows](Installing-on-Windows#why-the-smartscreen-warning) and [Mac](Installing-on-a-Mac#3-open-it-the-first-time) show what to click, and how to check your download is genuine.
 
 ### Do I need Java?
 
-No, unless you use the `.jar`. The Windows and Linux downloads carry their own copy of Java inside, so nothing else is installed on your computer and other programs aren't affected.
+No, unless you use the `.jar`. The Windows, Mac and Linux downloads carry their own copy of Java inside, so nothing else is installed on your computer and other programs aren't affected.
 
 ### Will my Word document look exactly the same?
 
@@ -47,6 +59,7 @@ See [Settings and files](Settings-and-Files).
 ### How do I uninstall it?
 
 - **Windows:** Settings → Apps → Installed apps → EDX Quill → Uninstall. For the portable version, delete its folder.
+- **Mac:** drag EDX Quill from Applications to the Bin.
 - **Linux AppImage:** delete the file.
 - **Debian/Ubuntu:** `sudo apt remove edx-quill`.
 

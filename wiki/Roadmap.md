@@ -8,6 +8,8 @@ Ideas for EDX Quill, roughly in order. None are promised; [open an issue](https:
 - **Spell checking**, with dictionaries you can add.
 - **Headers and footers**, with page numbers.
 - **Export to PDF** directly, without going through the print dialog.
+- **Page breaks when printing** from EDX Quill itself (they already work in the `.docx`).
+- **Signed installers**, so Windows and macOS stop asking before the first start.
 
 ## Later
 
@@ -15,7 +17,6 @@ Ideas for EDX Quill, roughly in order. None are promised; [open an issue](https:
 - Footnotes.
 - Keeping comments and tracked changes from Word files.
 - `.odt` (LibreOffice) files.
-- A Mac installer.
 - Tabs for several documents in one window.
 
 ## Done

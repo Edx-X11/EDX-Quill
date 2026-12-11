@@ -1,0 +1,64 @@
+# Working with Word documents
+
+EDX Quill is made to sit alongside Word, LibreOffice and Google Docs: you can open what other people send you, edit it, and send back a `.docx` they can open without anything looking broken. This page explains what happens to a document along the way.
+
+## Opening a .docx
+
+Word's styles map to EDX Quill's:
+
+| In Word | In EDX Quill |
+|---|---|
+| Title | Title |
+| Heading 1, Heading 2 | Heading 1, Heading 2 |
+| Heading 3 to Heading 9 | Heading 3 (EDX Quill has three levels) |
+| Your own heading styles (ones with an outline level) | the heading of that level |
+| Quote, Intense Quote | Quote |
+| HTML Preformatted, Plain Text, styles named "Code" | Code block |
+| Bulleted and numbered lists, any depth | Bulleted and numbered lists, nine levels |
+| Every other style (Normal, Body Text, No Spacing, your own) | Body text |
+
+Bold, italic, underline, strikethrough, fonts, sizes, alignment, links, tables, tabs, line breaks and page breaks all come through. Text in content controls, smart tags and fields (dates, page references) shows as its last result.
+
+A few things are read but not kept yet: pictures show as `[image]`, and headers, footers, footnotes, comments, text colours, highlighting and text boxes are left out. **Tracked changes** open as if accepted: deleted text is gone and inserted text is there. The [roadmap](Roadmap) says which of these are coming.
+
+## Opening an old .doc (Word 97 to 2003)
+
+EDX Quill reads the old binary format itself, with no Word or LibreOffice needed: styles, lists, tables, bold and friends, fonts and sizes. It can't open files from Word 6 or Word 95 (from before 1997), or password-protected ones.
+
+A `.doc` is never changed. The status bar says **Word 97–2003**, and **Save** asks for a name for a new `.docx` next to it. Some files called `.doc` are really web pages or RTF (many websites and older programs saved them that way); EDX Quill notices and opens those too.
+
+To convert a whole folder of old documents at once, use the [command line](Command-Line):
+
+```bash
+for f in *.doc; do edx-quill --convert "$f" "${f%.doc}.docx"; done
+```
+
+## Saving a .docx
+
+EDX Quill writes a standard Office Open XML document, the format every version of Word since 2007 uses. It opens in Word on Windows and Mac, Word on the web, LibreOffice, Google Docs, Apple Pages, WPS Office and OnlyOffice.
+
+Your headings become Word's real **Heading 1–3** styles, so in Word:
+
+- they show in the **Navigation pane**,
+- **References → Table of Contents** builds a contents list from them,
+- and they keep working with Word's style gallery: change the Heading 1 style in Word, and every heading changes.
+
+Lists become real Word lists, so Word keeps numbering them as you add items. The body font is Calibri at 11 pt and headings are Cambria, so the document looks familiar in Word. Fonts you chose by hand are kept by name: if the other computer doesn't have the font, Word uses a similar one, and the name stays for next time.
+
+Page size (A4 or Letter), margins, the title and the author from **File → Document settings** are saved too, so Word prints it on the right paper.
+
+## Going back and forth
+
+You can open the same `.docx` in EDX Quill and Word as often as you like. Each time EDX Quill saves, it writes the document as it sees it, which means **anything EDX Quill doesn't keep yet is dropped from that file** (pictures, headers, comments and so on). If someone sends you a document full of those:
+
+- Use **Save as** with a new name, so their original stays complete.
+- Or keep your notes in EDX Quill and paste the finished text into their document.
+
+Line and page breaks fall in slightly different places in each program, because each draws text its own way. It's the same as moving a document between Word and LibreOffice.
+
+## Sharing with someone who doesn't use Word
+
+- **Google Docs**: upload the `.docx` to Drive and open it; Google converts it.
+- **Apple Pages**: double-click the `.docx`.
+- **No word processor at all**: print to PDF (see [Printing and page setup](Printing-and-Page-Setup)), or export plain text.
+- **Exactly as sent, with checksums**: an [RBI crate](RBI-Crates).

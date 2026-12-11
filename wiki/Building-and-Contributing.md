@@ -35,7 +35,7 @@ EDX Quill has no runtime dependencies: it uses only the JDK (Swing for the windo
 Every push to `main` that changes the app runs the **Release** workflow:
 
 1. builds and tests the jar, with version `1.0.<build number>` (the `1.0` comes from `<revision>` in `pom.xml`);
-2. makes the icons, then uses `jpackage` to build a Java-included app for Windows (`.msi` and portable `.zip`) and Linux (`.deb`, `.tar.gz` and, with `appimagetool`, the AppImage);
+2. makes the icons, then uses `jpackage` to build a Java-included app for Windows (`.msi` and portable `.zip`), macOS (a `.dmg` built on an Apple silicon Mac and one on an Intel Mac, each ad-hoc signed, with `packaging/mac/info_plist.py` adding the file types) and Linux (`.deb`, `.tar.gz` and, with `appimagetool`, the AppImage);
 3. publishes them as a GitHub release with a `SHA256SUMS` file.
 
 Pull requests and other branches build all the installers too (the **CI** workflow), and keep them as downloadable artifacts for two weeks, so you can try a change before it's released.
