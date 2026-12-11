@@ -103,7 +103,9 @@ final class Scripts {
                 'WINDOWS_PORTABLE' {
                   $parent = Split-Path -Parent $Root
                   $tmp = Join-Path $parent ('.edx-quill-update-' + $PID)
-                  Expand-Archive -LiteralPath $Package -DestinationPath $tmp -Force
+                  # .NET's own unzip: Expand-Archive in Windows PowerShell 5.1 fails on some systems
+                  Add-Type -AssemblyName System.IO.Compression.FileSystem
+                  [System.IO.Compression.ZipFile]::ExtractToDirectory($Package, $tmp)
                   $inner = Get-ChildItem -LiteralPath $tmp -Directory | Select-Object -First 1
                   if (-not $inner -or -not (Test-Path -LiteralPath (Join-Path $inner.FullName 'EDX Quill.exe'))) {
                     Remove-Item -LiteralPath $tmp -Recurse -Force; Fail 'the download has no EDX Quill.exe'
