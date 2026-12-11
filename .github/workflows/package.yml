@@ -224,6 +224,24 @@ jobs:
           [ "$out" = "EDX Quill ${{ inputs.version }}" ] || exit 1
           "build/EDX Quill.app/Contents/MacOS/EDX Quill" --convert src/test/resources/samples/corpus.doc /tmp/check.docx
           ls -la /tmp/check.docx
+      - name: Check the window opens
+        run: |
+          # starts the real app with a document, as double-clicking would, and makes sure it's still running
+          export HOME="$RUNNER_TEMP/home" && mkdir -p "$HOME"
+          "build/EDX Quill.app/Contents/MacOS/EDX Quill" src/test/resources/samples/corpus.docx > "$RUNNER_TEMP/app.log" 2>&1 &
+          pid=$!
+          sleep 15
+          if ! kill -0 $pid 2>/dev/null; then echo "EDX Quill stopped:"; cat "$RUNNER_TEMP/app.log"; exit 1; fi
+          screencapture -x "$RUNNER_TEMP/window.png" || true
+          kill $pid
+          cat "$RUNNER_TEMP/app.log"
+          ! grep -E "Exception|Error" "$RUNNER_TEMP/app.log"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: screenshot-mac-${{ matrix.kind }}
+          path: ${{ runner.temp }}/window.png
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Disk image (.dmg)
         run: |
           v="${{ inputs.version }}"
