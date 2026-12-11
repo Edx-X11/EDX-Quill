@@ -36,6 +36,9 @@ import java.util.List;
  */
 public final class Blocks {
 
+    /** True while drawing pages for paper or PDF: on paper, a page break is a new page, not a dashed line. */
+    static boolean printing;
+
     private Blocks() {
     }
 
@@ -73,6 +76,7 @@ public final class Blocks {
 
         @Override
         protected void paintComponent(Graphics g) {
+            if (printing) return;
             Graphics2D g2 = (Graphics2D) g.create();
             g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
             g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
