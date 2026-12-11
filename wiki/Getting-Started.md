@@ -45,7 +45,7 @@ Try this to see the main features:
 
 - `Ctrl+S` saves. The first time, choose a name and folder; the file type is a Word document (`.docx`) unless you type `.txt` or `.json` at the end of the name.
 - `Ctrl+Shift+S` (**Save as**) saves under a new name and keeps working on that one.
-- **File → Export** saves a *copy* in another format, including an [RBI crate](RBI-Crates), and leaves you working on the same file.
+- **File → Export** saves a *copy* in another format, and leaves you working on the same file: PDF, web page, Markdown, plain text, EDX Quill JSON, a `.zip` or `.tar.gz` with all of them, or an [RBI crate](RBI-Crates).
 
 The title bar shows a dot (•) while there are unsaved changes. Closing a window with unsaved changes asks first.
 
@@ -54,7 +54,8 @@ Every 30 seconds while there are unsaved changes, EDX Quill also keeps a recover
 ## 5. Open a document someone sent you
 
 - `Ctrl+O`, **File → Open recent**, or drag the file onto the window.
-- EDX Quill opens `.docx`, old `.doc` files from Word 97 to 2003, `.rtf`, `.txt`, `.json` and `.rbicrate`.
+- EDX Quill opens `.docx`, old `.doc` files from Word 97 to 2003, `.rtf`, `.html`, `.txt`, `.md`, `.json` and `.rbicrate`.
+- **File → Open Google Doc…** opens a Google Doc from its link.
 - An old `.doc` is never changed: **Save** makes a new `.docx` next to it.
 
 [Working with Word documents](Working-with-Word) explains what comes through, what doesn't yet, and how to send documents back to Word users safely.
@@ -62,7 +63,7 @@ Every 30 seconds while there are unsaved changes, EDX Quill also keeps a recover
 ## 6. Make it yours
 
 - **Night or White paper**: `Ctrl+Shift+T`. Printing always uses white.
-- **Zoom**: `Ctrl+=` and `Ctrl+-`, or `Ctrl+0` for 100%.
+- **Zoom**: hold `Ctrl` and turn the mouse wheel, or use the zoom corner at the bottom right (it can also fit the page width).
 - **Paper size and margins**: **File → Document settings** (see [Printing and page setup](Printing-and-Page-Setup)).
 
 EDX Quill remembers these, your window size and your recent files between sessions.

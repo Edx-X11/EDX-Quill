@@ -27,7 +27,14 @@ Each file opens in its own window. With no files, a new document opens.
 edx-quill --convert IN OUT
 ```
 
-The format of `OUT` comes from its name: `.docx`, `.txt`, `.json` (EDX Quill JSON) or `.rbicrate`. `IN` can be anything EDX Quill opens. It won't overwrite `IN` with itself.
+The format of `OUT` comes from its name: `.docx`, `.pdf`, `.html`, `.md`, `.txt`, `.json` (EDX Quill JSON), `.zip`, `.tar.gz` or `.rbicrate`. `IN` can be anything EDX Quill opens, or a link to a Google Doc shared with "Anyone with the link". It won't overwrite `IN` with itself.
+
+```bash
+edx-quill --convert report.docx report.pdf                 # a PDF, laid out as it prints
+edx-quill --convert "https://docs.google.com/document/d/…/edit" plan.docx
+```
+
+PDF export works without a screen too (servers, CI), as long as fonts are installed.
 
 ```bash
 # every old Word file in a folder to .docx

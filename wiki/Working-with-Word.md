@@ -58,7 +58,7 @@ Line and page breaks fall in slightly different places in each program, because 
 
 ## Sharing with someone who doesn't use Word
 
-- **Google Docs**: upload the `.docx` to Drive and open it; Google converts it.
+- **Google Docs**: upload the `.docx` to Drive and open it; Google converts it. Going the other way, **File → Open Google Doc** opens a shared Google Doc in EDX Quill (see [File formats](File-Formats#google-docs)).
 - **Apple Pages**: double-click the `.docx`.
-- **No word processor at all**: print to PDF (see [Printing and page setup](Printing-and-Page-Setup)), or export plain text.
+- **No word processor at all**: **File → Export → PDF** (it looks the same everywhere, and its text can still be searched and copied), or a web page.
 - **Exactly as sent, with checksums**: an [RBI crate](RBI-Crates).

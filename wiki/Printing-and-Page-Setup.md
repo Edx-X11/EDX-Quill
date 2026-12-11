@@ -17,17 +17,10 @@ The page on screen follows these settings, so text wraps at the same width it wi
 **File → Print** (`Ctrl+P`) opens your system's print dialog, where you choose the printer, copies and pages.
 
 - Printing always uses **white paper** with dark text, even when you're writing on Night paper.
-- Each page has the document's name and the page number at the bottom.
-- Printing from EDX Quill fills each page in turn; a page break (`Ctrl+Enter`) shows as its dashed line. Page breaks do start new pages when the `.docx` is printed from Word or LibreOffice, and in PDFs made from them.
+- Pages are laid out on the document's paper size and margins. A page break (`Ctrl+Enter`) starts a new page, and pages break between lines and table rows, never through them.
+- When there's more than one page, each has its number at the bottom.
+- What prints is exactly what **Export → PDF** saves.
 
 ## Saving as PDF
 
-Print, and choose the PDF printer:
-
-| System | Printer |
-|---|---|
-| Windows | **Microsoft Print to PDF** |
-| macOS | the **PDF** button at the bottom left of the print dialog → **Save as PDF** |
-| Linux | **Print to File** (choose PDF), or your desktop's PDF printer |
-
-A PDF export without the print dialog is on the [roadmap](Roadmap).
+**File → Export → PDF** saves a PDF directly, with searchable text, clickable links and bookmarks for the headings: see [File formats](File-Formats#pdf). Your system's "print to PDF" works too, but the export keeps the links and bookmarks.
