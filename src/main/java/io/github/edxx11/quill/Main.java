@@ -85,6 +85,53 @@ public final class Main {
                     out.print(args.getFirst().equals("--text") ? doc.plainText() : QuillJson.write(doc));
                     return 0;
                 }
+                case "--check-updates" -> {
+                    // asks GitHub for the newest release with this Java, and says what came back (used by the build
+                    // checks: a Java missing its web or TLS parts fails here instead of in people's hands)
+                    try {
+                        var r = io.github.edxx11.quill.ui.Updates.fetchLatest().get(30, java.util.concurrent.TimeUnit.SECONDS);
+                        out.println("GitHub answered " + r.statusCode());
+                        var newer = r.statusCode() == 200 ? io.github.edxx11.quill.ui.Updates.newer(r.body(), "0") : java.util.Optional.<io.github.edxx11.quill.ui.Updates.Release>empty();
+                        newer.ifPresent(rel -> out.println("newest release: " + rel.version() + " with " + rel.assets().size() + " downloads"));
+                        return 0;
+                    } catch (Exception e) {
+                        Throwable c = e instanceof java.util.concurrent.ExecutionException && e.getCause() != null ? e.getCause() : e;
+                        err.println("Couldn't reach GitHub: " + c);
+                        return 1;
+                    }
+                }
+                case "--update-info" -> {
+                    // how this copy was installed, and what an update would replace (used by the release checks)
+                    io.github.edxx11.quill.update.Install in = io.github.edxx11.quill.update.Install.detect();
+                    out.println("kind: " + in.kind());
+                    out.println("root: " + in.root());
+                    out.println("launcher: " + in.launcher());
+                    out.println("download: *" + in.kind().suffix);
+                    out.println("updates itself: " + (in.canUpdateItself() ? "yes" : "no (" + in.whyNot() + ")"));
+                    return 0;
+                }
+                case "--install-update" -> {
+                    // installs a downloaded package over this copy once this process ends, as the app does on close
+                    if (args.size() < 2) {
+                        err.println("Usage: edx-quill --install-update PACKAGE [--restart]");
+                        return 2;
+                    }
+                    io.github.edxx11.quill.update.Install in = io.github.edxx11.quill.update.Install.detect();
+                    if (!in.canUpdateItself()) {
+                        err.println("Can't update this copy by itself: " + in.whyNot());
+                        return 1;
+                    }
+                    Path dir = io.github.edxx11.quill.update.Updater.folder(io.github.edxx11.quill.ui.Settings.folder());
+                    Files.createDirectories(dir);
+                    Path pkg = Path.of(args.get(1)).toAbsolutePath();
+                    Path copy = dir.resolve(pkg.getFileName());
+                    if (!Files.isSameFile(pkg.getParent(), dir)) Files.copy(pkg, copy, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                    Path log = io.github.edxx11.quill.update.Updater.startInstaller(new io.github.edxx11.quill.update.Updater.Ready("(local)", copy, in),
+                            ProcessHandle.current().pid(), args.contains("--restart"), dir);
+                    out.println("Installing " + pkg.getFileName() + " over " + in.root() + " once this process ends.");
+                    out.println("log: " + log);
+                    return 0;
+                }
                 default -> {
                     if (args.getFirst().startsWith("--")) {
                         err.println("Unknown option " + args.getFirst() + ". Try --help.");

@@ -30,6 +30,8 @@ Get the newest version from **[Releases](https://github.com/Edx-X11/EDX-Quill/re
 | Debian, Ubuntu, Mint | `edx-quill_…_amd64.deb` | `sudo apt install ./edx-quill_…_amd64.deb` |
 | Anything with Java 21 | `edx-quill-….jar` | `java -jar edx-quill-….jar` |
 
+Or use your package manager: `winget install Edx-X11.EDXQuill` on Windows, `brew install --cask edx-x11/tap/edx-quill` on a Mac, or `yay -S edx-quill-bin` on Arch.
+
 Every release lists a `SHA256SUMS` file to check downloads with. Windows and macOS ask once before opening an app that isn't signed with a paid certificate; the wiki's install pages for [Windows](https://github.com/Edx-X11/EDX-Quill/wiki/Installing-on-Windows), [Mac](https://github.com/Edx-X11/EDX-Quill/wiki/Installing-on-a-Mac) and [Linux](https://github.com/Edx-X11/EDX-Quill/wiki/Installing-on-Linux) show what to click.
 
 ## What it does
@@ -40,7 +42,8 @@ Every release lists a `SHA256SUMS` file to check downloads with. Windows and mac
 - **Writes** with title, three heading levels, quotes, code blocks, bulleted and numbered lists (nested, with Tab), bold, italic, underline, strikethrough, inline code, fonts and sizes, links, tables, page breaks, and four alignments.
 - **Helps you find your way**: an outline of your headings, find and replace (match case, whole words, regex), a command palette (`Ctrl+Shift+P`) and Word's keyboard shortcuts.
 - **Keeps your work safe**: saves never half-write a file, and unsaved work is kept every 30 seconds and offered back if EDX Quill or the computer stops unexpectedly.
-- **Respects your privacy**: no account, no tracking. The only network request is a once-a-day check for a new version, which you can switch off in the Help menu.
+- **Keeps itself up to date**: new versions download in the background, are checked against their SHA-256, and install when you close EDX Quill. It asks first, or not, as you choose in **Help → Updates**.
+- **Respects your privacy**: no account, no tracking. The only network requests are the once-a-day update check and the update downloads, and you can switch both off.
 - **Looks after your eyes**: Night paper or White paper (`Ctrl+Shift+T`), zoom from 50% to 300%, and pages the real size of A4 or Letter with markers where each printed page starts.
 
 Typing `#`, `##`, `###`, `-`, `1.` or `>` and a space at the start of a line makes a heading, list or quote, like Markdown. Ctrl+click opens a link.

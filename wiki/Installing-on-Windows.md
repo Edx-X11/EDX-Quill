@@ -9,6 +9,16 @@ There are two downloads on the [latest release](https://github.com/Edx-X11/EDX-Q
 | `EDX-Quill-…-windows-x64.msi` | The installer. Adds EDX Quill to the Start menu and to **Installed apps**. |
 | `EDX-Quill-…-windows-x64-portable.zip` | No installing: unzip and run. Good for a USB stick or a computer where you can't install things. |
 
+## With winget
+
+If you use the Windows Package Manager:
+
+```powershell
+winget install Edx-X11.EDXQuill
+```
+
+It installs the same `.msi` as below, for your account. EDX Quill keeps itself up to date either way, and `winget upgrade` works too.
+
 ## The installer (.msi)
 
 1. Double-click the `.msi`.
@@ -35,7 +45,9 @@ EDX Quill doesn't register itself for any file type, so Word stays the default. 
 
 ### Updating
 
-Run the new `.msi`. It replaces the old version in place (same folder, same Start menu entry), and your settings and recent files stay.
+EDX Quill updates itself: when a new version is out it downloads it, asks (or not, as you choose under **Help → Updates**), and installs it when you close EDX Quill, into the same folder with the same Start menu entry. Your settings and recent files stay. [Privacy and updates](Privacy-and-Updates) has the details.
+
+To update by hand, run the new `.msi`; it replaces the old version the same way. The portable version updates itself too, by replacing its folder.
 
 ### Installing silently, for several computers
 

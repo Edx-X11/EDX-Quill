@@ -32,6 +32,10 @@ public final class Settings {
     public long lastUpdateCheck;
     /** Whether to look for a new version once a day. */
     public boolean autoUpdateCheck = true;
+    /** What to do about updates: AUTO, ASK (the default), NOTIFY or OFF. */
+    public Updates.Mode updateMode = Updates.Mode.ASK;
+    /** A version the person said "Not now" to, so it isn't offered again until a newer one comes out. */
+    public String skippedVersion = "";
 
     public static synchronized Settings get() {
         if (current == null) current = load();
@@ -72,6 +76,10 @@ public final class Settings {
                 if (m.get("maximized") instanceof Boolean b) s.maximized = b;
                 if (m.get("lastUpdateCheck") instanceof Number n) s.lastUpdateCheck = n.longValue();
                 if (m.get("autoUpdateCheck") instanceof Boolean b) s.autoUpdateCheck = b;
+                // settings from before update modes: "check automatically" off means off
+                if (m.get("updateMode") instanceof String um) s.updateMode = Updates.Mode.parse(um);
+                else if (!s.autoUpdateCheck) s.updateMode = Updates.Mode.OFF;
+                if (m.get("skippedVersion") instanceof String sv) s.skippedVersion = sv;
             }
         } catch (IOException | RuntimeException e) {
             // unreadable settings: start fresh
@@ -94,7 +102,9 @@ public final class Settings {
         m.put("height", height);
         m.put("maximized", maximized);
         m.put("lastUpdateCheck", lastUpdateCheck);
-        m.put("autoUpdateCheck", autoUpdateCheck);
+        m.put("autoUpdateCheck", updateMode != Updates.Mode.OFF);
+        m.put("updateMode", updateMode.name());
+        m.put("skippedVersion", skippedVersion);
         try {
             Files.createDirectories(folder());
             Path tmp = folder().resolve("settings.json.tmp");

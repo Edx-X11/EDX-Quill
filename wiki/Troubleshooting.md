@@ -47,6 +47,16 @@ EDX Quill can't open encrypted Word files. Open it in Word, remove the password 
 
 See [Settings and files](Settings-and-Files). To reset EDX Quill, close it and delete `settings.json` there.
 
+## An update didn't install
+
+The status bar says why at the next start. The details are in `update.last.log` in the `updates` folder (see [Settings and files](Settings-and-Files#updates)). Common causes:
+
+- **Another copy of EDX Quill was still open**, so its files were in use. Close every EDX Quill window and choose **Help → Check for updates** again.
+- **EDX Quill can't write to where it's installed**, like a folder only an administrator can change. Install the new version by hand, or move EDX Quill somewhere you own.
+- **The download didn't match its checksum**: it was cut short or changed on the way, so it was thrown away. Checking again downloads it afresh.
+
+Your old version stays in place whenever an update fails.
+
 ## Check for updates says GitHub couldn't be reached
 
 The check needs internet access to `api.github.com`. Behind a strict firewall or offline it can't run; nothing else is affected. You can switch it off under **Help**.

@@ -88,6 +88,13 @@ public final class EditorWindow extends JFrame {
     private final JPanel toolbar = new JPanel(new WrapLayout(FlowLayout.LEFT, 2, 2));
     /** The automatic update check runs once per start, from the first window. */
     private static boolean updateChecked;
+    private final java.util.Map<Updates.Mode, javax.swing.JRadioButtonMenuItem> updateModeItems = new java.util.EnumMap<>(Updates.Mode.class);
+
+    /** Another window changed the update choice: tick the same one here. */
+    void syncUpdateMenu() {
+        javax.swing.JRadioButtonMenuItem item = updateModeItems.get(settings.updateMode);
+        if (item != null) item.setSelected(true);
+    }
     private final JLabel status = new JLabel();
     private final JLabel state = new JLabel();
     private final Map<String, QAction> actions = new LinkedHashMap<>();
@@ -218,36 +225,29 @@ public final class EditorWindow extends JFrame {
         updateUndo();
         caretMoved(null);
         layout.restart();
-        if (!updateChecked && settings.autoUpdateCheck && Updates.allowed() && Updates.due(settings)) {
+        showUpdateNote(UpdateManager.note());
+        if (!updateChecked && settings.updateMode != Updates.Mode.OFF && Updates.allowed() && Updates.due(settings)) {
             updateChecked = true;
             checkForUpdates(false);
         }
     }
 
-    /** Asks GitHub for a newer version. Quietly (a note in the status bar) unless asked from the Help menu. */
+    /** Asks GitHub for a newer version: quietly (the status bar) unless asked from the Help menu. */
     private void checkForUpdates(boolean asked) {
-        if (asked && !Updates.allowed()) {
-            JOptionPane.showMessageDialog(this, "This is a development build (" + Main.VERSION + "), so it doesn't check for updates.\n"
-                    + "Released versions are at " + Updates.RELEASES, Main.NAME, JOptionPane.INFORMATION_MESSAGE);
-            return;
+        try {
+            UpdateManager.check(this, asked);
+        } catch (RuntimeException | LinkageError e) {
+            // never let an update problem stop a window opening
+            if (asked) JOptionPane.showMessageDialog(this, "Couldn't check for updates: " + e, Main.NAME, JOptionPane.WARNING_MESSAGE);
         }
-        Updates.check().thenAccept(found -> SwingUtilities.invokeLater(() -> {
-            if (found.isPresent()) {
-                Updates.Release r = found.get();
-                if (asked) {
-                    Object[] options = {"Open the download page", "Later"};
-                    int choice = JOptionPane.showOptionDialog(this, "EDX Quill " + r.version() + " is out (you have " + Main.VERSION + ").",
-                            "Update available", JOptionPane.DEFAULT_OPTION, JOptionPane.INFORMATION_MESSAGE, null, options, options[0]);
-                    if (choice == 0) Dialogs.browse(r.page());
-                } else {
-                    state.setText("EDX Quill " + r.version() + " is out: Help → Check for updates");
-                    state.setForeground(Theme.MIST);
-                }
-            } else if (asked) {
-                JOptionPane.showMessageDialog(this, "You have the newest EDX Quill (" + Main.VERSION + "), or GitHub couldn't be reached.",
-                        Main.NAME, JOptionPane.INFORMATION_MESSAGE);
-            }
-        }));
+    }
+
+    /** Shows an update message in the status bar. */
+    void showUpdateNote(String text) {
+        if (text == null) return;
+        state.setText(text);
+        state.setToolTipText(text);
+        state.setForeground(Theme.MIST);
     }
 
     // ------------------------------------------------------------------------------------------ actions
@@ -429,13 +429,21 @@ public final class EditorWindow extends JFrame {
         items(view, "zoomIn", "zoomOut", "zoomReset", null, "palette");
         bar.add(view);
         JMenu help = menu("Help", KeyEvent.VK_H, "shortcuts", "wiki", null, "updates");
-        JCheckBoxMenuItem auto = new JCheckBoxMenuItem("Check for updates automatically", settings.autoUpdateCheck);
-        auto.setToolTipText("Once a day, EDX Quill asks GitHub whether a newer version is out. Nothing else is sent.");
-        auto.addActionListener(e -> {
-            settings.autoUpdateCheck = auto.isSelected();
-            settings.save();
-        });
-        help.add(auto);
+        JMenu modes = new JMenu("Updates");
+        javax.swing.ButtonGroup modeGroup = new javax.swing.ButtonGroup();
+        for (Updates.Mode m : Updates.Mode.values()) {
+            javax.swing.JRadioButtonMenuItem item = new javax.swing.JRadioButtonMenuItem(m.label, settings.updateMode == m);
+            item.setToolTipText(m.help + (m == Updates.Mode.OFF ? "" : " Checks once a day; nothing about you or your documents is sent."));
+            item.addActionListener(e -> {
+                settings.updateMode = m;
+                settings.save();
+                for (EditorWindow w : OPEN) w.syncUpdateMenu();
+            });
+            modeGroup.add(item);
+            modes.add(item);
+            updateModeItems.put(m, item);
+        }
+        help.add(modes);
         items(help, "report", null, "about");
         bar.add(help);
         return bar;

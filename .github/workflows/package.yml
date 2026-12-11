@@ -68,11 +68,13 @@ jobs:
             --input build/input --main-jar edx-quill.jar --main-class io.github.edxx11.quill.Main \
             --app-version "${{ inputs.version }}" --vendor "EDX (Edx-X11)" \
             --description "EDX Quill document editor" --icon target/icons/edx-quill-256.png \
-            --add-modules java.base,java.desktop,java.xml,java.prefs,jdk.charsets,jdk.localedata,jdk.accessibility,jdk.unsupported.desktop,jdk.zipfs \
+            --add-modules java.base,java.desktop,java.xml,java.prefs,jdk.charsets,jdk.localedata,jdk.accessibility,jdk.unsupported.desktop,jdk.zipfs,java.net.http,jdk.crypto.ec \
             --jlink-options "--strip-debug --no-man-pages --no-header-files --compress=zip-6" \
             --java-options "-Dawt.useSystemAAFontSettings=lcd" --java-options "-Dswing.aatext=true"
           ls build/edx-quill/bin
           build/edx-quill/bin/edx-quill --version
+          # the bundled Java must be able to reach GitHub over HTTPS (update checks and downloads)
+          build/edx-quill/bin/edx-quill --check-updates
       - name: AppImage
         run: |
           APPDIR=build/EDX_Quill.AppDir
@@ -96,6 +98,7 @@ jobs:
         run: |
           mkdir -p build/resources
           cp packaging/linux/deb.desktop build/resources/edx-quill.desktop   # jpackage fills in the launcher and icon paths
+          cp packaging/linux/postinst packaging/linux/prerm build/resources/   # a missing desktop menu mustn't stop installing
           jpackage --type deb --app-image build/edx-quill --name edx-quill --dest dist \
             --app-version "${{ inputs.version }}" --vendor "EDX (Edx-X11)" --about-url https://github.com/Edx-X11/EDX-Quill \
             --description "EDX Quill: a document editor for .docx, .doc, .txt and .json files" \
@@ -105,7 +108,44 @@ jobs:
           ls -la dist
           dpkg-deb -c dist/*.deb | grep -E "bin/edx-quill|\.desktop" || true
       - name: Portable tar.gz
-        run: tar -C build -czf "dist/EDX-Quill-${{ inputs.version }}-linux-x86_64.tar.gz" edx-quill
+        run: |
+          # the marker tells the updater this copy is the portable one (the AppImage and .deb above don't have it)
+          echo "EDX Quill portable" > build/edx-quill/lib/app/portable.txt
+          tar -C build -czf "dist/EDX-Quill-${{ inputs.version }}-linux-x86_64.tar.gz" edx-quill
+      - name: Check each Linux download updates itself
+        run: |
+          export JAVA_TOOL_OPTIONS="-Dedx.quill.home=$RUNNER_TEMP/settings"
+          log="$RUNNER_TEMP/settings/updates/update.log"
+          wait_log() {
+            for i in $(seq 90); do [ -f "$log" ] && tail -n 1 "$log" | grep -qE '^(done|failed)' && break; sleep 1; done
+            cat "$log"; tail -n 1 "$log" | grep -q '^done'
+          }
+          v="${{ inputs.version }}"
+          echo "--- AppImage"
+          mkdir -p t && cp "dist/EDX-Quill-$v-x86_64.AppImage" t/EDX.AppImage && chmod +x t/EDX.AppImage
+          t/EDX.AppImage --appimage-extract-and-run --update-info | tee info.txt
+          grep -q "kind: APPIMAGE" info.txt
+          before=$(stat -c %i t/EDX.AppImage)
+          t/EDX.AppImage --appimage-extract-and-run --install-update "dist/EDX-Quill-$v-x86_64.AppImage"
+          wait_log
+          [ "$(stat -c %i t/EDX.AppImage)" != "$before" ] || { echo "The AppImage wasn't replaced"; exit 1; }
+          t/EDX.AppImage --appimage-extract-and-run --version
+          echo "--- tar.gz"
+          mkdir -p t2 && tar -xzf "dist/EDX-Quill-$v-linux-x86_64.tar.gz" -C t2 && touch t2/edx-quill/OLD-MARKER
+          t2/edx-quill/bin/edx-quill --update-info | tee info.txt
+          grep -q "kind: LINUX_FOLDER" info.txt
+          t2/edx-quill/bin/edx-quill --install-update "dist/EDX-Quill-$v-linux-x86_64.tar.gz"
+          wait_log
+          [ ! -e t2/edx-quill/OLD-MARKER ] || { echo "The old folder is still there"; exit 1; }
+          [ -f t2/edx-quill/lib/app/portable.txt ]
+          t2/edx-quill/bin/edx-quill --version
+          echo "--- .deb (updates through apt, so it only says how)"
+          sudo apt-get install -y -q "./dist/edx-quill_${v}_amd64.deb"
+          /opt/edx-quill/bin/edx-quill --update-info | tee info.txt
+          grep -q "kind: DEB" info.txt
+          grep -q "updates itself: no" info.txt
+          sudo apt-get remove -y -q edx-quill
+          [ ! -e /opt/edx-quill/bin/edx-quill ] || { echo "Removing the .deb left EDX Quill behind"; exit 1; }
       - uses: actions/upload-artifact@v4
         with:
           name: packages-linux
@@ -134,7 +174,7 @@ jobs:
             --input build/input --main-jar edx-quill.jar --main-class io.github.edxx11.quill.Main `
             --app-version "${{ inputs.version }}" --vendor "EDX (Edx-X11)" `
             --description "EDX Quill document editor" --icon target/icons/edx-quill.ico `
-            --add-modules java.base,java.desktop,java.xml,java.prefs,jdk.charsets,jdk.localedata,jdk.accessibility,jdk.unsupported.desktop,jdk.zipfs `
+            --add-modules java.base,java.desktop,java.xml,java.prefs,jdk.charsets,jdk.localedata,jdk.accessibility,jdk.unsupported.desktop,jdk.zipfs,java.net.http,jdk.crypto.ec `
             --jlink-options "--strip-debug --no-man-pages --no-header-files --compress=zip-6"
           if ($LASTEXITCODE -ne 0) { exit 1 }
           Get-ChildItem "build/EDX Quill"
@@ -144,6 +184,9 @@ jobs:
           $out = & "build/EDX Quill/runtime/bin/java.exe" -cp "build/EDX Quill/app/edx-quill.jar" io.github.edxx11.quill.Main --version
           Write-Output $out
           if ($out -ne "EDX Quill ${{ inputs.version }}") { exit 1 }
+          # the bundled Java must be able to reach GitHub over HTTPS (update checks and downloads)
+          & "build/EDX Quill/runtime/bin/java.exe" -cp "build/EDX Quill/app/edx-quill.jar" io.github.edxx11.quill.Main --check-updates
+          if ($LASTEXITCODE -ne 0) { exit 1 }
       - name: Installer (.msi)
         shell: pwsh
         run: |
@@ -156,7 +199,57 @@ jobs:
           Rename-Item "dist/EDX Quill-${{ inputs.version }}.msi" "EDX-Quill-${{ inputs.version }}-windows-x64.msi"
       - name: Portable zip
         shell: pwsh
-        run: Compress-Archive -Path "build/EDX Quill" -DestinationPath "dist/EDX-Quill-${{ inputs.version }}-windows-x64-portable.zip"
+        run: |
+          # the marker tells the updater this copy is the portable one (the .msi above doesn't have it)
+          Set-Content -LiteralPath "build/EDX Quill/app/portable.txt" -Value "EDX Quill portable"
+          Compress-Archive -Path "build/EDX Quill" -DestinationPath "dist/EDX-Quill-${{ inputs.version }}-windows-x64-portable.zip"
+      - name: Check each Windows download updates itself
+        shell: pwsh
+        run: |
+          $env:JAVA_TOOL_OPTIONS = "-Dedx.quill.home=$env:RUNNER_TEMP\settings"
+          $log = "$env:RUNNER_TEMP\settings\updates\update.log"
+          $v = "${{ inputs.version }}"
+          function Run($exe, [string[]]$a) {
+            # EDX Quill.exe is a windowed program: capture what it prints through redirected files
+            $o = "$env:RUNNER_TEMP\out.txt"
+            $p = Start-Process -FilePath $exe -ArgumentList $a -RedirectStandardOutput $o -RedirectStandardError "$o.err" -Wait -PassThru -NoNewWindow
+            $text = Get-Content -Raw -LiteralPath $o -ErrorAction SilentlyContinue
+            Write-Host $text
+            if ($p.ExitCode -ne 0) { Get-Content "$o.err"; throw "$exe stopped with $($p.ExitCode)" }
+            return $text
+          }
+          function WaitLog() {
+            for ($i = 0; $i -lt 180; $i++) {
+              if (Test-Path $log) { $last = (Get-Content $log | Select-Object -Last 1); if ($last -match '^(done|failed)') { break } }
+              Start-Sleep -Seconds 1
+            }
+            Get-Content $log
+            if (Test-Path "$log.msi.txt") { Get-Content "$log.msi.txt" -Tail 25 }
+            if ((Get-Content $log | Select-Object -Last 1) -ne 'done') { throw "the update didn't finish" }
+            Remove-Item $log
+          }
+          Write-Output "--- portable"
+          Expand-Archive -LiteralPath "dist/EDX-Quill-$v-windows-x64-portable.zip" -DestinationPath t
+          $exe = (Resolve-Path "t/EDX Quill/EDX Quill.exe").Path
+          New-Item -ItemType File "t/EDX Quill/OLD-MARKER" | Out-Null
+          $info = Run $exe @('--update-info')
+          if ($info -notmatch 'kind: WINDOWS_PORTABLE') { throw 'not seen as portable' }
+          Run $exe @('--install-update', "`"$((Resolve-Path "dist/EDX-Quill-$v-windows-x64-portable.zip").Path)`"") | Out-Null
+          WaitLog
+          if (Test-Path "t/EDX Quill/OLD-MARKER") { throw 'the old folder is still there' }
+          if (-not (Test-Path "t/EDX Quill/app/portable.txt")) { throw 'the new folder is missing its marker' }
+          Write-Output "--- installer"
+          $msi = (Resolve-Path "dist/EDX-Quill-$v-windows-x64.msi").Path
+          $m = Start-Process msiexec.exe -ArgumentList @('/i', "`"$msi`"", '/qn', '/l*', "`"$env:RUNNER_TEMP\first.txt`"") -Wait -PassThru
+          if ($m.ExitCode -ne 0) { Get-Content "$env:RUNNER_TEMP\first.txt" -Tail 30; throw "first install failed: $($m.ExitCode)" }
+          $installed = Get-ChildItem -Path $env:LOCALAPPDATA -Filter 'EDX Quill.exe' -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $installed) { throw 'the installer put EDX Quill.exe somewhere unexpected' }
+          Write-Output "installed at $($installed.FullName)"
+          $info = Run $installed.FullName @('--update-info')
+          if ($info -notmatch 'kind: WINDOWS_MSI') { throw 'not seen as installed' }
+          Run $installed.FullName @('--install-update', "`"$msi`"") | Out-Null
+          WaitLog
+          if (-not (Test-Path $installed.FullName)) { throw 'EDX Quill.exe is gone after updating' }
       - uses: actions/upload-artifact@v4
         with:
           name: packages-windows
@@ -204,7 +297,7 @@ jobs:
             --app-version "$appv" --vendor "EDX (Edx-X11)" --copyright "MIT licence" \
             --description "EDX Quill document editor" --icon target/icons/edx-quill.icns \
             --mac-package-identifier io.github.edxx11.quill --mac-package-name "EDX Quill" \
-            --add-modules java.base,java.desktop,java.xml,java.prefs,jdk.charsets,jdk.localedata,jdk.accessibility,jdk.unsupported.desktop,jdk.zipfs \
+            --add-modules java.base,java.desktop,java.xml,java.prefs,jdk.charsets,jdk.localedata,jdk.accessibility,jdk.unsupported.desktop,jdk.zipfs,java.net.http,jdk.crypto.ec \
             --jlink-options "--strip-debug --no-man-pages --no-header-files --compress=zip-6" \
             --java-options "-Dapple.awt.application.appearance=NSAppearanceNameDarkAqua"
           ls "build/EDX Quill.app/Contents/Resources"
@@ -222,6 +315,8 @@ jobs:
           out=$("build/EDX Quill.app/Contents/MacOS/EDX Quill" --version)
           echo "$out"
           [ "$out" = "EDX Quill ${{ inputs.version }}" ] || exit 1
+          # the bundled Java must be able to reach GitHub over HTTPS (update checks and downloads)
+          "build/EDX Quill.app/Contents/MacOS/EDX Quill" --check-updates
           "build/EDX Quill.app/Contents/MacOS/EDX Quill" --convert src/test/resources/samples/corpus.doc /tmp/check.docx
           ls -la /tmp/check.docx
       - name: Check the window opens
@@ -242,6 +337,24 @@ jobs:
           path: ${{ runner.temp }}/window.png
           if-no-files-found: ignore
           retention-days: 7
+      - name: Check the Mac app updates itself
+        run: |
+          export JAVA_TOOL_OPTIONS="-Dedx.quill.home=$RUNNER_TEMP/settings"
+          log="$RUNNER_TEMP/settings/updates/update.log"
+          v="${{ inputs.version }}"
+          # needs the .dmg: make a throwaway one from the app (the real one is made in the next step)
+          hdiutil create -quiet -volname "EDX Quill" -srcfolder "build/EDX Quill.app" -ov -format UDZO "$RUNNER_TEMP/test.dmg"
+          mkdir -p "$RUNNER_TEMP/Apps" && ditto "build/EDX Quill.app" "$RUNNER_TEMP/Apps/EDX Quill.app"
+          app="$RUNNER_TEMP/Apps/EDX Quill.app"
+          touch "$app/Contents/OLD-MARKER"
+          "$app/Contents/MacOS/EDX Quill" --update-info | tee info.txt
+          grep -q "kind: MAC_" info.txt
+          "$app/Contents/MacOS/EDX Quill" --install-update "$RUNNER_TEMP/test.dmg"
+          for i in $(seq 90); do [ -f "$log" ] && tail -n 1 "$log" | grep -qE '^(done|failed)' && break; sleep 1; done
+          cat "$log"; tail -n 1 "$log" | grep -q '^done'
+          [ ! -e "$app/Contents/OLD-MARKER" ] || { echo "The old app is still there"; exit 1; }
+          codesign --verify --deep --strict "$app"
+          "$app/Contents/MacOS/EDX Quill" --version
       - name: Disk image (.dmg)
         run: |
           v="${{ inputs.version }}"
