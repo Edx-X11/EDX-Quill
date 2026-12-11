@@ -50,12 +50,14 @@ public final class Main {
 
                               edx-quill [FILE...]                open the editor (with these files)
                               edx-quill --convert IN OUT         convert IN to OUT; the type comes from OUT's name:
-                                                                 .docx, .txt, .json or .rbicrate
+                                                                 .docx, .pdf, .html, .md, .txt, .json, .zip,
+                                                                 .tar.gz or .rbicrate. IN can be a Google Docs link
                               edx-quill --text FILE              print a document's text
                               edx-quill --json FILE              print a document as EDX Quill JSON
                               edx-quill --version
 
-                            Opens .docx, .doc (Word 97–2003, and RTF saved as .doc), .txt, .json and .rbicrate.
+                            Opens .docx, .doc (Word 97–2003, and RTF saved as .doc), .rtf, .html, .md, .txt, .json,
+                            .rbicrate, its own .zip archives, and Google Docs (.gdoc files and shared links).
                             """.formatted(NAME, VERSION));
                     return 0;
                 }
@@ -64,13 +66,19 @@ public final class Main {
                         err.println("Usage: edx-quill --convert IN OUT");
                         return 2;
                     }
-                    Path in = Path.of(args.get(1));
                     Path to = Path.of(args.get(2));
-                    if (Files.exists(to) && Files.isSameFile(in, to)) {
-                        err.println("IN and OUT are the same file.");
-                        return 2;
+                    Doc doc;
+                    if (io.github.edxx11.quill.io.GoogleDocs.looksLike(args.get(1)) && !Files.exists(Path.of(args.get(1)))) {
+                        // a Google Docs link, shared with "Anyone with the link"
+                        doc = io.github.edxx11.quill.io.GoogleDocs.fetch(args.get(1)).doc();
+                    } else {
+                        Path in = Path.of(args.get(1));
+                        if (Files.exists(to) && Files.isSameFile(in, to)) {
+                            err.println("IN and OUT are the same file.");
+                            return 2;
+                        }
+                        doc = Formats.open(in).doc();
                     }
-                    Doc doc = Formats.open(in).doc();
                     Formats.Kind kind = Formats.Kind.byName(to.getFileName().toString());
                     Formats.save(doc, to, kind);
                     out.println("Saved " + to + " (" + kind.label + ", " + doc.wordCount() + " words)");
@@ -140,6 +148,9 @@ public final class Main {
                     return -1;
                 }
             }
+        } catch (InterruptedException e) {
+            err.println("Stopped.");
+            return 1;
         } catch (IOException | RuntimeException e) {
             err.println("Couldn't do that: " + (e.getMessage() == null ? e.toString() : e.getMessage()));
             return 1;

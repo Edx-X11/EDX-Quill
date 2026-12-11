@@ -4,6 +4,11 @@ Every change to `main` becomes a release: the full list, with downloads, is on t
 
 ## 1.0.2 and later
 
+- **Export to PDF**: page for page as it prints, with searchable, copyable text, clickable links, bookmarks for headings, and the title and author.
+- **Export to web page, Markdown, `.zip` and `.tar.gz`**: the archives hold the document as Word, PDF, EDX Quill JSON, Markdown and text. EDX Quill opens its own `.zip` again, and opens `.html` files.
+- **Open Google Docs**: **File → Open Google Doc…** takes a link (documents shared with "Anyone with the link"); `.gdoc` files from Google Drive for desktop open too, and `--convert` takes a link.
+- **Zoom like Word**: `Ctrl` + mouse wheel zooms around the pointer, and a zoom corner in the status bar has a slider, set sizes, **Page width** and **Whole page**.
+- **Printing** now lays out pages itself: page breaks start new pages, lines and table rows are never cut, and pages are numbered, exactly matching the PDF.
 - **EDX Quill updates itself.** It downloads new versions in the background, checks each against the release's SHA-256, and installs it when you close EDX Quill, then can restart straight into the new version. **Help → Updates** chooses between installing automatically, asking first (the start), only telling you, or never checking. Works for the Windows installer and portable version, both Mac downloads, the AppImage, the Linux `.tar.gz` and the `.jar`; for the `.deb` it shows the command.
 - **Mac installers**: a `.dmg` for Macs with Apple silicon (M1 and later) and one for Intel Macs, with Java built in. Cmd+Q asks about unsaved work, **About EDX Quill** is in the app menu, and Finder's **Open With** offers EDX Quill for Word, RTF, text and JSON files without taking them over from Word or Pages. `.rbicrate` files get the EDX Quill icon.
 - On a Mac, the status bar and tooltips say Cmd instead of Ctrl.

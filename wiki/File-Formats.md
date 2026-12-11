@@ -8,26 +8,33 @@
 | Plain text (`.txt`) | Yes | Yes | UTF-8. Opening also understands UTF-16 and older Windows text. |
 | JSON (`.json`) | Yes | Yes | See below. |
 | RBI crate (`.rbicrate`) | Yes | Export | See below. |
+| Google Docs (link or `.gdoc`) | Yes | No | **File → Open Google Doc**. See [Google Docs](#google-docs) below. |
+| PDF (`.pdf`) | No | Export | Page for page as it prints, with searchable text, links and bookmarks. See below. |
+| Web page (`.html`) | Yes | Export | One self-contained page, styled like EDX Quill's White paper. |
+| Markdown (`.md`) | as text | Export | GitHub-style Markdown. Opening a `.md` edits it as the text it is. |
+| Zip archive (`.zip`) | Its own | Export | The document as Word, PDF, EDX Quill JSON, Markdown and text, in a folder. |
+| Tar archive (`.tar.gz`) | No | Export | The same five files, for Linux and macOS habits. |
 
 EDX Quill looks at what's inside a file, not just its name, so a `.doc` that is really a `.docx` (or RTF, or a web page) still opens.
 
 ## What survives
 
-| | `.docx` | `.doc` | `.rtf` | `.txt` | Quill JSON |
-|---|---|---|---|---|---|
-| Text and paragraphs | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Title and headings | ✓ | ✓ | ✓ | | ✓ |
-| Quote and code styles | ✓ | ✓ | ✓ | | ✓ |
-| Bulleted and numbered lists, nesting | ✓ | ✓ | ✓ | | ✓ |
-| Bold, italic, underline, strikethrough | ✓ | ✓ | ✓ | | ✓ |
-| Inline code | ✓ | ✓ | | | ✓ |
-| Fonts and sizes chosen by hand | ✓ | ✓ | sizes | | ✓ |
-| Alignment | ✓ | ✓ | ✓ | | ✓ |
-| Links | ✓ | | | | ✓ |
-| Tables | ✓ | ✓ | ✓ | as tab-separated lines | ✓ |
-| Page breaks | ✓ | ✓ | ✓ | as a form feed | ✓ |
-| Title and author | ✓ | title | | | ✓ |
-| Page size (A4/Letter) and margins | ✓ | | | | ✓ |
+| | `.docx` | `.doc` | `.rtf` | `.txt` | Quill JSON | PDF | `.html` | `.md` |
+|---|---|---|---|---|---|---|---|---|
+| Text and paragraphs | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Title and headings | ✓ | ✓ | ✓ | | ✓ | ✓ | ✓ | ✓ |
+| Quote and code styles | ✓ | ✓ | ✓ | | ✓ | ✓ | ✓ | ✓ |
+| Bulleted and numbered lists, nesting | ✓ | ✓ | ✓ | | ✓ | ✓ | ✓ | ✓ |
+| Bold, italic, strikethrough | ✓ | ✓ | ✓ | | ✓ | ✓ | ✓ | ✓ |
+| Underline | ✓ | ✓ | ✓ | | ✓ | ✓ | ✓ | as HTML |
+| Inline code | ✓ | ✓ | | | ✓ | ✓ | ✓ | ✓ |
+| Fonts and sizes chosen by hand | ✓ | ✓ | sizes | | ✓ | ✓ | ✓ | |
+| Alignment | ✓ | ✓ | ✓ | | ✓ | ✓ | ✓ | |
+| Links | ✓ | | | | ✓ | clickable | ✓ | ✓ |
+| Tables | ✓ | ✓ | ✓ | as tab-separated lines | ✓ | ✓ | ✓ | ✓ |
+| Page breaks | ✓ | ✓ | ✓ | as a form feed | ✓ | new pages | when printed | as `---` |
+| Title and author | ✓ | title | | | ✓ | ✓ | ✓ | |
+| Page size (A4/Letter) and margins | ✓ | | | | ✓ | ✓ | | |
 
 **Not kept yet:** pictures (they show as `[image]`), headers and footers, footnotes and endnotes, comments, tracked changes (the document opens as it would look with changes accepted), text colours and highlighting, columns, and text boxes. Field codes show their last result, so a table of contents shows as text.
 
@@ -53,6 +60,37 @@ Saving to `.txt` warns you first if the document has formatting that plain text 
   The [EDX Quill JSON](EDX-Quill-JSON) page describes every key.
 
 - **Any other JSON file** opens as neatly indented text you can edit. Saving writes your text back as it is; if it isn't valid JSON any more, EDX Quill says where the mistake is and asks before saving.
+
+## PDF
+
+**File → Export → PDF** saves the document exactly as it prints: the paper size and margins from **File → Document settings**, white paper, page breaks starting new pages, and page numbers. Inside:
+
+- Each page is a sharp picture of the printed page (192 dpi), so every font, list marker and table looks the same as in EDX Quill, whichever fonts the reader has.
+- The text is laid invisibly over each page, so you can search the PDF, select and copy text, and screen readers and search engines can read it. (Characters outside Western European ones show in the picture but copy as `?`.)
+- Links are clickable, headings become bookmarks in the PDF's sidebar, and the document's title and author are set.
+
+Pages break between lines and between table rows, never through them.
+
+## Web page and Markdown
+
+- **Web page** (`.html`): one file, with its look built in, that opens in any browser. Printing it from a browser starts a new page at each page break.
+- **Markdown** (`.md`): GitHub-flavoured, for READMEs, wikis, Discord and notes apps. Markdown has no alignment, fonts or sizes, so those are left out; underline is kept as `<u>…</u>`.
+
+## Zip and tar archives
+
+**File → Export → Zip archive** or **Tar archive** packs the document five ways in a folder of its name: `.docx`, `.pdf`, `.quill.json`, `.md` and `.txt`. Any archive program opens them. EDX Quill also opens its own `.zip` again (from the JSON copy, so nothing is lost); for a `.tar.gz`, unpack it first. For a bundle that checks itself, use an [RBI crate](RBI-Crates).
+
+## Google Docs
+
+**File → Open Google Doc…** takes a link to a Google Doc (if you've just copied one, it's already filled in). EDX Quill downloads it from Google as a Word document and opens it, unsaved: **Save** makes a `.docx` on your computer. It also opens:
+
+- `.gdoc` files from Google Drive for desktop: open them like any file. They hold the document's link.
+- Links to Word files kept in Google Drive (`drive.google.com/file/d/…`).
+- From the command line: `edx-quill --convert "https://docs.google.com/document/d/…/edit" notes.docx`.
+
+Google only lets apps download documents shared with **Anyone with the link**; EDX Quill doesn't sign in to your Google account. For a private document, either share it that way (**Share → General access**), or in Google Docs choose **File → Download → Microsoft Word (.docx)** and open the file. Google Sheets, Slides and "Publish to the web" links aren't documents EDX Quill can open, and it says so.
+
+To send a document back to Google Docs, upload the `.docx` to Google Drive: Google Docs opens it.
 
 ## RBI crates
 

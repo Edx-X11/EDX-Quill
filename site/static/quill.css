@@ -274,3 +274,8 @@ details p { color: var(--dim); margin: 0.6em 0 0.2em; }
   html { scroll-behavior: auto; }
   *, *::before, *::after { transition: none !important; animation: none !important; }
 }
+
+/* formats: what else opens and exports */
+#formats h3 { margin: 2.25rem 0 0.4rem; font-size: 1.2rem; }
+.exports { max-width: 46rem; padding-left: 1.2rem; }
+.exports li { margin: 0.35rem 0; }

@@ -165,7 +165,12 @@ public final class EditorWindow extends JFrame {
         status.setForeground(Theme.DIM);
         state.setFont(Theme.ui(Font.PLAIN, 12));
         bottom.add(status, BorderLayout.WEST);
-        bottom.add(state, BorderLayout.EAST);
+        JPanel right = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
+        right.setOpaque(false);
+        right.add(state);
+        right.add(zoomControl());
+        bottom.add(right, BorderLayout.EAST);
+        installWheelZoom();
 
         JPanel root = new JPanel(new BorderLayout());
         root.add(top, BorderLayout.NORTH);
@@ -267,12 +272,18 @@ public final class EditorWindow extends JFrame {
         int s = InputEvent.SHIFT_DOWN_MASK;
         int alt = InputEvent.ALT_DOWN_MASK;
         add("new", "New document", key(KeyEvent.VK_N, c), Icons.NEW, "blank create", QuillApp::newWindow);
+        add("openGoogle", "Open Google Doc…", null, null, "google docs drive link url gdoc download", this::openGoogleDialog);
         add("open", "Open…", key(KeyEvent.VK_O, c), Icons.OPEN, "file load docx doc txt json", this::open);
         add("save", "Save", key(KeyEvent.VK_S, c), Icons.SAVE, "write", this::save);
         add("saveAs", "Save as…", key(KeyEvent.VK_S, c | s), null, "rename copy", this::saveAs);
         add("exportDocx", "Export as Word document (.docx)…", null, null, "export docx word", () -> export(Formats.Kind.DOCX));
         add("exportTxt", "Export as plain text (.txt)…", null, null, "export text txt", () -> export(Formats.Kind.TXT));
         add("exportJson", "Export as EDX Quill JSON (.json)…", null, null, "export json", () -> export(Formats.Kind.JSON));
+        add("exportPdf", "Export as PDF (.pdf)…", null, null, "export pdf print portable document", () -> export(Formats.Kind.PDF));
+        add("exportHtml", "Export as web page (.html)…", null, null, "export html web page website", () -> export(Formats.Kind.HTML));
+        add("exportMd", "Export as Markdown (.md)…", null, null, "export markdown md github readme", () -> export(Formats.Kind.MARKDOWN));
+        add("exportZip", "Export to zip archive (.zip)…", null, null, "export zip archive compress all formats", () -> export(Formats.Kind.ZIP));
+        add("exportTar", "Export to tar archive (.tar.gz)…", null, null, "export tar gz tgz archive compress all formats", () -> export(Formats.Kind.TAR_GZ));
         add("exportCrate", "Export to RBI crate (.rbicrate)…", key(KeyEvent.VK_E, c | s), Icons.CRATE, "archive rbi crate rbicrate pack", () -> export(Formats.Kind.CRATE));
         add("print", "Print…", key(KeyEvent.VK_P, c), null, "printer pdf", this::print);
         add("settings", "Document settings…", null, null, "page size margins title author a4 letter", this::documentSettings);
@@ -349,6 +360,8 @@ public final class EditorWindow extends JFrame {
         add("zoomIn", "Zoom in", key(KeyEvent.VK_EQUALS, c), null, "bigger larger", () -> zoom(settings.zoom + 0.1f));
         add("zoomOut", "Zoom out", key(KeyEvent.VK_MINUS, c), null, "smaller", () -> zoom(settings.zoom - 0.1f));
         add("zoomReset", "Actual size (100%)", key(KeyEvent.VK_0, c), null, "zoom reset", () -> zoom(1f));
+        add("zoomWidth", "Fit page width", null, null, "zoom fit width", () -> zoom(fitWidthZoom()));
+        add("zoomPage", "Fit whole page", null, null, "zoom fit page one", () -> zoom(fitPageZoom()));
         add("palette", "Command palette…", key(KeyEvent.VK_P, c | s), Icons.PALETTE, "commands search actions", this::palette);
 
         add("shortcuts", "Keyboard shortcuts", key(KeyEvent.VK_F1, 0), null, "help keys", () -> Dialogs.shortcuts(this, List.copyOf(actions.values())));
@@ -375,7 +388,7 @@ public final class EditorWindow extends JFrame {
 
     private JMenuBar menus() {
         JMenuBar bar = new JMenuBar();
-        JMenu file = menu("File", KeyEvent.VK_F, "new", "open");
+        JMenu file = menu("File", KeyEvent.VK_F, "new", "open", "openGoogle");
         recentMenu = new JMenu("Open recent");
         file.add(recentMenu);
         file.addMenuListener(new javax.swing.event.MenuListener() {
@@ -395,7 +408,7 @@ public final class EditorWindow extends JFrame {
         file.addSeparator();
         items(file, "save", "saveAs");
         JMenu export = new JMenu("Export");
-        items(export, "exportDocx", "exportTxt", "exportJson", null, "exportCrate");
+        items(export, "exportDocx", "exportPdf", "exportHtml", "exportMd", "exportTxt", "exportJson", null, "exportZip", "exportTar", "exportCrate");
         file.add(export);
         file.addSeparator();
         items(file, "settings", "print", null, "close", "exit");
@@ -426,7 +439,7 @@ public final class EditorWindow extends JFrame {
             view.add(item);
         }
         view.addSeparator();
-        items(view, "zoomIn", "zoomOut", "zoomReset", null, "palette");
+        items(view, "zoomIn", "zoomOut", "zoomReset", "zoomWidth", "zoomPage", null, "palette");
         bar.add(view);
         JMenu help = menu("Help", KeyEvent.VK_H, "shortcuts", "wiki", null, "updates");
         JMenu modes = new JMenu("Updates");
@@ -838,9 +851,150 @@ public final class EditorWindow extends JFrame {
     }
 
     private void zoom(float z) {
-        settings.zoom = Settings.clampZoom(Math.round(z * 10) / 10f);
+        float to = Settings.clampZoom(Math.round(z * 20) / 20f);
+        if (Math.abs(to - settings.zoom) < 0.001f) return;
+        settings.zoom = to;
         settings.save();
         restyle();
+    }
+
+    // ------------------------------------------------------------------------------------------ zoom
+
+    private javax.swing.JSlider zoomSlider;
+    private javax.swing.JButton zoomLabel;
+    private boolean syncingZoom;
+    private double wheelZoom;
+
+    /** Ctrl+mouse wheel (Cmd on a Mac) zooms, keeping the text under the pointer where it is. */
+    private void installWheelZoom() {
+        java.awt.event.MouseWheelListener[] usual = scroll.getMouseWheelListeners();
+        for (java.awt.event.MouseWheelListener l : usual) scroll.removeMouseWheelListener(l);
+        scroll.addMouseWheelListener(e -> {
+            if ((e.getModifiersEx() & EditorPane.menuMask()) == 0) {
+                for (java.awt.event.MouseWheelListener l : usual) l.mouseWheelMoved(e);
+                return;
+            }
+            e.consume();
+            // trackpads send small steps: add them up, 10% per full notch
+            wheelZoom -= e.getPreciseWheelRotation();
+            int steps = (int) wheelZoom;
+            if (steps == 0) return;
+            wheelZoom -= steps;
+            zoomAround(settings.zoom + steps * 0.1f, SwingUtilities.convertPoint(scroll, e.getPoint(), scroll.getViewport()));
+        });
+    }
+
+    /** Zooms so the text at {@code at} (in the visible area) stays at the same place on screen. */
+    private void zoomAround(float z, java.awt.Point at) {
+        javax.swing.JViewport vp = scroll.getViewport();
+        java.awt.Point inEditor = SwingUtilities.convertPoint(vp, at, editor);
+        int pos = editor.viewToModel2D(inEditor);
+        zoom(z);
+        SwingUtilities.invokeLater(() -> {
+            try {
+                java.awt.geom.Rectangle2D r = editor.modelToView2D(Math.max(0, Math.min(pos, doc.getLength())));
+                if (r == null) return;
+                java.awt.Point now = SwingUtilities.convertPoint(editor, (int) r.getX(), (int) r.getY(), page);
+                java.awt.Point view = vp.getViewPosition();
+                int y = Math.max(0, Math.min(now.y - at.y, page.getHeight() - vp.getHeight()));
+                int x = Math.max(0, Math.min(now.x - at.x, Math.max(0, page.getWidth() - vp.getWidth())));
+                vp.setViewPosition(new java.awt.Point(page.getWidth() > vp.getWidth() ? x : view.x, y));
+            } catch (javax.swing.text.BadLocationException ignored) {
+                // stay where the zoom left it
+            }
+        });
+    }
+
+    /** The zoom at which the page fills the window's width. */
+    private float fitWidthZoom() {
+        float page100 = meta.pageSize().widthTwips / 1440f * 96f;
+        return Settings.clampZoom((scroll.getViewport().getWidth() - 48) / page100);
+    }
+
+    /** The zoom at which a whole page fits in the window. */
+    private float fitPageZoom() {
+        float w = meta.pageSize().widthTwips / 1440f * 96f;
+        float h = meta.pageSize().heightTwips / 1440f * 96f;
+        return Settings.clampZoom(Math.min((scroll.getViewport().getWidth() - 48) / w, (scroll.getViewport().getHeight() - 32) / h));
+    }
+
+    /** Word's zoom corner: −, a slider, +, and the percentage (click it for set sizes and fitting the page). */
+    private JPanel zoomControl() {
+        JPanel p = new JPanel(new FlowLayout(FlowLayout.RIGHT, 2, 0));
+        p.setOpaque(false);
+        javax.swing.JButton minus = flatButton("\u2212", "Zoom out (" + EditorPane.modKey() + "+-)", () -> zoom(settings.zoom - 0.1f));
+        javax.swing.JButton plus = flatButton("+", "Zoom in (" + EditorPane.modKey() + "+=)", () -> zoom(settings.zoom + 0.1f));
+        zoomSlider = new javax.swing.JSlider(50, 300, Math.round(settings.zoom * 100));
+        zoomSlider.setOpaque(false);
+        zoomSlider.setFocusable(false);
+        zoomSlider.setPreferredSize(new Dimension(110, 18));
+        zoomSlider.setToolTipText("Zoom (or " + EditorPane.modKey() + "+mouse wheel)");
+        zoomSlider.getAccessibleContext().setAccessibleName("Zoom");
+        zoomSlider.addChangeListener(e -> {
+            if (syncingZoom) return;
+            int v = zoomSlider.getValue();
+            if (Math.abs(v - 100) <= 4) v = 100;   // a little stickiness at 100%
+            if (!zoomSlider.getValueIsAdjusting() || Math.abs(v / 100f - settings.zoom) >= 0.05f) zoom(v / 100f);
+        });
+        zoomLabel = flatButton("100%", "Zoom: choose a size, or fit the page", null);
+        zoomLabel.setPreferredSize(new Dimension(52, 20));
+        zoomLabel.addActionListener(e -> {
+            javax.swing.JPopupMenu m = new javax.swing.JPopupMenu();
+            for (int z : new int[]{50, 75, 100, 125, 150, 200, 300}) {
+                javax.swing.JMenuItem it = new javax.swing.JMenuItem(z + "%");
+                it.addActionListener(a -> zoom(z / 100f));
+                m.add(it);
+            }
+            m.addSeparator();
+            javax.swing.JMenuItem fw = new javax.swing.JMenuItem("Page width");
+            fw.addActionListener(a -> zoom(fitWidthZoom()));
+            javax.swing.JMenuItem fp = new javax.swing.JMenuItem("Whole page");
+            fp.addActionListener(a -> zoom(fitPageZoom()));
+            m.add(fw);
+            m.add(fp);
+            m.show(zoomLabel, 0, -m.getPreferredSize().height);
+        });
+        p.add(minus);
+        p.add(zoomSlider);
+        p.add(plus);
+        p.add(zoomLabel);
+        return p;
+    }
+
+    private void syncZoomControl() {
+        if (zoomSlider == null) return;
+        syncingZoom = true;
+        try {
+            if (!zoomSlider.getValueIsAdjusting()) zoomSlider.setValue(Math.round(settings.zoom * 100));
+            zoomLabel.setText(Math.round(settings.zoom * 100) + "%");
+        } finally {
+            syncingZoom = false;
+        }
+    }
+
+    private static javax.swing.JButton flatButton(String text, String tip, Runnable r) {
+        javax.swing.JButton b = new javax.swing.JButton(text);
+        b.setFont(Theme.ui(Font.PLAIN, 12));
+        b.setForeground(Theme.DIM);
+        b.setContentAreaFilled(false);
+        b.setBorder(BorderFactory.createEmptyBorder(0, 5, 0, 5));
+        b.setFocusable(false);
+        b.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        b.setToolTipText(tip);
+        b.getAccessibleContext().setAccessibleName(tip);
+        if (r != null) b.addActionListener(e -> r.run());
+        b.addMouseListener(new java.awt.event.MouseAdapter() {
+            @Override
+            public void mouseEntered(java.awt.event.MouseEvent e) {
+                b.setForeground(Theme.BRIGHT);
+            }
+
+            @Override
+            public void mouseExited(java.awt.event.MouseEvent e) {
+                b.setForeground(Theme.DIM);
+            }
+        });
+        return b;
     }
 
     /** Applies paper, zoom and page size to this window. */
@@ -954,7 +1108,8 @@ public final class EditorWindow extends JFrame {
         }
         String link = editor.currentLink();
         String linkNote = link == null ? "" : "    " + EditorPane.modKey() + "+click to open " + (link.length() > 48 ? link.substring(0, 47) + "…" : link);
-        status.setText("Page " + pageNo + " of " + page.pages() + "    " + counts + "    " + type + "    " + Math.round(settings.zoom * 100) + "%" + linkNote);
+        status.setText("Page " + pageNo + " of " + page.pages() + "    " + counts + "    " + type + linkNote);
+        syncZoomControl();
     }
 
     // ---------------------------------------------------------------------------------------- files
@@ -1003,6 +1158,64 @@ public final class EditorWindow extends JFrame {
         if (p != null) openFile(p);
     }
 
+    /** File → Open Google Doc: asks for the link (offering one that's been copied). */
+    private void openGoogleDialog() {
+        String copied = "";
+        try {
+            Object c = Toolkit.getDefaultToolkit().getSystemClipboard().getData(java.awt.datatransfer.DataFlavor.stringFlavor);
+            if (c instanceof String s && io.github.edxx11.quill.io.GoogleDocs.looksLike(s) && s.length() < 2000) copied = s.strip();
+        } catch (Exception ignored) {
+            // nothing usable copied
+        }
+        Object answer = JOptionPane.showInputDialog(this,
+                "Paste the link to a Google Doc. It needs to be shared with \"Anyone with the link\".\n"
+                        + "For a private document, use File → Download → Microsoft Word (.docx) in Google Docs instead.",
+                "Open a Google Doc", JOptionPane.PLAIN_MESSAGE, null, null, copied);
+        if (answer == null || answer.toString().isBlank()) return;
+        openGoogle(answer.toString(), null);
+    }
+
+    /** Downloads a Google Doc in the background, then shows it here (if this window is empty) or in a new window. */
+    void openGoogle(String linkOrGdoc, String fallbackName) {
+        state.setText("Downloading from Google Docs…");
+        state.setForeground(Theme.MIST);
+        setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
+        Thread t = new Thread(() -> {
+            try {
+                io.github.edxx11.quill.io.GoogleDocs.Fetched f = io.github.edxx11.quill.io.GoogleDocs.fetch(linkOrGdoc);
+                SwingUtilities.invokeLater(() -> {
+                    setCursor(Cursor.getDefaultCursor());
+                    EditorWindow target = isPristine() ? this : QuillApp.newWindow();
+                    String name = f.name().equals("Google Doc") && fallbackName != null ? fallbackName : f.name();
+                    target.showDownloaded(f.doc(), name, "Opened from Google Docs: Save makes a .docx copy");
+                    if (target != this) updateStatus();
+                });
+            } catch (Exception e) {
+                SwingUtilities.invokeLater(() -> {
+                    setCursor(Cursor.getDefaultCursor());
+                    updateStatus();
+                    state.setText("Couldn't open the Google Doc");
+                    JOptionPane.showMessageDialog(this, e.getMessage() == null ? e.toString() : e.getMessage(),
+                            "Couldn't open the Google Doc", JOptionPane.WARNING_MESSAGE);
+                });
+            }
+        }, "Google Docs download");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    /** Shows a document that came from elsewhere (Google Docs): unsaved, named, saving makes a .docx. */
+    void showDownloaded(Doc d, String name, String note) {
+        show(d, null, Formats.Kind.DOCX, false);
+        file = null;
+        meta = meta.title().isBlank() ? meta.withTitle(name) : meta;
+        suggested = Path.of(System.getProperty("user.home"), name + ".docx");
+        dirty = true;
+        updateTitle();
+        state.setText(note);
+        state.setForeground(Theme.MIST);
+    }
+
     /** Opens a file here if this window is empty, else in a new window. */
     void openFile(Path p) {
         for (EditorWindow w : OPEN) {
@@ -1025,6 +1238,16 @@ public final class EditorWindow extends JFrame {
     }
 
     void load(Path p) {
+        if (p.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".gdoc")) {
+            // Google Drive for desktop's stand-in for a Google Doc: it holds the link, so download from Google
+            try {
+                openGoogle(Files.readString(p, java.nio.charset.StandardCharsets.UTF_8), p.getFileName().toString().replaceFirst("(?i)\\.gdoc$", ""));
+                settings.addRecent(p);
+            } catch (IOException | RuntimeException e) {
+                error("Couldn't open " + p.getFileName(), e);
+            }
+            return;
+        }
         setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
         try {
             Formats.Opened o = Formats.open(p);
@@ -1036,9 +1259,13 @@ public final class EditorWindow extends JFrame {
                 meta = meta.title().isBlank() ? meta.withTitle(stripExtension(p.getFileName().toString())) : meta;
                 updateTitle();
                 String n = p.getFileName().toString().toLowerCase(Locale.ROOT);
-                state.setText(o.kind() == Formats.Kind.CRATE ? "Opened from a crate: Save makes a new .docx"
-                        : n.endsWith(".rtf") ? "Opened an RTF file: Save makes a .docx copy"
-                        : "Opened a Word 97–2003 file: Save makes a .docx copy");
+                state.setText(switch (o.kind()) {
+                    case CRATE -> "Opened from a crate: Save makes a new .docx";
+                    case ZIP -> "Opened from a zip archive: Save makes a new .docx";
+                    case HTML -> "Opened a web page: Save makes a .docx copy";
+                    default -> n.endsWith(".rtf") ? "Opened an RTF file: Save makes a .docx copy"
+                            : "Opened a Word 97–2003 file: Save makes a .docx copy";
+                });
                 state.setForeground(Theme.MIST);
                 suggested = p.resolveSibling(stripExtension(p.getFileName().toString()) + ".docx");
             }
@@ -1210,30 +1437,40 @@ public final class EditorWindow extends JFrame {
         if (k == Formats.Kind.TXT && hasFormatting(currentDoc())) {
             state.setText("Exported plain text: formatting isn't kept in .txt");
         }
+        setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
         try {
             Formats.save(currentDoc(), p, k);
             state.setText("Exported " + p.getFileName());
             state.setForeground(Theme.CLEAR);
         } catch (IOException | RuntimeException e) {
             error("Couldn't export " + p.getFileName(), e);
+        } finally {
+            setCursor(Cursor.getDefaultCursor());
         }
     }
 
+    /** Prints page for page as the PDF looks: the document's paper size and margins, page breaks, page numbers. */
     private void print() {
-        Theme.Paper was = settings.paper;
+        java.awt.print.PrinterJob job = java.awt.print.PrinterJob.getPrinterJob();
+        job.setJobName(displayName());
+        setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
+        PageLayout pages;
         try {
-            if (was != Theme.Paper.WHITE) {
-                editor.quietly(() -> doc.restyle(Theme.Paper.WHITE, settings.zoom, page.contentWidthPx()));
-            }
-            java.awt.Color caret = editor.getCaretColor();
-            editor.setCaretColor(new java.awt.Color(0, 0, 0, 0));
-            String title = displayName();
-            editor.print(new MessageFormat(""), new MessageFormat(title.replace("'", "''").replace("{", "'{'") + "    {0}"), true, null, null, true);
-            editor.setCaretColor(caret);
+            pages = PageLayout.of(currentDoc());
+        } finally {
+            setCursor(Cursor.getDefaultCursor());
+        }
+        java.awt.print.PageFormat pf = pages.pageFormat(job.defaultPage());
+        java.awt.print.Book book = new java.awt.print.Book();
+        book.append(pages.printable(), pf, pages.pageCount());
+        job.setPageable(book);
+        try {
+            if (!job.printDialog()) return;
+            job.print();
+            state.setText("Sent " + pages.pageCount() + (pages.pageCount() == 1 ? " page" : " pages") + " to the printer");
+            state.setForeground(Theme.CLEAR);
         } catch (PrinterException e) {
             error("Couldn't print", e);
-        } finally {
-            if (was != Theme.Paper.WHITE) editor.quietly(() -> doc.restyle(was, settings.zoom, page.contentWidthPx()));
         }
     }
 
@@ -1279,12 +1516,12 @@ public final class EditorWindow extends JFrame {
         if (open) {
             // Windows uses this as the file type filter; other systems use the filter below
             if (System.getProperty("os.name", "").toLowerCase(Locale.ROOT).startsWith("windows")) {
-                fd.setFile("*.docx;*.doc;*.dot;*.rtf;*.txt;*.json;*.rbicrate");
+                fd.setFile("*.docx;*.doc;*.dot;*.rtf;*.txt;*.json;*.rbicrate;*.gdoc;*.html;*.htm;*.md;*.zip");
             }
             fd.setFilenameFilter((dir, name) -> {
                 String n = name.toLowerCase(Locale.ROOT);
                 return n.endsWith(".docx") || n.endsWith(".doc") || n.endsWith(".dot") || n.endsWith(".rtf") || n.endsWith(".txt")
-                        || n.endsWith(".json") || n.endsWith(".rbicrate") || n.endsWith(".md") || n.endsWith(".log");
+                        || n.endsWith(".json") || n.endsWith(".rbicrate") || n.endsWith(".gdoc") || n.endsWith(".html") || n.endsWith(".htm") || n.endsWith(".zip") || n.endsWith(".md") || n.endsWith(".log");
             });
             if (file != null && file.getParent() != null) fd.setDirectory(file.getParent().toString());
         } else if (suggestion != null) {

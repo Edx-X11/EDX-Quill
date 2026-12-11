@@ -96,7 +96,13 @@ Cells you don't change keep their original formatting when you save. Cells you t
 ## Paper and zoom
 
 - **Night paper** and **White paper**: `Ctrl+Shift+T`, or **View**. White paper is closer to how a printed page looks. Printing always uses white.
-- **Zoom**: `Ctrl+=` and `Ctrl+-` from 50% to 300%; `Ctrl+0` for 100%.
+- **Zoom** from 50% to 300%, like Word:
+  - hold `Ctrl` and turn the mouse wheel (or scroll on a trackpad); the text under the pointer stays where it is;
+  - the zoom corner at the bottom right: `−` and `+`, the slider, and the percentage, which offers set sizes, **Page width** and **Whole page**;
+  - `Ctrl+=` and `Ctrl+-`, and `Ctrl+0` for 100%;
+  - **View → Fit page width** and **Fit whole page**.
+
+  Zoom only changes what you see: the document, its fonts and its printing stay the same.
 - **File → Document settings**: title, author, A4 or Letter, and margins in centimetres.
 
 ## Undo

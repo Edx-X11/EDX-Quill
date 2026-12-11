@@ -3,7 +3,7 @@
 <h1 align="center">EDX Quill</h1>
 
 <p align="center">A document editor for Windows, Mac and Linux, themed with <a href="https://github.com/Edx-X11/E_DX-Rose">E_DX Rose</a>.<br>
-Opens Word documents (.docx and the old .doc), text and JSON. Saves Word, text and JSON. Packs documents into <a href="https://github.com/Edx-X11/rbi">RBI crates</a>.</p>
+Opens Word documents (.docx and the old .doc), Google Docs, web pages, text and JSON. Saves Word, text and JSON, and exports PDF, web pages, Markdown, zip and tar archives, and <a href="https://github.com/Edx-X11/rbi">RBI crates</a>.</p>
 
 <p align="center">
 <a href="https://github.com/Edx-X11/EDX-Quill/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/Edx-X11/EDX-Quill?style=for-the-badge&labelColor=160c12&color=e7a3ad&label=download"></a>
@@ -36,9 +36,11 @@ Every release lists a `SHA256SUMS` file to check downloads with. Windows and mac
 
 ## What it does
 
-- **Opens** `.docx`, `.doc` (Word 97–2003, plus RTF and web pages saved with a `.doc` name), `.txt` and `.json`, and the documents inside `.rbicrate` files.
+- **Opens** `.docx`, `.doc` (Word 97–2003, plus RTF and web pages saved with a `.doc` name), `.rtf`, `.html`, `.txt`, `.md` and `.json`, the documents inside `.rbicrate` files and its own `.zip` archives, and **Google Docs** from a shared link or a `.gdoc` file.
 - **Saves** `.docx` (opens in Word, LibreOffice and Google Docs), `.txt` and `.json`. It tells you before plain text would drop formatting.
+- **Exports** a **PDF** laid out as it prints (searchable text, clickable links, heading bookmarks), a **web page**, **Markdown**, and **`.zip`** or **`.tar.gz`** archives holding the document five ways.
 - **Exports** to an RBI crate: the document as `.docx`, EDX Quill JSON and `.txt`, each with a SHA-256 checksum. `rbi crate open` and double-click both work on it.
+- **Zooms like Word**: `Ctrl` + mouse wheel, or the zoom corner's slider, set sizes and page fitting.
 - **Writes** with title, three heading levels, quotes, code blocks, bulleted and numbered lists (nested, with Tab), bold, italic, underline, strikethrough, inline code, fonts and sizes, links, tables, page breaks, and four alignments.
 - **Helps you find your way**: an outline of your headings, find and replace (match case, whole words, regex), a command palette (`Ctrl+Shift+P`) and Word's keyboard shortcuts.
 - **Keeps your work safe**: saves never half-write a file, and unsaved work is kept every 30 seconds and offered back if EDX Quill or the computer stops unexpectedly.

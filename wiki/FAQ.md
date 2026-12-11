@@ -36,6 +36,14 @@ Yes. EDX Quill reads the Word 97–2003 format itself, including headings, lists
 
 The old binary format is closed and fragile to write, and every version of Word since 2007 (and LibreOffice, Google Docs, Pages and WPS) opens `.docx`. Saving `.docx` is the safer choice.
 
+### Can it open Google Docs?
+
+Yes, ones shared with "Anyone with the link": **File → Open Google Doc…** and paste the link, or open a `.gdoc` file from Google Drive for desktop. For a private document, download it from Google Docs as Microsoft Word first. See [File formats](File-Formats#google-docs).
+
+### Can it make PDFs?
+
+Yes: **File → Export → PDF**. It looks exactly as it prints, and its text can be searched and copied, with clickable links and bookmarks. **Export** also makes web pages, Markdown, and `.zip` or `.tar.gz` archives with the document in five formats.
+
 ### Does it spell-check?
 
 Not yet. It's on the [roadmap](Roadmap).

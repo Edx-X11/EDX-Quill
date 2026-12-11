@@ -7,8 +7,7 @@ Ideas for EDX Quill, roughly in order. None are promised; [open an issue](https:
 - **Pictures**: show and keep images from `.docx` files, and insert your own.
 - **Spell checking**, with dictionaries you can add.
 - **Headers and footers**, with page numbers.
-- **Export to PDF** directly, without going through the print dialog.
-- **Page breaks when printing** from EDX Quill itself (they already work in the `.docx`).
+- **Saving to Google Docs** directly (today: upload the `.docx` to Google Drive).
 - **Signed installers**, so Windows and macOS stop asking before the first start.
 
 ## Later

@@ -75,6 +75,15 @@ jobs:
           build/edx-quill/bin/edx-quill --version
           # the bundled Java must be able to reach GitHub over HTTPS (update checks and downloads)
           build/edx-quill/bin/edx-quill --check-updates
+          # PDF, web page, Markdown and archives, made by the bundled Java without a screen
+          for t in pdf html md zip tar.gz; do build/edx-quill/bin/edx-quill --convert src/test/resources/samples/corpus.docx "/tmp/check.$t"; done
+          head -c 8 /tmp/check.pdf | grep -q '%PDF-1.4' && tar -tzf /tmp/check.tar.gz && build/edx-quill/bin/edx-quill --text /tmp/check.zip > /dev/null
+          # Google Docs: a link to a document that doesn't exist must get Google's answer, explained, not a crash
+          if build/edx-quill/bin/edx-quill --convert "https://docs.google.com/document/d/1EDXquillCheckThisDocumentDoesNotExist00/edit" /tmp/g.docx 2> /tmp/g.err; then
+            echo "A missing Google Doc opened?"; exit 1
+          fi
+          cat /tmp/g.err
+          grep -qE "no document at that link|isn't shared" /tmp/g.err
       - name: AppImage
         run: |
           APPDIR=build/EDX_Quill.AppDir
@@ -187,6 +196,11 @@ jobs:
           # the bundled Java must be able to reach GitHub over HTTPS (update checks and downloads)
           & "build/EDX Quill/runtime/bin/java.exe" -cp "build/EDX Quill/app/edx-quill.jar" io.github.edxx11.quill.Main --check-updates
           if ($LASTEXITCODE -ne 0) { exit 1 }
+          # a PDF made by the bundled Java
+          & "build/EDX Quill/runtime/bin/java.exe" -cp "build/EDX Quill/app/edx-quill.jar" io.github.edxx11.quill.Main --convert src/test/resources/samples/corpus.docx "$env:RUNNER_TEMP\check.pdf"
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          $head = [System.Text.Encoding]::ASCII.GetString([System.IO.File]::ReadAllBytes("$env:RUNNER_TEMP\check.pdf"), 0, 8)
+          if ($head -ne '%PDF-1.4') { throw "not a PDF: $head" }
       - name: Installer (.msi)
         shell: pwsh
         run: |
@@ -317,6 +331,8 @@ jobs:
           [ "$out" = "EDX Quill ${{ inputs.version }}" ] || exit 1
           # the bundled Java must be able to reach GitHub over HTTPS (update checks and downloads)
           "build/EDX Quill.app/Contents/MacOS/EDX Quill" --check-updates
+          "build/EDX Quill.app/Contents/MacOS/EDX Quill" --convert src/test/resources/samples/corpus.docx /tmp/check.pdf
+          head -c 8 /tmp/check.pdf | grep -q '%PDF-1.4'
           "build/EDX Quill.app/Contents/MacOS/EDX Quill" --convert src/test/resources/samples/corpus.doc /tmp/check.docx
           ls -la /tmp/check.docx
       - name: Check the window opens

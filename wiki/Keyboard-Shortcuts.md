@@ -57,6 +57,7 @@ On a Mac, use `Cmd` where this page says `Ctrl` (so `Cmd+S` saves and `Cmd+click
 | Command palette | `Ctrl+Shift+P` or `Ctrl+/` |
 | Night / White paper | `Ctrl+Shift+T` |
 | Zoom in, out, 100% | `Ctrl+=`, `Ctrl+-`, `Ctrl+0` |
+| Zoom with the mouse | `Ctrl` + mouse wheel |
 | Keyboard shortcuts | `F1` |
 
 ## Typing shortcuts

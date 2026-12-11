@@ -24,7 +24,13 @@ public final class Formats {
         DOC("Word 97–2003 document", ".doc", false),
         TXT("Plain text", ".txt", true),
         JSON("JSON", ".json", true),
-        CRATE("RBI crate", ".rbicrate", false);
+        CRATE("RBI crate", ".rbicrate", false),
+        PDF("PDF", ".pdf", false),
+        HTML("Web page", ".html", false),
+        MARKDOWN("Markdown", ".md", false),
+        ZIP("Zip archive", ".zip", false),
+        TAR_GZ("Tar archive", ".tar.gz", false),
+        GOOGLE("Google Docs document", ".gdoc", false);
 
         public final String label;
         public final String extension;
@@ -37,12 +43,23 @@ public final class Formats {
             this.writable = writable;
         }
 
+        /** Whether EDX Quill can open this type (the export-only types can't, except its own .zip). */
+        public boolean opens() {
+            return this != PDF && this != TAR_GZ;
+        }
+
         public static Kind byName(String fileName) {
             String n = fileName.toLowerCase(Locale.ROOT);
             if (n.endsWith(".docx") || n.endsWith(".docm") || n.endsWith(".dotx")) return DOCX;
             if (n.endsWith(".doc") || n.endsWith(".dot") || n.endsWith(".rtf")) return DOC;
             if (n.endsWith(".json")) return JSON;
             if (n.endsWith(".rbicrate")) return CRATE;
+            if (n.endsWith(".pdf")) return PDF;
+            if (n.endsWith(".html") || n.endsWith(".htm")) return HTML;
+            if (n.endsWith(".md") || n.endsWith(".markdown")) return MARKDOWN;
+            if (n.endsWith(".zip")) return ZIP;
+            if (n.endsWith(".tar.gz") || n.endsWith(".tgz")) return TAR_GZ;
+            if (n.endsWith(".gdoc")) return GOOGLE;
             return TXT;
         }
     }
@@ -70,8 +87,12 @@ public final class Formats {
         if (Cfb.looksLike(data)) return Kind.DOC;
         String head = new String(data, 0, Math.min(data.length, 16), StandardCharsets.ISO_8859_1).stripLeading();
         if (head.startsWith("{\\rtf")) return Kind.DOC;
+        if (head.startsWith("%PDF")) return Kind.PDF;
+        if (data.length >= 2 && (data[0] & 0xFF) == 0x1F && (data[1] & 0xFF) == 0x8B) return Kind.TAR_GZ;
         Kind byName = Kind.byName(name);
-        return byName == Kind.DOCX || byName == Kind.CRATE ? Kind.TXT : byName;
+        if (byName == Kind.HTML || byName == Kind.GOOGLE) return byName;
+        if (byName == Kind.MARKDOWN) return Kind.TXT;   // a .md opens and saves as the text it is
+        return byName == Kind.DOCX || byName == Kind.CRATE || !byName.opens() ? Kind.TXT : byName;
     }
 
     static Doc read(byte[] data, String name) throws IOException {
@@ -81,7 +102,25 @@ public final class Formats {
     public static Doc read(byte[] data, Kind kind) throws IOException {
         try {
             return switch (kind) {
-                case DOCX -> DocxReader.read(new ByteArrayInputStream(data));
+                case DOCX, ZIP -> {
+                    // a zip that isn't a Word document (no word/document.xml): EDX Quill's own archive, or another
+                    Doc inside = isWordZip(data) ? null : ArchiveExport.readZip(data);
+                    if (inside != null) yield inside;
+                    if (!isWordZip(data)) throw new IOException("This zip file has no document EDX Quill can open (.docx, .doc, .txt or EDX Quill JSON).");
+                    yield DocxReader.read(new ByteArrayInputStream(data));
+                }
+                case HTML -> HtmlText.read(data);
+                case MARKDOWN -> TextIO.read(data);
+                case GOOGLE -> {
+                    try {
+                        yield GoogleDocs.fetch(TextIO.decode(data)).doc();
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                        throw new IOException("Stopped downloading the Google Doc.");
+                    }
+                }
+                case PDF -> throw new IOException("EDX Quill can't open PDF files. It saves them: File → Export → PDF.");
+                case TAR_GZ -> throw new IOException("EDX Quill can't open .tar.gz archives. Unpack it and open the .docx or .quill.json inside.");
                 case DOC -> DocReader.read(data);
                 case JSON -> QuillJson.read(TextIO.decode(data));
                 case CRATE -> CrateExport.read(new ByteArrayInputStream(data));
@@ -102,7 +141,34 @@ public final class Formats {
             case JSON -> atomicWrite(file, out -> out.write(QuillJson.write(doc).getBytes(StandardCharsets.UTF_8)));
             case CRATE -> CrateExport.write(doc, file);
             case DOC -> throw new IOException("EDX Quill can't save the old .doc format. Save as .docx instead: Word 2007 and later open it.");
+            case PDF -> atomicWrite(file, out -> io.github.edxx11.quill.ui.PdfExport.write(doc, out));
+            case HTML -> atomicWrite(file, out -> out.write(WebExport.html(doc).getBytes(StandardCharsets.UTF_8)));
+            case MARKDOWN -> atomicWrite(file, out -> out.write(WebExport.markdown(doc).getBytes(StandardCharsets.UTF_8)));
+            case ZIP -> atomicWrite(file, out -> ArchiveExport.zip(doc, baseName(file), out));
+            case TAR_GZ -> atomicWrite(file, out -> ArchiveExport.tarGz(doc, baseName(file), out));
+            case GOOGLE -> throw new IOException("EDX Quill can't save to Google Docs. Save a .docx and upload it to Google Drive: Google Docs opens it.");
         }
+    }
+
+    /** "report" for report.tar.gz or report.zip. */
+    static String baseName(Path file) {
+        String n = file.getFileName().toString();
+        for (String ext : new String[]{".tar.gz", ".tgz", ".zip"}) {
+            if (n.toLowerCase(Locale.ROOT).endsWith(ext)) return n.substring(0, n.length() - ext.length());
+        }
+        return n;
+    }
+
+    /** Whether a zip is a Word document (it has word/document.xml). */
+    static boolean isWordZip(byte[] data) {
+        try (java.util.zip.ZipInputStream z = new java.util.zip.ZipInputStream(new ByteArrayInputStream(data))) {
+            for (java.util.zip.ZipEntry e; (e = z.getNextEntry()) != null; ) {
+                if (e.getName().equals("word/document.xml") || e.getName().equals("[Content_Types].xml")) return true;
+            }
+        } catch (IOException e) {
+            return true;   // let the Word reader say what's wrong
+        }
+        return false;
     }
 
     /** Writes text as UTF-8, safely (the old file stays until the new one is complete). */
