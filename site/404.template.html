@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Page not found · EDX Quill</title>
+<script>
+  // project sites live under /REPO/: make the links below work from any missing address
+  (function () {
+    var first = location.pathname.split('/')[1];
+    document.write('<base href="/' + (first ? first + '/' : '') + '">');
+  })();
+</script>
+<link rel="icon" type="image/png" href="static/img/favicon-32.png">
+<link rel="stylesheet" href="static/quill.css">
+</head>
+<body class="lost">
+<main class="lost-page">
+  <img src="static/img/icon-64.png" width="64" height="64" alt="">
+  <h1>This page isn't in the document.</h1>
+  <p>The address may have changed when the project was renamed.</p>
+  <p><a class="btn btn-primary" href="./">Go to EDX Quill</a> <a class="btn btn-quiet" href="{{GITHUB}}">Open the repository</a></p>
+</main>
+</body>
+</html>

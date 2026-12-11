@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EDX Quill: a document editor for Windows and Linux</title>
+<meta name="description" content="EDX Quill is a free document editor for Windows and Linux. It opens Word files old and new (.docx and .doc), text and JSON, saves files Word opens, and keeps your work safe.">
+<meta name="theme-color" content="#0f080c">
+<meta property="og:title" content="EDX Quill">
+<meta property="og:description" content="A free document editor for Windows and Linux that reads Word files old and new.">
+<meta property="og:image" content="static/img/night.jpg">
+<link rel="icon" type="image/png" href="static/img/favicon-32.png">
+<link rel="preload" href="static/fonts/Gelasio.woff" as="font" type="font/woff" crossorigin>
+<link rel="preload" href="static/fonts/SourceSans3.woff" as="font" type="font/woff" crossorigin>
+<link rel="stylesheet" href="static/quill.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+
+<header class="top">
+  <a class="brand" href="./" aria-label="EDX Quill home">
+    <img src="static/img/icon-64.png" width="32" height="32" alt="">
+    <span>EDX Quill</span>
+  </a>
+  <nav aria-label="Site">
+    <a href="#writing">Features</a>
+    <a href="#formats">Formats</a>
+    <a href="#shortcuts">Shortcuts</a>
+    <a href="#download">Download</a>
+    <a href="{{WIKI}}">Wiki</a>
+    <a href="{{GITHUB}}">GitHub</a>
+  </nav>
+</header>
+
+<main id="main">
+
+<section class="hero">
+  <div class="hero-copy">
+    <h1>Open the .doc from 2003.<br>Save the .docx for today.</h1>
+    <p class="lede">EDX Quill is a free document editor for Windows and Linux. It reads Word files old and new, writes files Word opens without a fuss, and keeps a copy of your work while you go.</p>
+    <div class="cta">
+      <span class="os-pick" data-for="windows">{{PRIMARY_WINDOWS}}</span>
+      <span class="os-pick" data-for="linux">{{PRIMARY_LINUX}}</span>
+      <a class="btn btn-quiet" href="#download">All downloads</a>
+    </div>
+    <p class="fine">{{VERSION_LINE}}. Java is built in. Free and open source, MIT licence.</p>
+  </div>
+
+  <figure class="demo" aria-label="A working copy of the EDX Quill page. Type in it, or switch the paper.">
+    <div class="demo-chrome">
+      <div class="demo-bar">
+        <span class="demo-style">Heading 1</span>
+        <span class="demo-tools" aria-hidden="true"><b>B</b><i>I</i><u>U</u><s>S</s></span>
+        <button type="button" class="paper-switch" aria-pressed="false" title="Switch paper">
+          <span class="paper-dot" aria-hidden="true"></span><span class="paper-label">White paper</span>
+        </button>
+      </div>
+      <div class="demo-desk">
+        <article class="demo-page" contenteditable="true" spellcheck="false" aria-label="Try typing here">
+          <h2>Harborlight build notes</h2>
+          <p><em>Draft</em>, for the RBI team</p>
+          <h3>To do before upload</h3>
+          <ol>
+            <li>Bake the harbour lighting</li>
+            <li>Test the weather board in Glasgow</li>
+            <li><strong>Upload</strong> and post in Discord</li>
+          </ol>
+          <blockquote>Keep it cozy, keep it fast.</blockquote>
+          <p class="type-here">Click here and type<span class="caret" aria-hidden="true"></span></p>
+        </article>
+      </div>
+    </div>
+    <figcaption>This page is live: type in it, and try the paper switch.</figcaption>
+  </figure>
+</section>
+
+<div class="doc">
+  <nav class="outline" aria-label="On this page">
+    <p class="outline-title">Outline</p>
+    <a href="#writing" class="h1">Writing</a>
+    <a href="#finding" class="h2">Finding your way</a>
+    <a href="#safe" class="h2">Your work stays safe</a>
+    <a href="#formats" class="h1">Formats</a>
+    <a href="#crates" class="h2">RBI crates</a>
+    <a href="#shortcuts" class="h1">Shortcuts</a>
+    <a href="#download" class="h1">Download</a>
+    <a href="#questions" class="h2">Questions</a>
+  </nav>
+
+  <div class="sections">
+
+  <section id="writing" class="block">
+    <h2>Writing</h2>
+    <p class="intro">The page is the real size of A4 or Letter, with your margins, and the outline down the side follows your headings as you write. Everything you need sits in one row of buttons.</p>
+    <figure class="shot">
+      <picture class="shot-swap">
+        <img class="night" src="static/img/night.jpg" width="1280" height="800" loading="lazy" alt="EDX Quill on Night paper: a document with a title, headings, a numbered list, a quote and a table">
+        <img class="white" src="static/img/white.jpg" width="1280" height="800" loading="lazy" alt="The same document on White paper">
+      </picture>
+      <figcaption>Night paper, and White paper when you point at it. In the app, <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>T</kbd> switches between them; printing always uses white.</figcaption>
+    </figure>
+    <div class="cols">
+      <div>
+        <h3>Styles that mean something</h3>
+        <p>Title, three levels of heading, quotes and code blocks, all saved as the matching Word styles, so a heading in EDX Quill is a heading in Word's navigation pane too.</p>
+      </div>
+      <div>
+        <h3>Lists that behave</h3>
+        <p>Bulleted and numbered, nested with <kbd>Tab</kbd>. Press <kbd>Enter</kbd> on an empty item to leave the list. Numbering restarts on its own after other text.</p>
+      </div>
+      <div>
+        <h3>Tables you type in</h3>
+        <p>Click a cell and type. <kbd>Tab</kbd> moves along and adds a row at the end. Right-click to insert or delete rows and columns.</p>
+      </div>
+      <div>
+        <h3>Markdown habits welcome</h3>
+        <p>Start a line with <code>#</code>, <code>-</code>, <code>1.</code> or <code>&gt;</code> and a space to get a heading, a list or a quote, without reaching for the mouse.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="finding" class="block">
+    <h2 class="sub">Finding your way</h2>
+    <div class="split">
+      <div>
+        <p>Find highlights every match and counts them. Replace one or all, with match case, whole words or full regular expressions. Replace all is a single undo.</p>
+        <p>Forgot where something lives? <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>P</kbd> opens the command palette: type a few letters of anything EDX Quill can do and press Enter.</p>
+      </div>
+      <div class="stack">
+        <img src="static/img/find.jpg" width="1050" height="450" loading="lazy" alt="Find and replace, with every match of 'the' highlighted and '2 of 13' shown">
+        <img src="static/img/palette.jpg" width="570" height="390" loading="lazy" alt="The command palette listing the export commands after typing 'ex'">
+      </div>
+    </div>
+  </section>
+
+  <section id="safe" class="block">
+    <h2 class="sub">Your work stays safe</h2>
+    <ul class="ticks">
+      <li><strong>Saving never half-writes a file.</strong> The new version is written in full first; your old file is only replaced once it's complete.</li>
+      <li><strong>A copy every 30 seconds.</strong> If EDX Quill or the computer stops, the next start offers back what you hadn't saved.</li>
+      <li><strong>Old files are never touched.</strong> Open a .doc and Save makes a .docx next to it. Saving to plain text asks first if formatting would be lost.</li>
+      <li><strong>No account, no cloud, no tracking.</strong> The only time EDX Quill goes online is a once-a-day check for a new version, which you can switch off in the Help menu.</li>
+    </ul>
+  </section>
+
+  <section id="formats" class="block">
+    <h2>Formats</h2>
+    <p class="intro">EDX Quill looks at what is inside a file, not just its name, so a .doc that is secretly a .docx, or RTF, still opens.</p>
+    <div class="table-wrap">
+      <table class="matrix">
+        <caption>What each format keeps</caption>
+        <thead>
+          <tr><th scope="col"></th><th scope="col">.docx</th><th scope="col">.doc</th><th scope="col">.txt</th><th scope="col">Quill JSON</th></tr>
+        </thead>
+        <tbody>
+          <tr><th scope="row">Opens</th><td>yes</td><td>yes</td><td>yes</td><td>yes</td></tr>
+          <tr><th scope="row">Saves</th><td>yes</td><td class="no">makes a .docx</td><td>yes</td><td>yes</td></tr>
+          <tr><th scope="row">Headings, quotes, code</th><td>yes</td><td>yes</td><td class="no">no</td><td>yes</td></tr>
+          <tr><th scope="row">Lists, nested</th><td>yes</td><td>yes</td><td class="no">no</td><td>yes</td></tr>
+          <tr><th scope="row">Bold, italic, underline, strike</th><td>yes</td><td>yes</td><td class="no">no</td><td>yes</td></tr>
+          <tr><th scope="row">Fonts and sizes</th><td>yes</td><td>yes</td><td class="no">no</td><td>yes</td></tr>
+          <tr><th scope="row">Links</th><td>yes</td><td class="no">no</td><td class="no">no</td><td>yes</td></tr>
+          <tr><th scope="row">Tables</th><td>yes</td><td>yes</td><td class="no">as tabs</td><td>yes</td></tr>
+          <tr><th scope="row">Page breaks</th><td>yes</td><td>yes</td><td class="no">as form feeds</td><td>yes</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="note">Not kept yet: pictures (they show as [image]), headers and footers, footnotes, comments and text colours. Any other JSON file opens as tidy, editable text and is checked before it's saved. The <a href="{{WIKI}}/File-Formats">File formats</a> page has the details.</p>
+  </section>
+
+  <section id="crates" class="block">
+    <h2 class="sub">RBI crates</h2>
+    <div class="split">
+      <div>
+        <p>Export to an <code>.rbicrate</code> and the document travels three ways at once: as .docx for Word, as EDX Quill JSON so nothing is lost, and as plain text for anything else. Every file is listed with its SHA-256, so damage or tampering is caught when it is opened.</p>
+        <p>Crates are the archive format of <a href="https://edx-x11.github.io/rbi/">rbi</a>, the RBIndustries command line. EDX Quill opens them, checks them and picks the best copy inside.</p>
+      </div>
+      <pre class="crate" aria-label="What is inside a crate"><span class="dim">Harborlight build notes.rbicrate</span>
+  mimetype
+  files/Harborlight build notes.docx
+  files/Harborlight build notes.quill.json
+  files/Harborlight build notes.txt
+  rbi-crate.json   <span class="dim">sha256 for each file</span></pre>
+    </div>
+  </section>
+
+  <section id="shortcuts" class="block">
+    <h2>Shortcuts</h2>
+    <p class="intro">Mostly the same as Word's, so your hands already know them.</p>
+    <dl class="keys">
+      <div><dt><kbd>Ctrl</kbd> <kbd>B</kbd> <kbd>I</kbd> <kbd>U</kbd></dt><dd>Bold, italic, underline</dd></div>
+      <div><dt><kbd>Ctrl</kbd> <kbd>]</kbd> <kbd>[</kbd></dt><dd>Bigger and smaller text</dd></div>
+      <div><dt><kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>1</kbd>–<kbd>3</kbd></dt><dd>Heading 1 to 3</dd></div>
+      <div><dt><kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>L</kbd></dt><dd>Bulleted list</dd></div>
+      <div><dt><kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>7</kbd></dt><dd>Numbered list</dd></div>
+      <div><dt><kbd>Ctrl</kbd> <kbd>K</kbd></dt><dd>Add a link</dd></div>
+      <div><dt><kbd>Ctrl</kbd> <kbd>Enter</kbd></dt><dd>Page break</dd></div>
+      <div><dt><kbd>Ctrl</kbd> <kbd>F</kbd> / <kbd>H</kbd></dt><dd>Find / replace</dd></div>
+      <div><dt><kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>P</kbd></dt><dd>Command palette</dd></div>
+      <div><dt><kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>E</kbd></dt><dd>Export to RBI crate</dd></div>
+      <div><dt><kbd>F1</kbd></dt><dd>Every shortcut, in the app</dd></div>
+    </dl>
+  </section>
+
+  <section id="download" class="block">
+    <h2>Download</h2>
+    <p class="intro">{{VERSION_LINE}}. Pick the file for your computer; Java is included in all but the last.</p>
+    <div class="table-wrap">
+      <table class="files">
+        <caption>Downloads</caption>
+        <thead><tr><th scope="col">For</th><th scope="col">File</th><th scope="col" class="num">Size</th></tr></thead>
+        <tbody>
+{{DOWNLOAD_ROWS}}
+        </tbody>
+      </table>
+    </div>
+    <p class="note">Check a download against {{SUMS}}. Older versions are on the <a href="{{RELEASES}}">releases page</a>. Windows may say "Windows protected your PC" because EDX Quill isn't signed yet: choose <em>More info</em>, then <em>Run anyway</em>.</p>
+  </section>
+
+  <section id="questions" class="block">
+    <h2 class="sub">Questions</h2>
+    <details>
+      <summary>Is it really free?</summary>
+      <p>Yes. EDX Quill is open source under the MIT licence. There are no accounts, adverts or paid tiers.</p>
+    </details>
+    <details>
+      <summary>Will my Word document look exactly the same?</summary>
+      <p>The words, headings, lists, tables and character formatting come through. Line and page breaks can land in slightly different places, the same as moving between Word and LibreOffice, and some things (pictures, headers, footnotes) aren't kept yet. Save under a new name the first time if you want to be sure.</p>
+    </details>
+    <details>
+      <summary>Does it work on a Mac?</summary>
+      <p>The .jar runs anywhere with Java 21, Macs included, but there's no Mac installer yet.</p>
+    </details>
+    <details>
+      <summary>The AppImage won't start.</summary>
+      <p>Make it executable first. Many distributions also need FUSE 2 (<code>libfuse2</code>), or run it with <code>--appimage-extract-and-run</code>. The <a href="{{WIKI}}/Troubleshooting">Troubleshooting</a> page covers the rest.</p>
+    </details>
+    <details>
+      <summary>Where do I report a bug or ask for a feature?</summary>
+      <p>On the <a href="{{ISSUES}}">issues page</a>, or from Help, Report a problem in the app.</p>
+    </details>
+  </section>
+
+  </div>
+</div>
+</main>
+
+<footer class="foot">
+  <div>
+    <img src="static/img/icon-64.png" width="28" height="28" alt="">
+    <span>EDX Quill, made by EDX. Themed with <a href="https://github.com/Edx-X11/E_DX-Rose">E_DX Rose</a>.</span>
+  </div>
+  <div class="foot-links">
+    <a href="{{GITHUB}}">Source</a>
+    <a href="{{WIKI}}">Wiki</a>
+    <a href="{{ISSUES}}">Issues</a>
+    <a href="{{GITHUB}}/blob/main/LICENSE">MIT licence</a>
+  </div>
+</footer>
+
+<script src="static/quill.js" defer></script>
+</body>
+</html>
