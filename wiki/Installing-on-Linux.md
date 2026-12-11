@@ -13,11 +13,13 @@ All are on the [latest release](https://github.com/Edx-X11/EDX-Quill/releases/la
 
 ## Arch, Manjaro and EndeavourOS (AUR)
 
+*Coming soon: the AUR has paused new accounts, so `edx-quill-bin` isn't listed yet. Until it is, use the AppImage or the `.tar.gz` below.*
+
 ```bash
 yay -S edx-quill-bin      # or: paru -S edx-quill-bin
 ```
 
-This installs EDX Quill in `/opt/edx-quill`, with the `edx-quill` command, a menu entry and the icon. Your AUR helper keeps it up to date (`yay -Syu`), so EDX Quill doesn't update itself here; it tells you when there's a new version.
+Once listed, this installs EDX Quill in `/opt/edx-quill`, with the `edx-quill` command, a menu entry and the icon. Your AUR helper keeps it up to date (`yay -Syu`), so EDX Quill doesn't update itself here; it tells you when there's a new version.
 
 ## AppImage
 
