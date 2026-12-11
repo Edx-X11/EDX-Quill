@@ -20,7 +20,8 @@ EDX Quill looks at what's inside a file, not just its name, so a `.doc` that is 
 | Quote and code styles | ✓ | ✓ | ✓ | | ✓ |
 | Bulleted and numbered lists, nesting | ✓ | ✓ | ✓ | | ✓ |
 | Bold, italic, underline, strikethrough | ✓ | ✓ | ✓ | | ✓ |
-| Inline code | ✓ | | | | ✓ |
+| Inline code | ✓ | ✓ | | | ✓ |
+| Fonts and sizes chosen by hand | ✓ | ✓ | sizes | | ✓ |
 | Alignment | ✓ | ✓ | ✓ | | ✓ |
 | Links | ✓ | | | | ✓ |
 | Tables | ✓ | ✓ | ✓ | as tab-separated lines | ✓ |
@@ -28,7 +29,7 @@ EDX Quill looks at what's inside a file, not just its name, so a `.doc` that is 
 | Title and author | ✓ | title | | | ✓ |
 | Page size (A4/Letter) and margins | ✓ | | | | ✓ |
 
-**Not kept yet:** pictures (they show as `[image]`), headers and footers, footnotes and endnotes, comments, tracked changes (the document opens as it would look with changes accepted), text colours, fonts and sizes chosen by hand, columns, and text boxes. Field codes show their last result, so a table of contents shows as text.
+**Not kept yet:** pictures (they show as `[image]`), headers and footers, footnotes and endnotes, comments, tracked changes (the document opens as it would look with changes accepted), text colours and highlighting, columns, and text boxes. Field codes show their last result, so a table of contents shows as text.
 
 Saving to `.txt` warns you first if the document has formatting that plain text can't hold.
 
@@ -49,7 +50,7 @@ Saving to `.txt` warns you first if the document has formatting that plain text 
   }
   ```
 
-  Styles: `Normal`, `Title`, `Heading1`–`Heading3`, `Quote`, `Code`, `ListBullet`, `ListNumber` (with `level` 0–8). Marks: `bold`, `italic`, `underline`, `strike`, `code`. Alignment: `left`, `center`, `right`, `justify`. Tables are `{"type": "table", "rows": [[[paragraph, …], …], …]}`.
+  The [EDX Quill JSON](EDX-Quill-JSON) page describes every key.
 
 - **Any other JSON file** opens as neatly indented text you can edit. Saving writes your text back as it is; if it isn't valid JSON any more, EDX Quill says where the mistake is and asks before saving.
 

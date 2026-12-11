@@ -28,10 +28,15 @@ EDX Quill can't open encrypted Word files. Open it in Word, remove the password 
 
 ## Where are my settings and recovered drafts?
 
-- Windows: `%APPDATA%\EDX Quill`
-- Linux: `~/.config/edx-quill`
+See [Settings and files](Settings-and-Files). To reset EDX Quill, close it and delete `settings.json` there.
 
-`settings.json` holds recent files, paper, zoom and window size; delete it to reset. `recovery/` holds drafts of unsaved work while EDX Quill runs.
+## Check for updates says GitHub couldn't be reached
+
+The check needs internet access to `api.github.com`. Behind a strict firewall or offline it can't run; nothing else is affected. You can switch it off under **Help**.
+
+## The toolbar is missing
+
+**View → Show toolbar**. The same menu brings back the outline.
 
 ## Something else
 
