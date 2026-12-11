@@ -1,0 +1,185 @@
+name: Stores
+
+# After each release, updates EDX Quill in winget (Windows), the Edx-X11/homebrew-tap Homebrew tap (Mac) and the
+# AUR (Arch Linux). Each listing is made by packaging/stores/make.py, then installed and started on a real system
+# to check it works. It's only published when that store's secret is set (Settings → Secrets and variables →
+# Actions): WINGET_TOKEN, HOMEBREW_TAP_TOKEN and AUR_SSH_PRIVATE_KEY. The wiki's Building and contributing page
+# says how to make each one. Pull requests that change the listings check them without publishing.
+on:
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+  pull_request:
+    paths:
+      - 'packaging/stores/**'
+      - '.github/workflows/stores.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: stores
+  cancel-in-progress: false
+
+jobs:
+  make:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.make.outputs.version }}
+      mac: ${{ steps.make.outputs.mac }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: make
+        name: Make the listings for the newest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/${{ github.repository }}/releases/latest" > release.json
+          tag=$(python3 -c "import json; print(json.load(open('release.json'))['tag_name'])")
+          gh release download "$tag" -R "${{ github.repository }}" -p SHA256SUMS
+          cat SHA256SUMS
+          if grep -q "mac-apple-silicon.dmg" SHA256SUMS; then
+            echo "mac=yes" >> "$GITHUB_OUTPUT"
+            python3 packaging/stores/make.py --release release.json --sums SHA256SUMS --out stores
+          else
+            # releases from before the Mac downloads: everything but the cask
+            echo "mac=no" >> "$GITHUB_OUTPUT"
+            python3 - <<'PY'
+          import sys, json, pathlib
+          sys.argv = ["make.py"]
+          sys.path.insert(0, "packaging/stores")
+          import make
+          rel = json.load(open("release.json")); v = rel["tag_name"].lstrip("v")
+          sums = make.sums_by_name(open("SHA256SUMS").read()); out = pathlib.Path("stores")
+          print(make.winget(out, v, sums)); print(make.aur(out, v, sums))
+          (out / "version.txt").write_text(v + "\n")
+          PY
+          fi
+          echo "version=$(cat stores/version.txt)" >> "$GITHUB_OUTPUT"
+          find stores -type f | sort
+      - uses: actions/upload-artifact@v4
+        with:
+          name: stores
+          path: stores
+          retention-days: 30
+
+  aur:
+    needs: make
+    runs-on: ubuntu-latest
+    container: archlinux:base-devel
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: stores
+          path: stores
+      - name: Build, install and start the package
+        run: |
+          pacman -Syu --noconfirm --needed git openssh namcap > /dev/null
+          useradd -m builder
+          cp -r stores/aur/edx-quill-bin /home/builder/pkg
+          chown -R builder /home/builder/pkg
+          cd /home/builder/pkg
+          # the package's own dependencies, then build it as an ordinary user, as people do
+          deps=$(su builder -c "source ./PKGBUILD && echo \${depends[*]}")
+          pacman -S --noconfirm --needed $deps > /dev/null
+          su builder -c "makepkg --noconfirm --cleanbuild"
+          su builder -c "makepkg --printsrcinfo > .SRCINFO"
+          cat .SRCINFO
+          namcap PKGBUILD || true
+          pacman -U --noconfirm ./edx-quill-bin-*.pkg.tar.zst
+          edx-quill --version
+          edx-quill --update-info
+          test -f /usr/share/applications/edx-quill.desktop
+          test -f /usr/share/icons/hicolor/256x256/apps/edx-quill.png
+          test -f /usr/share/licenses/edx-quill-bin/LICENSE
+      - name: Publish to the AUR
+        if: github.event_name != 'pull_request'
+        env:
+          AUR_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
+        run: |
+          if [ -z "$AUR_KEY" ]; then echo "No AUR_SSH_PRIVATE_KEY secret: skipping the AUR."; exit 0; fi
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "$AUR_KEY" > ~/.ssh/aur && chmod 600 ~/.ssh/aur
+          ssh-keyscan -t ed25519,rsa aur.archlinux.org >> ~/.ssh/known_hosts 2>/dev/null
+          export GIT_SSH_COMMAND="ssh -i $HOME/.ssh/aur -o IdentitiesOnly=yes"
+          git clone ssh://aur@aur.archlinux.org/edx-quill-bin.git aur-repo
+          cp /home/builder/pkg/PKGBUILD /home/builder/pkg/.SRCINFO /home/builder/pkg/edx-quill.desktop aur-repo/
+          cd aur-repo
+          git add PKGBUILD .SRCINFO edx-quill.desktop
+          if git diff --cached --quiet; then echo "The AUR already has this version."; exit 0; fi
+          git -c user.name="EDX Quill releases" -c user.email="edx-x11@users.noreply.github.com" \
+            commit -q -m "Update to ${{ needs.make.outputs.version }}"
+          git push origin HEAD:master
+
+  homebrew:
+    needs: make
+    if: needs.make.outputs.mac == 'yes'
+    runs-on: macos-15
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: stores
+          path: stores
+      - name: Install and start the cask
+        run: |
+          brew style --cask stores/homebrew/Casks/edx-quill.rb || true
+          brew tap-new --no-git edx/check
+          tap="$(brew --repository edx/check)"
+          mkdir -p "$tap/Casks" && cp stores/homebrew/Casks/edx-quill.rb "$tap/Casks/"
+          brew install --cask edx/check/edx-quill
+          ls -la "/Applications/EDX Quill.app/Contents"
+          "/Applications/EDX Quill.app/Contents/MacOS/EDX Quill" --version
+          if xattr -p com.apple.quarantine "/Applications/EDX Quill.app" 2>/dev/null; then echo "Still quarantined"; exit 1; fi
+          brew uninstall --cask edx-quill
+          brew untap edx/check
+      - name: Publish to the tap
+        if: github.event_name != 'pull_request'
+        env:
+          TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+        run: |
+          if [ -z "$TOKEN" ]; then echo "No HOMEBREW_TAP_TOKEN secret: skipping Homebrew."; exit 0; fi
+          git clone -q "https://x-access-token:$TOKEN@github.com/Edx-X11/homebrew-tap.git" tap
+          mkdir -p tap/Casks && cp stores/homebrew/Casks/edx-quill.rb tap/Casks/
+          cd tap
+          git add Casks/edx-quill.rb
+          if git diff --cached --quiet; then echo "The tap already has this version."; exit 0; fi
+          git -c user.name="EDX Quill releases" -c user.email="edx-x11@users.noreply.github.com" \
+            commit -q -m "edx-quill ${{ needs.make.outputs.version }}"
+          git push -q origin HEAD
+
+  winget:
+    needs: make
+    runs-on: windows-2025
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: stores
+          path: stores
+      - name: Check the manifest and install from it
+        shell: pwsh
+        run: |
+          $v = "${{ needs.make.outputs.version }}"
+          $dir = "stores/winget/manifests/e/Edx-X11/EDXQuill/$v"
+          Get-ChildItem $dir | ForEach-Object { Write-Output "--- $($_.Name)"; Get-Content $_.FullName }
+          if (-not (Get-Command winget -ErrorAction SilentlyContinue)) { Write-Output "winget isn't on this runner: skipping the install check"; exit 0 }
+          winget validate --manifest $dir
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          winget settings --enable LocalManifestFiles
+          winget install --manifest $dir --accept-package-agreements --accept-source-agreements --disable-interactivity
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          $exe = Get-ChildItem -Path $env:LOCALAPPDATA -Filter 'EDX Quill.exe' -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $exe) { throw 'winget said it installed, but EDX Quill.exe is nowhere' }
+          Write-Output "installed: $($exe.FullName)"
+      - name: Submit to winget
+        if: github.event_name != 'pull_request'
+        shell: pwsh
+        env:
+          WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}
+        run: |
+          if (-not $env:WINGET_TOKEN) { Write-Output "No WINGET_TOKEN secret: skipping winget."; exit 0 }
+          $v = "${{ needs.make.outputs.version }}"
+          Invoke-WebRequest -Uri https://aka.ms/wingetcreate/latest -OutFile wingetcreate.exe
+          .\wingetcreate.exe submit --token $env:WINGET_TOKEN --prtitle "New version: Edx-X11.EDXQuill version $v" "stores/winget/manifests/e/Edx-X11/EDXQuill/$v"
+          if ($LASTEXITCODE -ne 0) { exit 1 }

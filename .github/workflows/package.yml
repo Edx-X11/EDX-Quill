@@ -68,11 +68,13 @@ jobs:
             --input build/input --main-jar edx-quill.jar --main-class io.github.edxx11.quill.Main \
             --app-version "${{ inputs.version }}" --vendor "EDX (Edx-X11)" \
             --description "EDX Quill document editor" --icon target/icons/edx-quill-256.png \
-            --add-modules java.base,java.desktop,java.xml,java.prefs,jdk.charsets,jdk.localedata,jdk.accessibility,jdk.unsupported.desktop,jdk.zipfs \
+            --add-modules java.base,java.desktop,java.xml,java.prefs,jdk.charsets,jdk.localedata,jdk.accessibility,jdk.unsupported.desktop,jdk.zipfs,java.net.http,jdk.crypto.ec \
             --jlink-options "--strip-debug --no-man-pages --no-header-files --compress=zip-6" \
             --java-options "-Dawt.useSystemAAFontSettings=lcd" --java-options "-Dswing.aatext=true"
           ls build/edx-quill/bin
           build/edx-quill/bin/edx-quill --version
+          # the bundled Java must be able to reach GitHub over HTTPS (update checks and downloads)
+          build/edx-quill/bin/edx-quill --check-updates
       - name: AppImage
         run: |
           APPDIR=build/EDX_Quill.AppDir
@@ -169,7 +171,7 @@ jobs:
             --input build/input --main-jar edx-quill.jar --main-class io.github.edxx11.quill.Main `
             --app-version "${{ inputs.version }}" --vendor "EDX (Edx-X11)" `
             --description "EDX Quill document editor" --icon target/icons/edx-quill.ico `
-            --add-modules java.base,java.desktop,java.xml,java.prefs,jdk.charsets,jdk.localedata,jdk.accessibility,jdk.unsupported.desktop,jdk.zipfs `
+            --add-modules java.base,java.desktop,java.xml,java.prefs,jdk.charsets,jdk.localedata,jdk.accessibility,jdk.unsupported.desktop,jdk.zipfs,java.net.http,jdk.crypto.ec `
             --jlink-options "--strip-debug --no-man-pages --no-header-files --compress=zip-6"
           if ($LASTEXITCODE -ne 0) { exit 1 }
           Get-ChildItem "build/EDX Quill"
@@ -179,6 +181,9 @@ jobs:
           $out = & "build/EDX Quill/runtime/bin/java.exe" -cp "build/EDX Quill/app/edx-quill.jar" io.github.edxx11.quill.Main --version
           Write-Output $out
           if ($out -ne "EDX Quill ${{ inputs.version }}") { exit 1 }
+          # the bundled Java must be able to reach GitHub over HTTPS (update checks and downloads)
+          & "build/EDX Quill/runtime/bin/java.exe" -cp "build/EDX Quill/app/edx-quill.jar" io.github.edxx11.quill.Main --check-updates
+          if ($LASTEXITCODE -ne 0) { exit 1 }
       - name: Installer (.msi)
         shell: pwsh
         run: |
@@ -289,7 +294,7 @@ jobs:
             --app-version "$appv" --vendor "EDX (Edx-X11)" --copyright "MIT licence" \
             --description "EDX Quill document editor" --icon target/icons/edx-quill.icns \
             --mac-package-identifier io.github.edxx11.quill --mac-package-name "EDX Quill" \
-            --add-modules java.base,java.desktop,java.xml,java.prefs,jdk.charsets,jdk.localedata,jdk.accessibility,jdk.unsupported.desktop,jdk.zipfs \
+            --add-modules java.base,java.desktop,java.xml,java.prefs,jdk.charsets,jdk.localedata,jdk.accessibility,jdk.unsupported.desktop,jdk.zipfs,java.net.http,jdk.crypto.ec \
             --jlink-options "--strip-debug --no-man-pages --no-header-files --compress=zip-6" \
             --java-options "-Dapple.awt.application.appearance=NSAppearanceNameDarkAqua"
           ls "build/EDX Quill.app/Contents/Resources"
@@ -307,6 +312,8 @@ jobs:
           out=$("build/EDX Quill.app/Contents/MacOS/EDX Quill" --version)
           echo "$out"
           [ "$out" = "EDX Quill ${{ inputs.version }}" ] || exit 1
+          # the bundled Java must be able to reach GitHub over HTTPS (update checks and downloads)
+          "build/EDX Quill.app/Contents/MacOS/EDX Quill" --check-updates
           "build/EDX Quill.app/Contents/MacOS/EDX Quill" --convert src/test/resources/samples/corpus.doc /tmp/check.docx
           ls -la /tmp/check.docx
       - name: Check the window opens
