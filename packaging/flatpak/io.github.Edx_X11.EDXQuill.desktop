@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=EDX Quill
+GenericName=Document editor
+Comment=Write and open Word documents, Google Docs, text and JSON
+Exec=edx-quill %F
+Icon=io.github.Edx_X11.EDXQuill
+Terminal=false
+Categories=Office;WordProcessor;
+Keywords=word;document;docx;doc;writer;text;editor;pdf;
+MimeType=application/vnd.openxmlformats-officedocument.wordprocessingml.document;application/msword;application/rtf;text/plain;text/markdown;text/html;application/json;application/vnd.rbi.crate;
+StartupWMClass=io-github-edxx11-quill-Main

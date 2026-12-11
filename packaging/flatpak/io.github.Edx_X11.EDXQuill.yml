@@ -1,0 +1,40 @@
+# EDX Quill as a Flatpak, built from source with OpenJDK 21 (no other libraries: EDX Quill has none).
+# This copy builds the code next to it, for testing; packaging/stores/make.py writes the one Flathub builds,
+# which takes the same steps from a release tag.
+id: io.github.Edx_X11.EDXQuill
+runtime: org.freedesktop.Platform
+runtime-version: '25.08'
+sdk: org.freedesktop.Sdk
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.openjdk21
+command: edx-quill
+finish-args:
+  # Java draws its windows with X11 (XWayland on Wayland desktops)
+  - --share=ipc
+  - --socket=x11
+  # opening Google Docs and Google Drive links
+  - --share=network
+  # Java's file dialogs don't use the document portal, so documents have to be reachable directly
+  - --filesystem=home
+  - --env=JAVA_HOME=/app/jre
+modules:
+  - name: openjdk
+    buildsystem: simple
+    build-commands:
+      - /usr/lib/sdk/openjdk21/install.sh
+
+  - name: edx-quill
+    buildsystem: simple
+    build-options:
+      env:
+        EDX_QUILL_VERSION: 1.0-dev
+        EDX_QUILL_DATE: '2026-12-12'
+    build-commands:
+      - packaging/flatpak/build.sh
+    sources:
+      - type: dir
+        path: ../..
+        skip:
+          - target
+          - .flatpak-builder
+          - flatpak_app
