@@ -13,7 +13,9 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.EnumSet;
 import java.util.List;
+import java.util.Set;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
@@ -30,6 +32,34 @@ class DocxTest {
 
     static Doc read(byte[] b) throws IOException {
         return DocxReader.read(new ByteArrayInputStream(b));
+    }
+
+    @Test
+    void fontsAndSizesRoundTrip() throws Exception {
+        Doc d = new Doc(Doc.Meta.DEFAULT, List.of(new Block.Para(Style.NORMAL, Align.LEFT, 0, List.of(
+                new Run("Georgia ", Set.of(), null, "Georgia", 0f),
+                new Run("big & bold", EnumSet.of(Mark.BOLD, Mark.UNDERLINE), null, "Times \"New\" <Roman>", 20.5f),
+                new Run(" eleven", Set.of(), null, null, 11f)))));
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        DocxWriter.write(d, out);
+        Doc back = DocxReader.read(new java.io.ByteArrayInputStream(out.toByteArray()));
+        List<Run> runs = ((Block.Para) back.body().getFirst()).runs();
+        assertEquals("Georgia", runs.get(0).font());
+        assertEquals("Times \"New\" <Roman>", runs.get(1).font());
+        assertEquals(20.5f, runs.get(1).size());
+        assertTrue(runs.get(1).has(Mark.UNDERLINE));
+        assertEquals(0f, runs.get(2).size(), "the body size is no choice");
+        assertEquals(d, back);
+        assertEquals(d, io.github.edxx11.quill.io.QuillJson.read(QuillJson.write(d)));
+    }
+
+    @Test
+    void lineBreaksKeepFormatting() throws Exception {
+        String body = "<w:p><w:r><w:rPr><w:b/><w:sz w:val=\"28\"/></w:rPr><w:t>one</w:t><w:br/><w:t>two</w:t></w:r></w:p>";
+        Doc d = read(handMade(body));
+        Run two = ((Block.Para) d.body().get(1)).runs().getFirst();
+        assertTrue(two.has(Mark.BOLD));
+        assertEquals(14f, two.size());
     }
 
     @Test
@@ -132,6 +162,22 @@ class DocxTest {
         List<String> texts = d.body().stream().map(b -> ((Block.Para) b).text()).toList();
         assertEquals(List.of("Page 7 added", "not bold", "line one", "line two", "after field", "[image]"), texts);
         assertTrue(((Block.Para) d.body().get(1)).runs().getFirst().marks().isEmpty());
+    }
+
+    /** Content controls, smart tags, custom XML, alternate content and tab stops, as Word 2016+ writes them. */
+    @Test
+    void readsWordsNewerWrappers() throws IOException {
+        String body = """
+                <w:sdt><w:sdtPr><w:alias w:val="Title"/></w:sdtPr><w:sdtContent><w:p><w:r><w:t>In a content control</w:t></w:r></w:p></w:sdtContent></w:sdt>
+                <w:p><w:pPr><w:tabs><w:tab w:val="left" w:pos="720"/></w:tabs><w:rPr><w:b/></w:rPr></w:pPr>
+                  <w:smartTag w:element="place"><w:r><w:t>Glasgow</w:t></w:r></w:smartTag><w:customXml w:element="x"><w:r><w:t> city</w:t></w:r></w:customXml></w:p>
+                <w:p><mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><mc:Choice Requires="w14"><w:r><w:t>new</w:t></w:r></mc:Choice><mc:Fallback><w:r><w:t>old</w:t></w:r></mc:Fallback></mc:AlternateContent></w:p>
+                <w:p><w:fldSimple w:instr=" HYPERLINK &quot;https://x.y&quot; "><w:r><w:t>simple field</w:t></w:r></w:fldSimple><w:r><w:softHyphen/><w:t>end</w:t></w:r></w:p>
+                """;
+        Doc d = read(handMade(body));
+        List<String> texts = d.body().stream().map(b -> ((Block.Para) b).text()).toList();
+        assertEquals(List.of("In a content control", "Glasgow city", "new", "simple fieldend"), texts);
+        assertTrue(((Block.Para) d.body().get(1)).runs().stream().noneMatch(r -> r.has(Mark.BOLD)), "the paragraph mark's bold isn't the text's");
     }
 
     @Test

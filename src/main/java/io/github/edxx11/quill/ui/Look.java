@@ -23,6 +23,9 @@ public final class Look {
     /** Character keys. */
     public static final Object CODE = new Key("quill.code");
     public static final Object LINK = new Key("quill.link");
+    /** A font family and a size in points chosen by hand (sizes are kept in points and drawn at the zoom). */
+    public static final Object FONT = new Key("quill.font");
+    public static final Object SIZE = new Key("quill.size");
 
     /** A named attribute key (Swing compares keys by identity). */
     public record Key(String name) {
@@ -74,14 +77,7 @@ public final class Look {
 
     /** The point size of a style's text at 100%. */
     public static float sizeOf(Style s) {
-        return switch (s) {
-            case TITLE -> 26f;
-            case HEADING1 -> 18f;
-            case HEADING2 -> 15f;
-            case HEADING3 -> 13f;
-            case CODE -> 10f;
-            default -> BASE_SIZE;
-        };
+        return s.points();
     }
 
     /**
@@ -94,11 +90,7 @@ public final class Look {
         StyleConstants.setAlignment(a, swingAlign(align));
         float size = sizeOf(style);
         StyleConstants.setFontSize(a, Math.round(px(size, zoom)));
-        StyleConstants.setFontFamily(a, switch (style) {
-            case TITLE, HEADING1, HEADING2 -> Theme.HEADING_FONT;
-            case CODE -> Theme.MONO_FONT;
-            default -> Theme.BODY_FONT;
-        });
+        StyleConstants.setFontFamily(a, styleFont(style));
         StyleConstants.setBold(a, style.isHeading());
         StyleConstants.setItalic(a, style == Style.QUOTE);
         Color fg = style.isHeading() && style != Style.HEADING3 ? paper.heading : paper.text;
@@ -148,7 +140,47 @@ public final class Look {
         } else {
             a.removeAttribute(CODE);
             a.removeAttribute(StyleConstants.FontFamily);
+            if (a.isDefined(FONT)) StyleConstants.setFontFamily(a, String.valueOf(a.getAttribute(FONT)));
         }
+    }
+
+    /** Sets or clears a hand-picked font family (code text keeps its own font until code is switched off). */
+    public static void font(MutableAttributeSet a, String family) {
+        if (family == null || family.isBlank()) {
+            a.removeAttribute(FONT);
+            if (!local(a, CODE)) a.removeAttribute(StyleConstants.FontFamily);
+        } else {
+            a.addAttribute(FONT, family);
+            if (!local(a, CODE)) StyleConstants.setFontFamily(a, family);
+        }
+    }
+
+    /** Sets or clears (0) a hand-picked size in points. */
+    public static void size(MutableAttributeSet a, float points, float zoom) {
+        if (!(points > 0)) {
+            a.removeAttribute(SIZE);
+            a.removeAttribute(StyleConstants.FontSize);
+        } else {
+            a.addAttribute(SIZE, points);
+            StyleConstants.setFontSize(a, Math.max(1, Math.round(px(points, zoom))));
+        }
+    }
+
+    public static String fontOf(AttributeSet a) {
+        return a != null && a.isDefined(FONT) ? String.valueOf(a.getAttribute(FONT)) : null;
+    }
+
+    public static float pointsOf(AttributeSet a) {
+        return a != null && a.isDefined(SIZE) && a.getAttribute(SIZE) instanceof Float f ? f : 0f;
+    }
+
+    /** The font family a paragraph style draws its text in, when none is chosen by hand. */
+    public static String styleFont(Style style) {
+        return switch (style) {
+            case TITLE, HEADING1, HEADING2 -> Theme.HEADING_FONT;
+            case CODE -> Theme.MONO_FONT;
+            default -> Theme.BODY_FONT;
+        };
     }
 
     public static void link(MutableAttributeSet a, String url, Theme.Paper paper) {

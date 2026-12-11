@@ -22,6 +22,18 @@ public enum Style {
         this.label = label;
     }
 
+    /** The text size in points this style uses (matching the styles EDX Quill writes into .docx files). */
+    public float points() {
+        return switch (this) {
+            case TITLE -> 26f;
+            case HEADING1 -> 18f;
+            case HEADING2 -> 15f;
+            case HEADING3 -> 13f;
+            case CODE -> 10f;
+            default -> 11f;
+        };
+    }
+
     public boolean isHeading() {
         return this == TITLE || this == HEADING1 || this == HEADING2 || this == HEADING3;
     }

@@ -62,6 +62,8 @@ public final class QuillJson {
                         rm.put("marks", marks);
                     }
                     if (r.link() != null) rm.put("link", r.link());
+                    if (r.font() != null) rm.put("font", r.font());
+                    if (r.size() > 0) rm.put("size", r.size() == Math.rint(r.size()) ? (Object) (int) r.size() : (Object) (double) r.size());
                     runs.add(rm);
                 }
                 m.put("runs", runs);
@@ -155,7 +157,9 @@ public final class QuillJson {
                             }
                         }
                         String link = rm.get("link") instanceof String s ? s : null;
-                        runs.add(new Run(text.replace("\r", "").replace("\n", " "), marks, link));
+                        String font = rm.get("font") instanceof String s ? s : null;
+                        float size = rm.get("size") instanceof Number n ? n.floatValue() : 0f;
+                        runs.add(new Run(text.replace("\r", "").replace("\n", " "), marks, link, font, size));
                     }
                 }
                 Align align = Align.LEFT;

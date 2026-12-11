@@ -231,6 +231,17 @@ public final class DocxReader {
     private static final class Rn {
         final EnumSet<Mark> marks = EnumSet.noneOf(Mark.class);
         final StringBuilder text = new StringBuilder();
+        String font;
+        float size;
+
+        /** A new run carrying on with the same formatting (after a line break inside a run). */
+        Rn next() {
+            Rn n = new Rn();
+            n.marks.addAll(marks);
+            n.font = font;
+            n.size = size;
+            return n;
+        }
     }
 
     private Doc readBody(byte[] data, Doc.Meta meta) throws XMLStreamException {
@@ -347,7 +358,15 @@ public final class DocxReader {
                     }
                     case "rFonts" -> {
                         String font = x.getAttributeValue(W, "ascii");
-                        if (r != null && inRunProps && font != null && isMonospace(font)) r.marks.add(Mark.CODE);
+                        if (font == null) font = x.getAttributeValue(W, "hAnsi");
+                        if (r != null && inRunProps && font != null) {
+                            if (isMonospace(font)) r.marks.add(Mark.CODE);
+                            else r.font = font;
+                        }
+                    }
+                    case "sz" -> {
+                        int half = parseInt(val(x), 0);
+                        if (r != null && inRunProps && half > 0) r.size = half / 2f;
                     }
                     case "rStyle" -> {
                         String v = String.valueOf(val(x)).toLowerCase(Locale.ROOT);
@@ -367,7 +386,7 @@ public final class DocxReader {
                         if (r == null || p == null) break;
                         String type = x.getAttributeValue(W, "type");
                         flushRun(p, r, link);
-                        r = new Rn();
+                        r = r.next();
                         if ("page".equals(type)) {
                             if (!p.runs.isEmpty() || p.done.isEmpty() && p.style != Style.NORMAL) p.done.add(p.build());
                             p.done.add(new Block.PageBreak());
@@ -473,7 +492,7 @@ public final class DocxReader {
     }
 
     private static void flushRun(P p, Rn r, String link) {
-        if (!r.text.isEmpty()) p.runs.add(new Run(r.text.toString(), r.marks, link));
+        if (!r.text.isEmpty()) p.runs.add(new Run(r.text.toString(), r.marks, link, r.font, r.size));
         r.text.setLength(0);
     }
 

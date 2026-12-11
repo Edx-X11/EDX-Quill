@@ -133,6 +133,8 @@ public final class QuillDocument extends DefaultStyledDocument {
         if (r.has(Mark.STRIKE)) StyleConstants.setStrikeThrough(a, true);
         if (r.has(Mark.CODE)) Look.code(a, true);
         if (r.link() != null) Look.link(a, r.link(), paper);
+        if (r.font() != null) Look.font(a, r.font());
+        if (r.size() > 0) Look.size(a, r.size(), zoom);
         return a;
     }
 
@@ -209,7 +211,7 @@ public final class QuillDocument extends DefaultStyledDocument {
         if (link == null && Look.local(a, StyleConstants.Underline)) marks.add(Mark.UNDERLINE);
         if (Look.local(a, StyleConstants.StrikeThrough)) marks.add(Mark.STRIKE);
         if (Look.local(a, Look.CODE)) marks.add(Mark.CODE);
-        return new Run(text, marks, link instanceof String s ? s : null);
+        return new Run(text, marks, link instanceof String s ? s : null, Look.fontOf(a), Look.pointsOf(a));
     }
 
     // ------------------------------------------------------------------------- keeping blocks whole
@@ -286,6 +288,8 @@ public final class QuillDocument extends DefaultStyledDocument {
                     if (la.isDefined(Look.LINK)) {
                         ((MutableAttributeSet) la).addAttribute(StyleConstants.Foreground, paper.link);
                     }
+                    float pt = Look.pointsOf(la);
+                    if (pt > 0) Look.size((MutableAttributeSet) la, pt, zoom);
                 }
             }
         } finally {

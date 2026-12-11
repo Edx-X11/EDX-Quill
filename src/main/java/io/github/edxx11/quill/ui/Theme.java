@@ -93,6 +93,20 @@ public final class Theme {
     private Theme() {
     }
 
+    /** Every font family installed, sorted, without hidden system ones. */
+    public static java.util.List<String> families() {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        for (String f : FAMILIES) if (!f.startsWith(".") && !f.startsWith("@")) out.add(f);
+        out.sort(String.CASE_INSENSITIVE_ORDER);
+        return out;
+    }
+
+    /** The installed family with this name (ignoring case), or null. */
+    public static String installed(String name) {
+        for (String f : FAMILIES) if (f.equalsIgnoreCase(name)) return f;
+        return null;
+    }
+
     private static String pick(String... names) {
         for (String n : names) if (FAMILIES.contains(n)) return n;
         return names[names.length - 1];

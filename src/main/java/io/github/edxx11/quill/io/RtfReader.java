@@ -35,6 +35,7 @@ final class RtfReader {
         boolean styleSheet;
         EnumSet<Mark> marks = EnumSet.noneOf(Mark.class);
         int uc = 1;
+        int halfPoints;
 
         State copy() {
             State s = new State();
@@ -43,6 +44,7 @@ final class RtfReader {
             s.styleSheet = styleSheet;
             s.marks = EnumSet.copyOf(marks);
             s.uc = uc;
+            s.halfPoints = halfPoints;
             return s;
         }
     }
@@ -51,6 +53,7 @@ final class RtfReader {
     private List<Run> runs = new ArrayList<>();
     private final StringBuilder buf = new StringBuilder();
     private EnumSet<Mark> bufMarks = EnumSet.noneOf(Mark.class);
+    private int bufSize;
     private Style style = Style.NORMAL;
     private Align align = Align.LEFT;
     private boolean inTable;
@@ -237,7 +240,11 @@ final class RtfReader {
             };
             case "pnlvlblt" -> style = Style.BULLET;
             case "pnlvlbody" -> style = Style.NUMBERED;
-            case "plain" -> st.marks.clear();
+            case "plain" -> {
+                st.marks.clear();
+                st.halfPoints = 0;
+            }
+            case "fs" -> st.halfPoints = param == null || param == 24 ? 0 : Math.max(0, param);   // 12 pt is RTF's default
             case "b" -> toggle(st, Mark.BOLD, param);
             case "i" -> toggle(st, Mark.ITALIC, param);
             case "strike", "striked" -> toggle(st, Mark.STRIKE, param);
@@ -272,21 +279,28 @@ final class RtfReader {
             listMarker.append(t);
             return;
         }
-        if (!buf.isEmpty() && !bufMarks.equals(st.marks)) {
-            runs.add(new Run(buf.toString(), bufMarks, null));
+        if (!buf.isEmpty() && (!bufMarks.equals(st.marks) || bufSize != st.halfPoints)) {
+            runs.add(new Run(buf.toString(), bufMarks, null, null, bufSize / 2f));
             buf.setLength(0);
         }
         bufMarks = EnumSet.copyOf(st.marks);
+        bufSize = st.halfPoints;
         buf.append(t);
     }
 
     private void endParagraph(boolean cellEnd) {
-        if (!buf.isEmpty()) runs.add(new Run(buf.toString(), bufMarks, null));
+        if (!buf.isEmpty()) runs.add(new Run(buf.toString(), bufMarks, null, null, bufSize / 2f));
         buf.setLength(0);
         Style s = style;
         if (!listMarker.isEmpty() && !s.isHeading()) s = listMarker.toString().matches("(?s).*[0-9A-Za-z].*") ? Style.NUMBERED : Style.BULLET;
         else if (s.isList() && !listMarker.isEmpty() && listMarker.toString().matches("(?s).*[0-9].*")) s = Style.NUMBERED;
         listMarker.setLength(0);
+        if (s != Style.NORMAL) {
+            // a styled paragraph's size comes from RTF's stylesheet, not a choice: let the style size it
+            List<Run> plain = new ArrayList<>();
+            for (Run r : runs) plain.add(new Run(r.text(), r.marks(), r.link(), r.font(), 0f));
+            runs = plain;
+        }
         Block.Para p = new Block.Para(s, align, 0, runs);
         runs = new ArrayList<>();
         if (cellEnd || inTable) {
