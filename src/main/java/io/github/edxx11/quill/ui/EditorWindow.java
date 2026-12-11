@@ -234,7 +234,12 @@ public final class EditorWindow extends JFrame {
 
     /** Asks GitHub for a newer version: quietly (the status bar) unless asked from the Help menu. */
     private void checkForUpdates(boolean asked) {
-        UpdateManager.check(this, asked);
+        try {
+            UpdateManager.check(this, asked);
+        } catch (RuntimeException | LinkageError e) {
+            // never let an update problem stop a window opening
+            if (asked) JOptionPane.showMessageDialog(this, "Couldn't check for updates: " + e, Main.NAME, JOptionPane.WARNING_MESSAGE);
+        }
     }
 
     /** Shows an update message in the status bar. */

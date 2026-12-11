@@ -95,7 +95,8 @@ final class UpdateManager {
             return;
         }
         if (asked && (!can || settings.updateMode == Updates.Mode.NOTIFY)) {
-            String why = can ? "" : "\n\n" + (asset == null ? "This release has no download for your " + install.kind().label + "."
+            boolean managed = install.kind() == Install.Kind.AUR;
+            String why = can ? "" : "\n\n" + (managed ? install.whyNot() : asset == null ? "This release has no download for your " + install.kind().label + "."
                     : r.sums() == null ? "This release has no checksums, so EDX Quill won't install it by itself." : install.whyNot());
             if (install.kind() == Install.Kind.DEB && asset != null) why += "\nDownload the .deb, then run: sudo apt install ./" + asset.name();
             Object[] options = can ? new Object[]{"Download and install", "Open the download page", "Later"} : new Object[]{"Open the download page", "Later"};
@@ -129,7 +130,7 @@ final class UpdateManager {
                     if (thenAsk) offer(liveWindow(from), done, false);
                     else say("EDX Quill " + done.version() + " will be installed when you close EDX Quill.");
                 });
-            } catch (Exception e) {
+            } catch (Exception | LinkageError e) {
                 SwingUtilities.invokeLater(() -> {
                     busy = false;
                     say("Couldn't download the update: " + (e.getMessage() == null ? e.toString() : e.getMessage()));
@@ -186,7 +187,7 @@ final class UpdateManager {
         if (ready == null || Settings.get().updateMode == Updates.Mode.OFF && !restartAfter) return;
         try {
             Updater.startInstaller(ready, ProcessHandle.current().pid(), restartAfter, dir());
-        } catch (IOException | RuntimeException e) {
+        } catch (IOException | RuntimeException | LinkageError e) {
             try {
                 Files.writeString(dir().resolve("update.log"), "failed: couldn't start the installer: " + e.getMessage() + "\n", StandardCharsets.UTF_8);
             } catch (IOException ignored) {

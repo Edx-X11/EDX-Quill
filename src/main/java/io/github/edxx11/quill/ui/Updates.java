@@ -92,7 +92,7 @@ public final class Updates {
     }
 
     /** Reads the newest release from GitHub's answer; empty if it isn't newer than {@code current}. */
-    static Optional<Release> newer(String json, String current) {
+    public static Optional<Release> newer(String json, String current) {
         if (!(Json.parse(json) instanceof Map<?, ?> m)) return Optional.empty();
         if (Boolean.TRUE.equals(m.get("draft")) || Boolean.TRUE.equals(m.get("prerelease"))) return Optional.empty();
         String tag = Json.str(m, "tag_name", "");
@@ -108,14 +108,24 @@ public final class Updates {
         return Optional.of(new Release(strip(tag), page, List.copyOf(list), Json.str(m, "body", "")));
     }
 
+    /** Asks GitHub for the newest release. Fails (rather than throwing) if Java can't make web requests at all. */
+    public static CompletableFuture<HttpResponse<String>> fetchLatest() {
+        try {
+            HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(8))
+                    .followRedirects(HttpClient.Redirect.NORMAL).build();
+            HttpRequest req = HttpRequest.newBuilder(URI.create(API)).timeout(Duration.ofSeconds(12))
+                    .header("Accept", "application/vnd.github+json")
+                    .header("User-Agent", "EDX-Quill/" + Main.VERSION).GET().build();
+            return client.sendAsync(req, HttpResponse.BodyHandlers.ofString());
+        } catch (RuntimeException | LinkageError e) {
+            // a Java without its web parts (java.net.http): an update check must never stop EDX Quill working
+            return CompletableFuture.failedFuture(e);
+        }
+    }
+
     /** Checks in the background. Completes with the newer release, or empty (also on any network trouble). */
     public static CompletableFuture<Optional<Release>> check() {
-        HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(8))
-                .followRedirects(HttpClient.Redirect.NORMAL).build();
-        HttpRequest req = HttpRequest.newBuilder(URI.create(API)).timeout(Duration.ofSeconds(12))
-                .header("Accept", "application/vnd.github+json")
-                .header("User-Agent", "EDX-Quill/" + Main.VERSION).GET().build();
-        return client.sendAsync(req, HttpResponse.BodyHandlers.ofString())
+        return fetchLatest()
                 .thenApply(r -> r.statusCode() == 200 ? newer(r.body(), Main.VERSION) : Optional.<Release>empty())
                 .exceptionally(e -> Optional.empty());
     }

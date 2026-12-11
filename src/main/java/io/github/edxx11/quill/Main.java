@@ -85,6 +85,21 @@ public final class Main {
                     out.print(args.getFirst().equals("--text") ? doc.plainText() : QuillJson.write(doc));
                     return 0;
                 }
+                case "--check-updates" -> {
+                    // asks GitHub for the newest release with this Java, and says what came back (used by the build
+                    // checks: a Java missing its web or TLS parts fails here instead of in people's hands)
+                    try {
+                        var r = io.github.edxx11.quill.ui.Updates.fetchLatest().get(30, java.util.concurrent.TimeUnit.SECONDS);
+                        out.println("GitHub answered " + r.statusCode());
+                        var newer = r.statusCode() == 200 ? io.github.edxx11.quill.ui.Updates.newer(r.body(), "0") : java.util.Optional.<io.github.edxx11.quill.ui.Updates.Release>empty();
+                        newer.ifPresent(rel -> out.println("newest release: " + rel.version() + " with " + rel.assets().size() + " downloads"));
+                        return 0;
+                    } catch (Exception e) {
+                        Throwable c = e instanceof java.util.concurrent.ExecutionException && e.getCause() != null ? e.getCause() : e;
+                        err.println("Couldn't reach GitHub: " + c);
+                        return 1;
+                    }
+                }
                 case "--update-info" -> {
                     // how this copy was installed, and what an update would replace (used by the release checks)
                     io.github.edxx11.quill.update.Install in = io.github.edxx11.quill.update.Install.detect();
