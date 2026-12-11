@@ -28,6 +28,7 @@ On a Mac, use `Cmd` where this page says `Ctrl`. **Help → Keyboard shortcuts**
 | Replace | `Ctrl+H` |
 | Next / previous match | `F3` / `Shift+F3` |
 | Today's date | `Ctrl+Shift+D` |
+| Open a link | `Ctrl`+click |
 
 ## Formatting
 
@@ -37,6 +38,8 @@ On a Mac, use `Cmd` where this page says `Ctrl`. **Help → Keyboard shortcuts**
 | Strikethrough | `Alt+Shift+5` |
 | Inline code | ``Ctrl+` `` |
 | Clear formatting | `Ctrl+Space` |
+| Choose a font | `Ctrl+Shift+F` |
+| Bigger / smaller text | `Ctrl+]` / `Ctrl+[` |
 | Link | `Ctrl+K` |
 | Body text | `Ctrl+Shift+N` |
 | Heading 1, 2, 3 | `Ctrl+Alt+1`, `Ctrl+Alt+2`, `Ctrl+Alt+3` |

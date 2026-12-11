@@ -1,0 +1,119 @@
+#!/usr/bin/env python3
+"""Builds the EDX Quill website into a folder for GitHub Pages.
+
+    python3 site/build.py --out _site [--release release.json] [--repo Edx-X11/EDX-Quill]
+
+release.json is GitHub's answer for the latest release (gh api repos/OWNER/REPO/releases/latest). Without it the
+download buttons point at the releases page. Every link inside the site is relative, so it works at any address.
+"""
+import argparse
+import html
+import json
+import shutil
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+
+
+def size(n):
+    return f"{n / 1_000_000:.0f} MB" if n >= 1_000_000 else f"{max(1, n // 1000)} KB"
+
+
+# what each download is, by the end of its file name
+KINDS = [
+    ("windows-x64.msi", "windows", "Windows 10 and 11", "Installer (.msi). Installs for you only, no admin password."),
+    ("windows-x64-portable.zip", "windows", "Windows, portable", "Unzip anywhere, even a USB stick, and run EDX Quill.exe."),
+    ("x86_64.AppImage", "linux", "Linux, any distribution", "AppImage. Make it executable, then double-click it."),
+    ("_amd64.deb", "linux", "Debian, Ubuntu, Mint", "sudo apt install ./ the file, then find it under Office."),
+    ("linux-x86_64.tar.gz", "linux", "Linux, portable", "Unpack it and run edx-quill/bin/edx-quill."),
+    (".jar", "java", "Anything with Java 21", "java -jar the file. No Java bundled."),
+]
+
+
+def downloads(release, repo):
+    page = f"https://github.com/{repo}/releases/latest"
+    if not release or not release.get("assets"):
+        return None, page, []
+    files = []
+    for suffix, os_, label, how in KINDS:
+        for a in release["assets"]:
+            if a["name"].endswith(suffix):
+                files.append({"name": a["name"], "url": a["browser_download_url"], "size": size(a["size"]),
+                              "os": os_, "label": label, "how": how})
+                break
+    sums = next((a["browser_download_url"] for a in release["assets"] if a["name"] == "SHA256SUMS"), None)
+    version = release.get("tag_name", "").lstrip("v")
+    return {"version": version, "sums": sums, "date": release.get("published_at", "")[:10]}, release.get("html_url", page), files
+
+
+def esc(s):
+    return html.escape(s, quote=True)
+
+
+def build(out, release, repo):
+    info, page, files = downloads(release, repo)
+    by_os = {}
+    for f in files:
+        by_os.setdefault(f["os"], f)
+    gh = f"https://github.com/{repo}"
+    wiki = f"{gh}/wiki"
+    version_line = (f'Version {esc(info["version"])}, released {esc(info["date"])}' if info else "See the releases page for the newest version")
+
+    def primary(os_, text):
+        f = by_os.get(os_)
+        href = f["url"] if f else page
+        meta = f' <span class="btn-meta">{esc(f["size"])}</span>' if f else ""
+        return f'<a class="btn btn-primary" data-os="{os_}" href="{esc(href)}">{text}{meta}</a>'
+
+    rows = "\n".join(
+        f'<tr data-os="{f["os"]}"><th scope="row">{esc(f["label"])}</th>'
+        f'<td><a href="{esc(f["url"])}">{esc(f["name"])}</a><span class="how">{esc(f["how"])}</span></td>'
+        f'<td class="num">{esc(f["size"])}</td></tr>' for f in files)
+    if not rows:
+        rows = f'<tr><td colspan="3">The downloads are on the <a href="{esc(page)}">releases page</a>.</td></tr>'
+    sums = f'<a href="{esc(info["sums"])}">SHA256SUMS</a>' if info and info["sums"] else "SHA256SUMS on the releases page"
+
+    html_out = (HERE / "index.template.html").read_text(encoding="utf-8")
+    for k, v in {
+        "{{PRIMARY_WINDOWS}}": primary("windows", "Download for Windows"),
+        "{{PRIMARY_LINUX}}": primary("linux", "Download for Linux"),
+        "{{VERSION_LINE}}": version_line,
+        "{{DOWNLOAD_ROWS}}": rows,
+        "{{SUMS}}": sums,
+        "{{RELEASES}}": esc(page),
+        "{{GITHUB}}": esc(gh),
+        "{{WIKI}}": esc(wiki),
+        "{{ISSUES}}": esc(gh + "/issues"),
+    }.items():
+        html_out = html_out.replace(k, v)
+    assert "{{" not in html_out, "a placeholder was left in the page"
+
+    if out.exists():
+        shutil.rmtree(out)
+    shutil.copytree(HERE / "static", out / "static")
+    (out / "index.html").write_text(html_out, encoding="utf-8")
+    nf = (HERE / "404.template.html").read_text(encoding="utf-8").replace("{{GITHUB}}", esc(gh))
+    (out / "404.html").write_text(nf, encoding="utf-8")
+    (out / ".nojekyll").write_text("")
+    print(f"Built {out} ({len(files)} downloads, {'version ' + info['version'] if info else 'no release yet'})")
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--out", default="_site")
+    ap.add_argument("--release")
+    ap.add_argument("--repo", default="Edx-X11/EDX-Quill")
+    a = ap.parse_args()
+    release = None
+    if a.release and Path(a.release).is_file():
+        try:
+            release = json.loads(Path(a.release).read_text(encoding="utf-8"))
+            if "assets" not in release:
+                release = None
+        except json.JSONDecodeError:
+            release = None
+    build(Path(a.out), release, a.repo)
+
+
+if __name__ == "__main__":
+    main()

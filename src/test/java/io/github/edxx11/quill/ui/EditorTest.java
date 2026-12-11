@@ -44,6 +44,101 @@ class EditorTest {
         }
     }
 
+    private static Block.Para para(EditorPane e, int i) {
+        return (Block.Para) doc(e).body().get(i);
+    }
+
+    @Test
+    void linksDoNotSpreadToWhatIsTypedNext() {
+        EditorPane e = editor();
+        type(e, "Heres a link to github.");
+        e.select(16, 23);
+        e.setLink("https://github.com/Edx-X11/EDX-Quill");
+        e.setCaretPosition(23);
+        type(e, " more\nDecember");
+        Block.Para first = para(e, 0);
+        assertEquals("Heres a link to github. more", first.text());
+        assertEquals("https://github.com/Edx-X11/EDX-Quill", first.runs().get(1).link());
+        assertNull(first.runs().getLast().link());
+        assertTrue(para(e, 1).runs().stream().allMatch(r -> r.link() == null), "after Enter: plain");
+        // typing inside a link keeps it
+        e.setCaretPosition(18);
+        type(e, "X");
+        assertEquals("giXthub.", para(e, 0).runs().get(1).text());
+        assertEquals("https://github.com/Edx-X11/EDX-Quill", para(e, 0).runs().get(1).link());
+    }
+
+    @Test
+    void enterAtTheEndOfALinkStartsPlain() {
+        EditorPane e = editor();
+        type(e, "site");
+        e.selectAll();
+        e.setLink("example.com");
+        e.setCaretPosition(4);
+        press(e, "quill.enter");
+        type(e, "next");
+        assertNull(para(e, 1).runs().getFirst().link());
+        assertEquals(1, para(e, 0).runs().size());
+    }
+
+    @Test
+    void fontsAndSizes() {
+        EditorPane e = editor();
+        type(e, "one two three");
+        e.select(4, 7);
+        e.setFontFamily("Georgia");
+        e.setFontSize(20);
+        Run two = para(e, 0).runs().get(1);
+        assertEquals("two", two.text());
+        assertEquals("Georgia", two.font());
+        assertEquals(20f, two.size());
+        assertEquals("Georgia", e.currentFont());
+        assertEquals(20f, e.currentSize());
+        e.growFont(1);
+        assertEquals(22f, para(e, 0).runs().get(1).size());
+        e.growFont(-1);
+        e.growFont(-1);
+        assertEquals(18f, para(e, 0).runs().get(1).size());
+        // typed next to it carries on in the same font, like Word
+        e.setCaretPosition(7);
+        type(e, "!");
+        assertEquals("two!", para(e, 0).runs().get(1).text());
+        // code text shows in the code font but keeps the chosen font for later
+        e.select(4, 8);
+        e.toggle(Mark.CODE);
+        assertEquals("Georgia", para(e, 0).runs().get(1).font());
+        e.toggle(Mark.CODE);
+        assertEquals("Georgia", javax.swing.text.StyleConstants.getFontFamily(e.quillDocument().getCharacterElement(5).getAttributes()));
+        // clear formatting and back to the style
+        e.clearFormatting();
+        assertTrue(para(e, 0).runs().stream().allMatch(r -> r.font() == null && r.size() == 0));
+        assertEquals(11f, e.currentSize());
+        // undo brings it back
+        e.undo();
+        assertEquals("Georgia", para(e, 0).runs().get(1).font());
+    }
+
+    @Test
+    void sizesFollowTheZoom() {
+        EditorPane e = editor();
+        type(e, "big");
+        e.selectAll();
+        e.setFontSize(24);
+        int at100 = javax.swing.text.StyleConstants.getFontSize(e.quillDocument().getCharacterElement(1).getAttributes());
+        e.quillDocument().restyle(Theme.Paper.NIGHT, 2f, 600);
+        int at200 = javax.swing.text.StyleConstants.getFontSize(e.quillDocument().getCharacterElement(1).getAttributes());
+        assertEquals(at100 * 2, at200, 1);
+        assertEquals(24f, para(e, 0).runs().getFirst().size(), "the document keeps points, not pixels");
+    }
+
+    @Test
+    void stepSizes() {
+        assertEquals(12f, EditorPane.step(11f, 1));
+        assertEquals(10.5f, EditorPane.step(11f, -1));
+        assertEquals(82f, EditorPane.step(72f, 1));
+        assertEquals(1f, EditorPane.step(1.5f, -1));
+    }
+
     @Test
     void loadingAndReadingBackLosesNothing() {
         EditorPane e = editor();

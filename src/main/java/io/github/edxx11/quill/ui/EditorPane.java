@@ -97,6 +97,26 @@ public final class EditorPane extends JTextPane {
         });
         setTransferHandler(new RichTransfer());
         bindKeys();
+        javax.swing.ToolTipManager.sharedInstance().registerComponent(this);
+        java.awt.event.MouseAdapter links = new java.awt.event.MouseAdapter() {
+            @Override
+            public void mouseClicked(java.awt.event.MouseEvent e) {
+                if ((e.getModifiersEx() & menuMask()) == 0 || e.getButton() != java.awt.event.MouseEvent.BUTTON1) return;
+                String url = linkAt(e.getPoint());
+                if (url != null) {
+                    e.consume();
+                    Dialogs.browse(url);
+                }
+            }
+
+            @Override
+            public void mouseMoved(java.awt.event.MouseEvent e) {
+                boolean over = linkAt(e.getPoint()) != null && (e.getModifiersEx() & menuMask()) != 0;
+                setCursor(java.awt.Cursor.getPredefinedCursor(over ? java.awt.Cursor.HAND_CURSOR : java.awt.Cursor.TEXT_CURSOR));
+            }
+        };
+        addMouseListener(links);
+        addMouseMotionListener(links);
         addKeyListener(new KeyAdapter() {
             @Override
             public void keyTyped(KeyEvent e) {
@@ -107,6 +127,34 @@ public final class EditorPane extends JTextPane {
 
     public QuillDocument quillDocument() {
         return doc;
+    }
+
+    /** The web address of a link under the mouse, or null. */
+    String linkAt(java.awt.Point p) {
+        int pos = viewToModel2D(p);
+        if (pos < 0 || pos >= doc.getLength()) return null;
+        try {
+            // only if the mouse is really over the character, not past the end of a line
+            java.awt.geom.Rectangle2D r = modelToView2D(pos);
+            java.awt.geom.Rectangle2D next = modelToView2D(Math.min(pos + 1, doc.getLength()));
+            if (r == null || next == null || p.y < r.getY() || p.y > r.getMaxY()) return null;
+            if (next.getY() == r.getY() && (p.x < Math.min(r.getX(), next.getX()) - 1 || p.x > Math.max(r.getX(), next.getX()) + 1)) {
+                // between two characters on the same line: fine; anything further right isn't over text
+                if (p.x > Math.max(r.getX(), next.getX()) + 1) return null;
+            }
+        } catch (BadLocationException e) {
+            return null;
+        }
+        AttributeSet a = doc.getCharacterElement(pos).getAttributes();
+        return a.isDefined(Look.LINK) ? String.valueOf(a.getAttribute(Look.LINK)) : null;
+    }
+
+    @Override
+    public String getToolTipText(java.awt.event.MouseEvent e) {
+        String url = linkAt(e.getPoint());
+        if (url == null) return null;
+        String key = (menuMask() & InputEvent.META_DOWN_MASK) != 0 ? "Cmd" : "Ctrl";
+        return "<html>" + url.replace("&", "&amp;").replace("<", "&lt;") + "<br><span style='color:#b9a0a7'>" + key + "+click to open</span></html>";
     }
 
     public void onEdit(Runnable r) {
@@ -216,6 +264,7 @@ public final class EditorPane extends JTextPane {
         } catch (CannotUndoException ignored) {
             Toolkit.getDefaultToolkit().beep();
         }
+        ((QuillEditorKit) getEditorKit()).refreshInputAttributes(this);
         onUndoChange.run();
     }
 
@@ -226,6 +275,7 @@ public final class EditorPane extends JTextPane {
         } catch (CannotRedoException ignored) {
             Toolkit.getDefaultToolkit().beep();
         }
+        ((QuillEditorKit) getEditorKit()).refreshInputAttributes(this);
         onUndoChange.run();
     }
 
@@ -319,7 +369,96 @@ public final class EditorPane extends JTextPane {
             }
         } finally {
             endGroup();
+            ((QuillEditorKit) getEditorKit()).refreshInputAttributes(this);
         }
+    }
+
+    /** Typing inside a link (not at either end) keeps the link, so a corrected typo stays linked. */
+    @Override
+    public void replaceSelection(String content) {
+        String inside = content == null || content.indexOf('\n') >= 0 ? null : linkAround(getSelectionStart(), getSelectionEnd());
+        if (inside == null) {
+            super.replaceSelection(content);
+            return;
+        }
+        MutableAttributeSet input = getInputAttributes();
+        Look.link(input, inside, doc.paper());
+        try {
+            super.replaceSelection(content);
+        } finally {
+            Look.link(input, null, doc.paper());
+        }
+    }
+
+    /** The link on both sides of a range inside one paragraph, or null. */
+    private String linkAround(int start, int end) {
+        if (start <= 0 || end >= doc.getLength()) return null;
+        Element para = doc.getParagraphElement(start);
+        if (start == para.getStartOffset() || end >= para.getEndOffset() - 1) return null;
+        Object before = doc.getCharacterElement(start - 1).getAttributes().getAttribute(Look.LINK);
+        Object after = doc.getCharacterElement(end).getAttributes().getAttribute(Look.LINK);
+        return before instanceof String b && b.equals(after) ? b : null;
+    }
+
+    /** The font family chosen by hand at the caret, or null for the style's font. */
+    public String currentFont() {
+        return Look.fontOf(caretAttributes());
+    }
+
+    /** The size in points at the caret: chosen by hand, or the paragraph style's. */
+    public float currentSize() {
+        float pt = Look.pointsOf(caretAttributes());
+        return pt > 0 ? pt : Look.sizeOf(currentStyle());
+    }
+
+    /** Sets the font family of the selection (or of what's typed next); null goes back to the style's font. */
+    public void setFontFamily(String family) {
+        int start = getSelectionStart();
+        int end = getSelectionEnd();
+        if (start == end) {
+            Look.font(getInputAttributes(), family);
+            return;
+        }
+        editLeaves(start, end, a -> Look.font(a, family));
+    }
+
+    /** Sets the size in points of the selection (or of what's typed next); 0 goes back to the style's size. */
+    public void setFontSize(float points) {
+        float pt = points > 0 ? Math.round(Math.min(Run.MAX_SIZE, Math.max(Run.MIN_SIZE, points)) * 2f) / 2f : 0f;
+        int start = getSelectionStart();
+        int end = getSelectionEnd();
+        if (start == end) {
+            Look.size(getInputAttributes(), pt, doc.zoom());
+            return;
+        }
+        editLeaves(start, end, a -> Look.size(a, pt, doc.zoom()));
+    }
+
+    /** Word's Ctrl+] and Ctrl+[: one step bigger or smaller, each run from its own size. */
+    public void growFont(int direction) {
+        int start = getSelectionStart();
+        int end = getSelectionEnd();
+        if (start == end) {
+            Look.size(getInputAttributes(), step(currentSize(), direction), doc.zoom());
+            return;
+        }
+        editLeaves(start, end, a -> {
+            float now = Look.pointsOf(a);
+            if (now <= 0) now = Look.sizeOf(Look.styleOf(doc.getParagraphElement(start).getAttributes()));
+            Look.size(a, step(now, direction), doc.zoom());
+        });
+    }
+
+    /** The sizes the size box offers, as in Word. */
+    public static final float[] SIZES = {8, 9, 10, 10.5f, 11, 12, 14, 16, 18, 20, 22, 24, 26, 28, 36, 48, 72};
+
+    static float step(float now, int direction) {
+        if (direction > 0) {
+            for (float s : SIZES) if (s > now + 0.01f) return s;
+            return Math.min(Run.MAX_SIZE, now + 10);
+        }
+        for (int i = SIZES.length - 1; i >= 0; i--) if (SIZES[i] < now - 0.01f) return SIZES[i];
+        return Math.max(Run.MIN_SIZE, now - 1);
     }
 
     /** Removes all character formatting (marks and links) from the selection. */
@@ -337,6 +476,8 @@ public final class EditorPane extends JTextPane {
             a.removeAttribute(StyleConstants.Italic);
             a.removeAttribute(StyleConstants.Underline);
             a.removeAttribute(StyleConstants.StrikeThrough);
+            Look.font(a, null);
+            Look.size(a, 0f, doc.zoom());
         });
     }
 

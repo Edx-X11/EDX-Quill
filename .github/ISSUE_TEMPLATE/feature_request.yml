@@ -1,0 +1,16 @@
+name: An idea
+description: Something EDX Quill could do, or do better.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like?
+      description: What you're trying to do, and what would make it easier.
+    validations:
+      required: true
+  - type: textarea
+    id: now
+    attributes:
+      label: How do you do it now?
+      description: In EDX Quill or another app, if you do.

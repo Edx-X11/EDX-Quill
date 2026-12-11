@@ -187,13 +187,21 @@ public final class DocxWriter {
 
     private static void run(StringBuilder sb, Run r, boolean link) {
         sb.append("<w:r>");
-        if (link || !r.marks().isEmpty()) {
+        if (link || !r.marks().isEmpty() || r.font() != null || r.size() > 0) {
             sb.append("<w:rPr>");
             if (link) sb.append("<w:rStyle w:val=\"Hyperlink\"/>");
             if (r.has(Mark.CODE)) sb.append("<w:rFonts w:ascii=\"Consolas\" w:hAnsi=\"Consolas\" w:cs=\"Consolas\"/>");
+            else if (r.font() != null) {
+                String f = attr(r.font());
+                sb.append("<w:rFonts w:ascii=\"").append(f).append("\" w:hAnsi=\"").append(f).append("\" w:eastAsia=\"").append(f).append("\" w:cs=\"").append(f).append("\"/>");
+            }
             if (r.has(Mark.BOLD)) sb.append("<w:b/>");
             if (r.has(Mark.ITALIC)) sb.append("<w:i/>");
             if (r.has(Mark.STRIKE)) sb.append("<w:strike/>");
+            if (r.size() > 0) {   // schema order: sz comes before u
+                int half = Math.round(r.size() * 2f);
+                sb.append("<w:sz w:val=\"").append(half).append("\"/><w:szCs w:val=\"").append(half).append("\"/>");
+            }
             if (r.has(Mark.UNDERLINE)) sb.append("<w:u w:val=\"single\"/>");
             sb.append("</w:rPr>");
         }

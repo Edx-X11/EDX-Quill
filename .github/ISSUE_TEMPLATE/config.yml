@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: The wiki
+    url: https://github.com/Edx-X11/EDX-Quill/wiki
+    about: How to install and use EDX Quill, and what each file format keeps.

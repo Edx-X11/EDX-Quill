@@ -8,8 +8,11 @@ Opens Word documents (.docx and the old .doc), text and JSON. Saves Word, text a
 <p align="center">
 <a href="https://github.com/Edx-X11/EDX-Quill/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/Edx-X11/EDX-Quill?style=for-the-badge&labelColor=160c12&color=e7a3ad&label=download"></a>
 <a href="https://github.com/Edx-X11/EDX-Quill/actions/workflows/ci.yml"><img alt="Build" src="https://img.shields.io/github/actions/workflow/status/Edx-X11/EDX-Quill/ci.yml?branch=main&style=for-the-badge&labelColor=160c12&color=8fd6a5&label=build"></a>
+<a href="https://edx-x11.github.io/EDX-Quill/"><img alt="Website" src="https://img.shields.io/badge/website-edx--x11.github.io-e7a3ad?style=for-the-badge&labelColor=160c12"></a>
 <a href="https://github.com/Edx-X11/EDX-Quill/wiki"><img alt="Wiki" src="https://img.shields.io/badge/wiki-read%20me-f3c1c9?style=for-the-badge&labelColor=160c12"></a>
 </p>
+
+<p align="center"><b><a href="https://edx-x11.github.io/EDX-Quill/">edx-x11.github.io/EDX-Quill</a></b></p>
 
 ![EDX Quill on Night paper](docs/screenshot-night-paper.png)
 
@@ -32,12 +35,13 @@ Every release lists a `SHA256SUMS` file to check downloads with.
 - **Opens** `.docx`, `.doc` (Word 97–2003, plus RTF and web pages saved with a `.doc` name), `.txt` and `.json`, and the documents inside `.rbicrate` files.
 - **Saves** `.docx` (opens in Word, LibreOffice and Google Docs), `.txt` and `.json`. It tells you before plain text would drop formatting.
 - **Exports** to an RBI crate: the document as `.docx`, EDX Quill JSON and `.txt`, each with a SHA-256 checksum. `rbi crate open` and double-click both work on it.
-- **Writes** with title, three heading levels, quotes, code blocks, bulleted and numbered lists (nested, with Tab), bold, italic, underline, strikethrough, inline code, links, tables, page breaks, and four alignments.
+- **Writes** with title, three heading levels, quotes, code blocks, bulleted and numbered lists (nested, with Tab), bold, italic, underline, strikethrough, inline code, fonts and sizes, links, tables, page breaks, and four alignments.
 - **Helps you find your way**: an outline of your headings, find and replace (match case, whole words, regex), a command palette (`Ctrl+Shift+P`) and Word's keyboard shortcuts.
 - **Keeps your work safe**: saves never half-write a file, and unsaved work is kept every 30 seconds and offered back if EDX Quill or the computer stops unexpectedly.
+- **Respects your privacy**: no account, no tracking. The only network request is a once-a-day check for a new version, which you can switch off in the Help menu.
 - **Looks after your eyes**: Night paper or White paper (`Ctrl+Shift+T`), zoom from 50% to 300%, and pages the real size of A4 or Letter with markers where each printed page starts.
 
-Typing `#`, `##`, `###`, `-`, `1.` or `>` and a space at the start of a line makes a heading, list or quote, like Markdown.
+Typing `#`, `##`, `###`, `-`, `1.` or `>` and a space at the start of a line makes a heading, list or quote, like Markdown. Ctrl+click opens a link.
 
 ![EDX Quill on White paper](docs/screenshot-white-paper.png)
 
@@ -50,9 +54,11 @@ edx-quill --text notes.docx                 # print the text
 edx-quill --json notes.docx                 # print the document as EDX Quill JSON
 ```
 
+The [Command line](https://github.com/Edx-X11/EDX-Quill/wiki/Command-Line) page has more, including batch conversion.
+
 ## How well does it handle Word files?
 
-Text, paragraphs, headings, lists, bold/italic/underline/strikethrough, alignment, links, tables and page breaks come through both ways. Pictures show as `[image]`, and headers, footers, footnotes, comments, tracked changes and text colours aren't kept. The [File formats](https://github.com/Edx-X11/EDX-Quill/wiki/File-Formats) page has the details for every format.
+Text, paragraphs, headings, lists, fonts and sizes, bold/italic/underline/strikethrough, alignment, links, tables and page breaks come through both ways. Pictures show as `[image]`, and headers, footers, footnotes, comments, tracked changes and text colours aren't kept. The [File formats](https://github.com/Edx-X11/EDX-Quill/wiki/File-Formats) page has the details for every format.
 
 ## Building it yourself
 
@@ -64,6 +70,10 @@ java -jar target/edx-quill.jar  # start it
 ```
 
 The release workflow builds the installers with `jpackage` (and `appimagetool` for the AppImage) on every change to `main`. See [Building and contributing](https://github.com/Edx-X11/EDX-Quill/wiki/Building-and-Contributing).
+
+## Website
+
+The website lives in `site/` and is published to GitHub Pages by the **Website** workflow, after every release so the download buttons follow. What's new in each version is in the [release notes](https://github.com/Edx-X11/EDX-Quill/wiki/Release-Notes).
 
 ## History
 

@@ -16,6 +16,13 @@ jobs:
       - id: v
         run: echo "version=0.0.${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
 
+  site:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the website (no release data, to check it builds)
+        run: python3 site/build.py --out _site --repo "${GITHUB_REPOSITORY}"
+
   package:
     needs: version
     uses: ./.github/workflows/package.yml

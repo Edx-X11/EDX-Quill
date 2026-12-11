@@ -4,6 +4,7 @@ import io.github.edxx11.quill.Samples;
 import io.github.edxx11.quill.model.Align;
 import io.github.edxx11.quill.model.Block;
 import io.github.edxx11.quill.model.Doc;
+import io.github.edxx11.quill.model.Run;
 import io.github.edxx11.quill.model.Mark;
 import io.github.edxx11.quill.model.Style;
 import org.junit.jupiter.api.Test;
@@ -46,6 +47,18 @@ class LegacyWordTest {
 
     private static List<String> texts(Doc d) {
         return Arrays.stream(d.plainText().split("\n")).filter(s -> !s.equals("\f")).toList();
+    }
+
+    @Test
+    void readsFontsAndSizes() throws IOException {
+        // saved as Word 97 by LibreOffice: Georgia 16 pt, bold Courier New, Verdana 8 pt
+        List<Run> runs = ((Block.Para) DocReader.read(Samples.resource("fonts.doc")).body().getFirst()).runs();
+        assertEquals("Georgia", runs.get(0).font());
+        assertEquals(16f, runs.get(0).size());
+        assertTrue(runs.get(1).has(Mark.CODE), "a typewriter font reads as code, as in .docx files");
+        assertTrue(runs.get(1).has(Mark.BOLD));
+        assertEquals("Verdana", runs.get(2).font());
+        assertEquals(8f, runs.get(2).size());
     }
 
     @Test

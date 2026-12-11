@@ -43,6 +43,31 @@ public final class QuillEditorKit extends StyledEditorKit {
         };
     }
 
+    /**
+     * What typing uses: the formatting of the text before the caret, but never its link. Like Word, text typed
+     * after a link (or after Enter at the end of one) is plain; {@link EditorPane} adds the link back only when
+     * typing inside one.
+     */
+    @Override
+    protected void createInputAttributes(Element element, javax.swing.text.MutableAttributeSet set) {
+        super.createInputAttributes(element, set);
+        if (set.isDefined(Look.LINK)) Look.link(set, null, Theme.Paper.NIGHT);
+    }
+
+    /**
+     * Re-reads what typing uses from the text at the caret. Swing only does this when the caret moves to another
+     * run, so after formatting a selection in place, typing straight after it would use the old formatting.
+     */
+    void refreshInputAttributes(javax.swing.JTextPane pane) {
+        javax.swing.text.StyledDocument d = pane.getStyledDocument();
+        int dot = pane.getCaret().getDot();
+        int mark = pane.getCaret().getMark();
+        int start = Math.min(dot, mark);
+        Element para = d.getParagraphElement(start);
+        Element run = para.getStartOffset() == start || dot != mark ? d.getCharacterElement(start) : d.getCharacterElement(Math.max(start - 1, 0));
+        createInputAttributes(run, getInputAttributes());
+    }
+
     @Override
     public javax.swing.text.Document createDefaultDocument() {
         return new QuillDocument(Theme.Paper.NIGHT, 1f, 600);

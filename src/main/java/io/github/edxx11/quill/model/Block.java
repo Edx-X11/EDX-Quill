@@ -16,7 +16,7 @@ public sealed interface Block permits Block.Para, Block.Table, Block.PageBreak {
             style = style == null ? Style.NORMAL : style;
             align = align == null ? Align.LEFT : align;
             level = Math.max(0, Math.min(8, level));
-            runs = merge(runs);
+            runs = merge(runs, style);
         }
 
         public static Para of(Style style, String text) {
@@ -38,14 +38,16 @@ public sealed interface Block permits Block.Para, Block.Table, Block.PageBreak {
         }
 
         /** Joins neighbouring runs with the same formatting and drops empty ones. */
-        private static List<Run> merge(List<Run> in) {
+        private static List<Run> merge(List<Run> in, Style style) {
             List<Run> out = new ArrayList<>();
             if (in == null) return List.of();
             for (Run r : in) {
                 if (r.text().isEmpty()) continue;
+                // a size the same as the style's own is no choice at all: keep it unset, so changing style resizes it
+                if (r.size() > 0 && Math.abs(r.size() - style.points()) < 0.01f) r = new Run(r.text(), r.marks(), r.link(), r.font(), 0f);
                 if (!out.isEmpty() && out.getLast().sameFormat(r)) {
                     Run last = out.removeLast();
-                    out.add(new Run(last.text() + r.text(), last.marks(), last.link()));
+                    out.add(last.withText(last.text() + r.text()));
                 } else {
                     out.add(r);
                 }

@@ -63,3 +63,7 @@ EDX Quill opens `.docx`, `.doc`, `.rtf`, `.txt` and `.json` files, and the docum
 The title bar shows a dot (•) while there are unsaved changes, and the bottom-right corner says **Edited** or **Saved**.
 
 If EDX Quill or your computer stops unexpectedly, the next start offers to recover what you hadn't saved. It keeps a copy every 30 seconds.
+
+## 5. Stay up to date
+
+Once a day EDX Quill checks for a new version and says so in the status bar. **Help → Check for updates** checks now and opens the download page. Install the new version over the old one; settings and recent files stay. ([What the check sends](Privacy-and-Updates).)

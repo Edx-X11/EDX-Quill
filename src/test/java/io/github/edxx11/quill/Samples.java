@@ -12,6 +12,7 @@ import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Set;
 
 /** Documents used across the tests. */
 public final class Samples {
@@ -46,7 +47,10 @@ public final class Samples {
                 new Run("a link", EnumSet.of(Mark.BOLD), "https://github.com/Edx-X11/rbi?a=1&b=2"),
                 Run.plain(".\tAfter a tab: <xml> & \"quotes\" 'single' café 日本語 🐑"))));
         body.add(new Block.Para(Style.NORMAL, Align.CENTER, 0, List.of(Run.plain("Centred"))));
-        body.add(new Block.Para(Style.NORMAL, Align.RIGHT, 0, List.of(Run.plain("Right"))));
+        body.add(new Block.Para(Style.NORMAL, Align.RIGHT, 0, List.of(Run.plain("Right, "),
+                new Run("in Georgia at 16", Set.of(), null, "Georgia", 16f),
+                Run.plain(" and "),
+                new Run("small italic", EnumSet.of(Mark.ITALIC), null, null, 9.5f))));
         body.add(Block.Para.of(Style.HEADING2, "Lists"));
         body.add(new Block.Para(Style.BULLET, Align.LEFT, 0, List.of(Run.plain("one"))));
         body.add(new Block.Para(Style.BULLET, Align.LEFT, 1, List.of(Run.plain("one point one"))));

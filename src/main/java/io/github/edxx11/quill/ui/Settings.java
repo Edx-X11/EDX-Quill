@@ -28,6 +28,10 @@ public final class Settings {
     public int width = 1180;
     public int height = 820;
     public boolean maximized;
+    /** When EDX Quill last asked GitHub for a newer version (milliseconds since 1970). */
+    public long lastUpdateCheck;
+    /** Whether to look for a new version once a day. */
+    public boolean autoUpdateCheck = true;
 
     public static synchronized Settings get() {
         if (current == null) current = load();
@@ -66,6 +70,8 @@ public final class Settings {
                 if (m.get("width") instanceof Number n) s.width = Math.max(640, n.intValue());
                 if (m.get("height") instanceof Number n) s.height = Math.max(480, n.intValue());
                 if (m.get("maximized") instanceof Boolean b) s.maximized = b;
+                if (m.get("lastUpdateCheck") instanceof Number n) s.lastUpdateCheck = n.longValue();
+                if (m.get("autoUpdateCheck") instanceof Boolean b) s.autoUpdateCheck = b;
             }
         } catch (IOException | RuntimeException e) {
             // unreadable settings: start fresh
@@ -87,6 +93,8 @@ public final class Settings {
         m.put("width", width);
         m.put("height", height);
         m.put("maximized", maximized);
+        m.put("lastUpdateCheck", lastUpdateCheck);
+        m.put("autoUpdateCheck", autoUpdateCheck);
         try {
             Files.createDirectories(folder());
             Path tmp = folder().resolve("settings.json.tmp");

@@ -6,7 +6,10 @@
   <metadata_license>MIT</metadata_license>
   <project_license>MIT</project_license>
   <developer id="io.github.edxx11"><name>EDX (Edx-X11)</name></developer>
-  <url type="homepage">https://github.com/Edx-X11/EDX-Quill</url>
+  <url type="homepage">https://edx-x11.github.io/EDX-Quill/</url>
+  <url type="bugtracker">https://github.com/Edx-X11/EDX-Quill/issues</url>
+  <url type="help">https://github.com/Edx-X11/EDX-Quill/wiki</url>
+  <url type="vcs-browser">https://github.com/Edx-X11/EDX-Quill</url>
   <description>
     <p>EDX Quill is a document editor themed with E_DX Rose. It opens Word documents (.docx and the older .doc),
     plain text and JSON, saves Word, text and JSON files, and packs documents into RBI crates.</p>

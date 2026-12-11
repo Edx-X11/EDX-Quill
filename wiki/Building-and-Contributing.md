@@ -42,6 +42,18 @@ Pull requests and other branches build all the installers too (the **CI** workfl
 
 The wiki is the `wiki/` folder; the **Publish wiki** workflow copies it here when it changes on `main`.
 
+## The website
+
+The website is `site/`: `index.template.html`, `static/quill.css`, `static/quill.js`, fonts (Gelasio, Source Sans 3 and Anonymous Pro, all under the SIL Open Font License) and images. `site/build.py` fills in the newest release's downloads:
+
+```bash
+gh api repos/Edx-X11/EDX-Quill/releases/latest > release.json
+python3 site/build.py --out _site --release release.json
+python3 -m http.server -d _site 8000
+```
+
+The **Website** workflow publishes it to GitHub Pages when `site/` changes and after every release, so the download buttons always point at the newest version.
+
 ## Contributing
 
 Issues and pull requests are welcome. Please keep EDX Quill dependency-free, add a test for anything you fix, and match the existing style: plain words in the interface, and messages that say what happened and what to do.

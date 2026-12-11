@@ -7,6 +7,7 @@ import io.github.edxx11.quill.model.Align;
 import io.github.edxx11.quill.model.Block;
 import io.github.edxx11.quill.model.Doc;
 import io.github.edxx11.quill.model.Mark;
+import io.github.edxx11.quill.model.Run;
 import io.github.edxx11.quill.model.Style;
 
 import javax.swing.BorderFactory;
@@ -84,7 +85,9 @@ public final class EditorWindow extends JFrame {
     private final JScrollPane scroll;
     private final OutlinePanel outline;
     private final FindBar findBar;
-    private final JPanel toolbar = new JPanel(new FlowLayout(FlowLayout.LEFT, 2, 0));
+    private final JPanel toolbar = new JPanel(new WrapLayout(FlowLayout.LEFT, 2, 2));
+    /** The automatic update check runs once per start, from the first window. */
+    private static boolean updateChecked;
     private final JLabel status = new JLabel();
     private final JLabel state = new JLabel();
     private final Map<String, QAction> actions = new LinkedHashMap<>();
@@ -100,6 +103,16 @@ public final class EditorWindow extends JFrame {
     private boolean dirty;
     private boolean updatingToolbar;
     private JComboBox<Style> styleBox;
+    private JComboBox<Object> fontBox;
+    private JComboBox<String> sizeBox;
+
+    /** The first entry of the font box: the paragraph style's own font. */
+    private record StyleFont(String family) {
+        @Override
+        public String toString() {
+            return family;
+        }
+    }
     private final Map<Object, JToggleButton> toggles = new LinkedHashMap<>();
     private JMenu recentMenu;
 
@@ -205,6 +218,36 @@ public final class EditorWindow extends JFrame {
         updateUndo();
         caretMoved(null);
         layout.restart();
+        if (!updateChecked && settings.autoUpdateCheck && Updates.allowed() && Updates.due(settings)) {
+            updateChecked = true;
+            checkForUpdates(false);
+        }
+    }
+
+    /** Asks GitHub for a newer version. Quietly (a note in the status bar) unless asked from the Help menu. */
+    private void checkForUpdates(boolean asked) {
+        if (asked && !Updates.allowed()) {
+            JOptionPane.showMessageDialog(this, "This is a development build (" + Main.VERSION + "), so it doesn't check for updates.\n"
+                    + "Released versions are at " + Updates.RELEASES, Main.NAME, JOptionPane.INFORMATION_MESSAGE);
+            return;
+        }
+        Updates.check().thenAccept(found -> SwingUtilities.invokeLater(() -> {
+            if (found.isPresent()) {
+                Updates.Release r = found.get();
+                if (asked) {
+                    Object[] options = {"Open the download page", "Later"};
+                    int choice = JOptionPane.showOptionDialog(this, "EDX Quill " + r.version() + " is out (you have " + Main.VERSION + ").",
+                            "Update available", JOptionPane.DEFAULT_OPTION, JOptionPane.INFORMATION_MESSAGE, null, options, options[0]);
+                    if (choice == 0) Dialogs.browse(r.page());
+                } else {
+                    state.setText("EDX Quill " + r.version() + " is out: Help → Check for updates");
+                    state.setForeground(Theme.MIST);
+                }
+            } else if (asked) {
+                JOptionPane.showMessageDialog(this, "You have the newest EDX Quill (" + Main.VERSION + "), or GitHub couldn't be reached.",
+                        Main.NAME, JOptionPane.INFORMATION_MESSAGE);
+            }
+        }));
     }
 
     // ------------------------------------------------------------------------------------------ actions
@@ -255,6 +298,29 @@ public final class EditorWindow extends JFrame {
         add("code", "Code", key(KeyEvent.VK_BACK_QUOTE, c), Icons.CODE, "monospace inline", () -> mark(Mark.CODE));
         add("clear", "Clear formatting", key(KeyEvent.VK_SPACE, c), null, "plain remove", editor::clearFormatting);
         add("link", "Link…", key(KeyEvent.VK_K, c), Icons.LINK, "url hyperlink web address", this::link);
+        add("fontBigger", "Bigger text", key(KeyEvent.VK_CLOSE_BRACKET, c), null, "font size increase grow larger", () -> {
+            editor.growFont(1);
+            caretMoved(null);
+        });
+        add("fontSmaller", "Smaller text", key(KeyEvent.VK_OPEN_BRACKET, c), null, "font size decrease shrink", () -> {
+            editor.growFont(-1);
+            caretMoved(null);
+        });
+        add("fontChoose", "Font…", key(KeyEvent.VK_F, c | s), null, "typeface family change font", () -> {
+            if (!toolbar.isVisible()) toggleToolbar();
+            fontBox.requestFocusInWindow();
+            fontBox.getEditor().selectAll();
+        });
+        add("sizeChoose", "Font size…", null, null, "points text size", () -> {
+            if (!toolbar.isVisible()) toggleToolbar();
+            sizeBox.requestFocusInWindow();
+            sizeBox.getEditor().selectAll();
+        });
+        add("fontReset", "Use the style's font and size", null, null, "font default reset typeface size", () -> {
+            editor.setFontFamily(null);
+            editor.setFontSize(0);
+            caretMoved(null);
+        });
 
         add("normal", "Body text", key(KeyEvent.VK_N, c | s), null, "normal paragraph style", () -> style(Style.NORMAL));
         add("title", "Title", null, null, "style", () -> style(Style.TITLE));
@@ -288,6 +354,8 @@ public final class EditorWindow extends JFrame {
         add("shortcuts", "Keyboard shortcuts", key(KeyEvent.VK_F1, 0), null, "help keys", () -> Dialogs.shortcuts(this, List.copyOf(actions.values())));
         add("wiki", "EDX Quill wiki", null, null, "help manual guide documentation", () -> Dialogs.browse(Dialogs.WIKI));
         add("about", "About EDX Quill", null, null, "version", () -> Dialogs.about(this));
+        add("updates", "Check for updates…", null, null, "new version download upgrade", () -> checkForUpdates(true));
+        add("report", "Report a problem…", null, null, "bug issue feedback help", () -> Dialogs.browse(Dialogs.HOME + "/issues/new/choose"));
 
         // keys work from anywhere in the window, not just the menus
         JComponent root = getRootPane();
@@ -334,7 +402,8 @@ public final class EditorWindow extends JFrame {
         bar.add(file);
         bar.add(menu("Edit", KeyEvent.VK_E, "undo", "redo", null, "cut", "copy", "paste", "pastePlain", "selectAll", null,
                 "find", "replace", "findNext", "findPrev"));
-        JMenu format = menu("Format", KeyEvent.VK_O, "bold", "italic", "underline", "strike", "code", "clear", null, "link", null);
+        JMenu format = menu("Format", KeyEvent.VK_O, "bold", "italic", "underline", "strike", "code", "clear", null,
+                "fontChoose", "sizeChoose", "fontBigger", "fontSmaller", "fontReset", null, "link", null);
         JMenu styles = menu("Paragraph style", 0, "normal", "title", "h1", "h2", "h3", "quote", "codeBlock");
         format.add(styles);
         items(format, "bullets", "numbers", "indent", "outdent", null, "left", "center", "right", "justify");
@@ -359,7 +428,16 @@ public final class EditorWindow extends JFrame {
         view.addSeparator();
         items(view, "zoomIn", "zoomOut", "zoomReset", null, "palette");
         bar.add(view);
-        bar.add(menu("Help", KeyEvent.VK_H, "shortcuts", "wiki", null, "about"));
+        JMenu help = menu("Help", KeyEvent.VK_H, "shortcuts", "wiki", null, "updates");
+        JCheckBoxMenuItem auto = new JCheckBoxMenuItem("Check for updates automatically", settings.autoUpdateCheck);
+        auto.setToolTipText("Once a day, EDX Quill asks GitHub whether a newer version is out. Nothing else is sent.");
+        auto.addActionListener(e -> {
+            settings.autoUpdateCheck = auto.isSelected();
+            settings.save();
+        });
+        help.add(auto);
+        items(help, "report", null, "about");
+        bar.add(help);
         return bar;
     }
 
@@ -448,6 +526,7 @@ public final class EditorWindow extends JFrame {
             }
         });
         toolbar.add(styleBox);
+        toolbar.add(fontControls());
         toolbar.add(gap());
         for (String id : new String[]{"bold", "italic", "underline", "strike", "code"}) toolbar.add(toggle(id));
         toolbar.add(gap());
@@ -470,6 +549,7 @@ public final class EditorWindow extends JFrame {
     private JButton button(String id) {
         JButton b = new JButton(actions.get(id));
         b.setHideActionText(true);
+        b.getAccessibleContext().setAccessibleName(actions.get(id).name().replace("…", ""));
         styleToolButton(b);
         return b;
     }
@@ -478,6 +558,7 @@ public final class EditorWindow extends JFrame {
         JToggleButton b = new JToggleButton();
         b.setAction(actions.get(id));
         b.setHideActionText(true);
+        b.getAccessibleContext().setAccessibleName(actions.get(id).name().replace("…", ""));
         styleToolButton(b);
         b.setModel(new javax.swing.JToggleButton.ToggleButtonModel() {
             @Override
@@ -559,6 +640,130 @@ public final class EditorWindow extends JFrame {
         layout.restart();
     }
 
+    /** The font and size boxes, like Word's: pick from the list or type a name or size and press Enter. */
+    private JPanel fontControls() {
+        JPanel p = new JPanel(new FlowLayout(FlowLayout.LEFT, 2, 0));
+        p.setOpaque(false);
+        fontBox = new JComboBox<>();
+        fontBox.addItem(new StyleFont(Theme.BODY_FONT));
+        for (String f : Theme.families()) fontBox.addItem(f);
+        fontBox.setUI(new TypeInBoxUI());
+        fontBox.setEditable(true);
+        fontBox.setMaximumRowCount(18);
+        fontBox.setPreferredSize(new Dimension(170, 28));
+        fontBox.setToolTipText("Font (Ctrl+Shift+F)");
+        fontBox.getAccessibleContext().setAccessibleName("Font");
+        fontBox.setPrototypeDisplayValue("Source Sans 3 Semibold");
+        java.util.Map<String, Font> previews = new java.util.HashMap<>();
+        fontBox.setRenderer(new DefaultListCellRenderer() {
+            @Override
+            public Component getListCellRendererComponent(JList<?> list, Object value, int index, boolean selected, boolean focus) {
+                super.getListCellRendererComponent(list, value, index, selected, focus);
+                setBorder(BorderFactory.createEmptyBorder(3, 8, 3, 8));
+                if (value instanceof StyleFont sf) {
+                    setText(index >= 0 ? "Style's font (" + sf.family() + ")" : sf.family());
+                    setFont(new Font(Theme.UI_FONT, Font.ITALIC, 13));
+                } else if (value instanceof String f && index >= 0) {
+                    // each name in its own font, as in Word; symbol fonts that can't show their name use the UI font
+                    Font own = previews.computeIfAbsent(f, k -> {
+                        Font ff = new Font(k, Font.PLAIN, 14);
+                        return ff.canDisplayUpTo(k) == -1 ? ff : new Font(Theme.UI_FONT, Font.PLAIN, 13);
+                    });
+                    setFont(own);
+                }
+                return this;
+            }
+        });
+        fontBox.addActionListener(e -> {
+            if (updatingToolbar || !"comboBoxEdited".equals(e.getActionCommand()) && fontBox.isPopupVisible()) return;
+            Object v = fontBox.getSelectedItem();
+            String family;
+            if (v instanceof StyleFont || v == null) {
+                family = null;
+            } else {
+                String typed = String.valueOf(v).strip();
+                if (typed.isEmpty() || typed.startsWith("Style's font")) family = null;
+                else {
+                    String known = Theme.installed(typed);
+                    family = known != null ? known : typed;
+                }
+            }
+            if (java.util.Objects.equals(family, editor.currentFont())) return;
+            editor.setFontFamily(family);
+            caretMoved(null);
+            editor.requestFocusInWindow();
+        });
+        p.add(fontBox);
+
+        sizeBox = new JComboBox<>();
+        for (float f : EditorPane.SIZES) sizeBox.addItem(sizeText(f));
+        sizeBox.setUI(new TypeInBoxUI());
+        sizeBox.setEditable(true);
+        sizeBox.setMaximumRowCount(EditorPane.SIZES.length);
+        sizeBox.setPreferredSize(new Dimension(64, 28));
+        sizeBox.setToolTipText("Font size in points (Ctrl+[ smaller, Ctrl+] bigger)");
+        sizeBox.getAccessibleContext().setAccessibleName("Font size");
+        sizeBox.addActionListener(e -> {
+            if (updatingToolbar || !"comboBoxEdited".equals(e.getActionCommand()) && sizeBox.isPopupVisible()) return;
+            String typed = String.valueOf(sizeBox.getSelectedItem()).strip().replace(',', '.').replaceAll("(?i)\\s*pt$", "");
+            float pt;
+            try {
+                pt = Float.parseFloat(typed);
+            } catch (NumberFormatException ex) {
+                pt = -1;
+            }
+            if (!(pt >= Run.MIN_SIZE && pt <= Run.MAX_SIZE)) {
+                Toolkit.getDefaultToolkit().beep();
+                caretMoved(null);
+                return;
+            }
+            if (Math.abs(pt - editor.currentSize()) < 0.01f) return;
+            editor.setFontSize(pt);
+            caretMoved(null);
+            editor.requestFocusInWindow();
+        });
+        p.add(sizeBox);
+        return p;
+    }
+
+    /** Metal draws no arrow on editable boxes in this theme: a plain chevron like the style box's. */
+    private static final class TypeInBoxUI extends javax.swing.plaf.metal.MetalComboBoxUI {
+        @Override
+        protected javax.swing.JButton createArrowButton() {
+            javax.swing.JButton b = new javax.swing.JButton(new javax.swing.Icon() {
+                @Override
+                public void paintIcon(Component c, java.awt.Graphics g, int x, int y) {
+                    java.awt.Graphics2D g2 = (java.awt.Graphics2D) g.create();
+                    g2.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON);
+                    g2.setColor(c.isEnabled() ? Theme.INK : Theme.DIM);
+                    g2.setStroke(new java.awt.BasicStroke(1.6f, java.awt.BasicStroke.CAP_ROUND, java.awt.BasicStroke.JOIN_ROUND));
+                    g2.drawPolyline(new int[]{x + 1, x + 5, x + 9}, new int[]{y + 2, y + 6, y + 2}, 3);
+                    g2.dispose();
+                }
+
+                @Override
+                public int getIconWidth() {
+                    return 10;
+                }
+
+                @Override
+                public int getIconHeight() {
+                    return 8;
+                }
+            });
+            b.setName("ComboBox.arrowButton");
+            b.setFocusable(false);
+            b.setContentAreaFilled(false);
+            b.setBorder(BorderFactory.createEmptyBorder(0, 6, 0, 6));
+            b.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+            return b;
+        }
+    }
+
+    private static String sizeText(float pt) {
+        return pt == Math.rint(pt) ? String.valueOf((int) pt) : String.valueOf(pt);
+    }
+
     private void insertPageBreak() {
         editor.insertBlock(new Blocks.PageBreak(doc.paper(), doc.zoom(), doc.contentWidth()));
         layout.restart();
@@ -569,6 +774,11 @@ public final class EditorWindow extends JFrame {
         try {
             Style s = editor.currentStyle();
             if (styleBox != null) styleBox.setSelectedItem(s);
+            if (fontBox != null && !fontBox.isPopupVisible() && !fontBox.getEditor().getEditorComponent().hasFocus()) {
+                String f = editor.currentFont();
+                fontBox.setSelectedItem(f == null ? new StyleFont(Look.styleFont(s)) : f);
+            }
+            if (sizeBox != null && !sizeBox.getEditor().getEditorComponent().hasFocus()) sizeBox.setSelectedItem(sizeText(editor.currentSize()));
             setToggle("bold", editor.hasMark(Mark.BOLD));
             setToggle("italic", editor.hasMark(Mark.ITALIC));
             setToggle("underline", editor.hasMark(Mark.UNDERLINE));
@@ -715,8 +925,27 @@ public final class EditorWindow extends JFrame {
             // layout not ready
         }
         String type = rawJson ? "JSON (as text)" : kind.label;
-        status.setText("Page " + pageNo + " of " + page.pages() + "    " + nf.format(words) + " words    "
-                + nf.format(characters) + " characters    " + type + "    " + Math.round(settings.zoom * 100) + "%");
+        String counts = nf.format(words) + " words    " + nf.format(characters) + " characters";
+        int s = editor.getSelectionStart();
+        int e = editor.getSelectionEnd();
+        if (e > s) {
+            try {
+                String sel = doc.getText(s, e - s);
+                int w = 0;
+                boolean in = false;
+                for (int i = 0; i < sel.length(); i++) {
+                    boolean letter = !Character.isWhitespace(sel.charAt(i));
+                    if (letter && !in) w++;
+                    in = letter;
+                }
+                counts = nf.format(w) + " of " + nf.format(words) + " words selected    " + nf.format(sel.replace("\n", "").length()) + " characters";
+            } catch (javax.swing.text.BadLocationException ignored) {
+                // selection changed
+            }
+        }
+        String link = editor.currentLink();
+        String linkNote = link == null ? "" : "    Ctrl+click to open " + (link.length() > 48 ? link.substring(0, 47) + "…" : link);
+        status.setText("Page " + pageNo + " of " + page.pages() + "    " + counts + "    " + type + "    " + Math.round(settings.zoom * 100) + "%" + linkNote);
     }
 
     // ---------------------------------------------------------------------------------------- files
@@ -752,7 +981,9 @@ public final class EditorWindow extends JFrame {
     void showDraft(Recovery.Draft draft) {
         Path original = draft.original() == null ? null : Path.of(draft.original());
         Formats.Kind k = original == null ? Formats.Kind.DOCX : Formats.Kind.byName(original.getFileName().toString());
-        show(draft.doc(), original, k, false);
+        // a plain JSON file was being edited as text: keep saving it as text
+        boolean raw = k == Formats.Kind.JSON && original != null && Files.isRegularFile(original) && !isQuillJson(original);
+        show(draft.doc(), original, k, raw);
         dirty = true;
         updateTitle();
         state.setText("Recovered draft: save it to keep it");
@@ -795,14 +1026,22 @@ public final class EditorWindow extends JFrame {
                 file = null;
                 meta = meta.title().isBlank() ? meta.withTitle(stripExtension(p.getFileName().toString())) : meta;
                 updateTitle();
-                state.setText(o.kind() == Formats.Kind.DOC ? "Opened a Word 97–2003 file: Save makes a .docx copy" : "Opened from a crate: Save makes a new file");
+                String n = p.getFileName().toString().toLowerCase(Locale.ROOT);
+                state.setText(o.kind() == Formats.Kind.CRATE ? "Opened from a crate: Save makes a new .docx"
+                        : n.endsWith(".rtf") ? "Opened an RTF file: Save makes a .docx copy"
+                        : "Opened a Word 97–2003 file: Save makes a .docx copy");
                 state.setForeground(Theme.MIST);
                 suggested = p.resolveSibling(stripExtension(p.getFileName().toString()) + ".docx");
             }
             settings.addRecent(p);
         } catch (IOException | RuntimeException e) {
             error("Couldn't open " + p.getFileName(), e);
-            if (isPristine() && OPEN.size() > 1) dispose();
+            if (isPristine() && OPEN.size() > 1) {
+                // this window was opened just for that file: close it again
+                autosave.stop();
+                OPEN.remove(this);
+                dispose();
+            }
         } finally {
             setCursor(Cursor.getDefaultCursor());
         }

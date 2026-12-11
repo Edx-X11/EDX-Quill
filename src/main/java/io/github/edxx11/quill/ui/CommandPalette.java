@@ -63,9 +63,15 @@ public final class CommandPalette {
             List<QAction> hits = new ArrayList<>();
             for (QAction a : actions) {
                 if (!a.isEnabled()) continue;
-                String hay = (a.name() + " " + a.keywords).toLowerCase(Locale.ROOT);
+                // every typed word must begin a word of the name or keywords: "ex" finds Export, not "text"
+                String[] words = (a.name() + " " + a.keywords).toLowerCase(Locale.ROOT).split("[^\\p{L}\\p{N}]+");
                 boolean ok = true;
-                for (String t : terms) if (!t.isEmpty() && !hay.contains(t)) ok = false;
+                for (String t : terms) {
+                    if (t.isEmpty()) continue;
+                    boolean found = false;
+                    for (String w : words) if (w.startsWith(t)) found = true;
+                    if (!found) ok = false;
+                }
                 if (ok) hits.add(a);
             }
             // names starting with what was typed first

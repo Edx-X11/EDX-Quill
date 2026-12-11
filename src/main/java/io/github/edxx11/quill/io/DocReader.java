@@ -54,6 +54,8 @@ public final class DocReader {
     private final Map<Integer, Style> styleByIstd = new HashMap<>();
     /** List format override (ilfo, 1-based) -> whether the list's first level is numbered. */
     private final Map<Integer, Boolean> numberedByLfo = new HashMap<>();
+    /** Font names by index, from the font table. */
+    private final List<String> fontNames = new ArrayList<>();
 
     private DocReader(byte[] wordDocument, byte[] tableStream) throws IOException {
         wordBytes = wordDocument;
@@ -69,6 +71,7 @@ public final class DocReader {
         if (cbRgFcLcb < 34) throw new IOException("This Word file is too old to read (Word 6 or 95). Open it in Word and save it again.");
         readPieces(word.getInt(fcLcb + 33 * 8), word.getInt(fcLcb + 33 * 8 + 4));
         readStyles(word.getInt(fcLcb + 8), word.getInt(fcLcb + 8 + 4));
+        readFonts(word.getInt(fcLcb + 15 * 8), word.getInt(fcLcb + 15 * 8 + 4));
         if (cbRgFcLcb > 74) readLists(word.getInt(fcLcb + 73 * 8), word.getInt(fcLcb + 73 * 8 + 4),
                 word.getInt(fcLcb + 74 * 8), word.getInt(fcLcb + 74 * 8 + 4));
         readFormatting(word.getInt(fcLcb + 13 * 8), word.getInt(fcLcb + 13 * 8 + 4), true);
@@ -274,6 +277,26 @@ public final class DocReader {
     // ------------------------------------------------------------------------------------- formatting
 
     /** Reads the paragraph (PAPX) or character (CHPX) formatting pages listed by a PlcBte. */
+    /** Font names by index (SttbfFfn): each FFN is its length minus one, 39 bytes of details, then the name. */
+    private void readFonts(int fc, int lcb) {
+        if (lcb < 4 || fc < 0 || fc + lcb > table.capacity()) return;
+        int end = fc + lcb;
+        int count = u16(table, fc);
+        int pos = fc + 4;
+        for (int i = 0; i < count && pos < end; i++) {
+            int size = (table.get(pos) & 0xFF) + 1;
+            if (size < 41 || pos + size > end) break;
+            StringBuilder name = new StringBuilder();
+            for (int at = pos + 40; at + 1 < pos + size; at += 2) {
+                char ch = table.getChar(at);
+                if (ch == 0) break;
+                name.append(ch);
+            }
+            fontNames.add(name.toString());
+            pos += size;
+        }
+    }
+
     private void readFormatting(int fc, int lcb, boolean paragraphs) {
         if (lcb < 8 || fc < 0 || fc + lcb > table.capacity()) return;
         int n = (lcb - 4) / 8;
@@ -338,22 +361,23 @@ public final class DocReader {
             int fcStart = word.getInt(page + k * 4);
             int fcEnd = word.getInt(page + (k + 1) * 4);
             int off = (wordBytes[page + (crun + 1) * 4 + k] & 0xFF) * 2;
-            int marks = 0;
+            int[] props = {0, -1, 0};
             if (off != 0) {
                 int at = page + off;
                 int cb = wordBytes[at] & 0xFF;
-                marks = sprms(at + 1, at + 1 + cb, false)[0];
+                props = sprms(at + 1, at + 1 + cb, false);
             }
-            charRuns.add(new int[]{fcStart, fcEnd, marks});
+            charRuns.add(new int[]{fcStart, fcEnd, props[0], props[1], props[2]});
         }
     }
 
     /**
      * Walks a property list. For paragraphs returns {alignment, in table, row end, list}; for characters returns
-     * {mark bits}.
+     * {mark bits, font index or -1, size in half points or 0}.
      */
     private int[] sprms(int from, int to, boolean paragraph) {
         int[] out = new int[6];
+        if (!paragraph) out[1] = -1;
         int pos = from;
         while (pos + 2 <= to) {
             int sprm = u16(word, pos);
@@ -393,6 +417,8 @@ public final class DocReader {
                     case 0x0836 -> out[0] = on ? out[0] | 2 : out[0] & ~2;
                     case 0x0837, 0x2A53 -> out[0] = on ? out[0] | 4 : out[0] & ~4;
                     case 0x2A3E -> out[0] = b != 0 ? out[0] | 8 : out[0] & ~8;
+                    case 0x4A4F -> out[1] = u16(word, pos);   // sprmCRgFtc0: the font for Latin text
+                    case 0x4A43 -> out[2] = u16(word, pos);   // sprmCHps: size in half points
                     default -> {
                     }
                 }
@@ -415,6 +441,25 @@ public final class DocReader {
         return null;
     }
 
+    /** One number for a character run's whole formatting, so neighbouring runs can be compared. */
+    private static long key(int[] cr) {
+        if (cr == null) return 0xFFFF00L;   // no formatting: font index -1
+        return (cr[2] & 0xFFL) | ((cr[3] & 0xFFFFL) << 8) | ((cr[4] & 0xFFFFL) << 24);
+    }
+
+    private Run run(String text, long key) {
+        if (key < 0) key = key(null);
+        EnumSet<Mark> m = EnumSet.copyOf(marks((int) (key & 0xFF)));
+        int ftc = (int) ((key >>> 8) & 0xFFFF);
+        int hps = (int) ((key >>> 24) & 0xFFFF);
+        String font = ftc < fontNames.size() ? fontNames.get(ftc) : null;
+        if (font != null && DocxReader.isMonospace(font)) {
+            m.add(Mark.CODE);
+            font = null;
+        }
+        return new Run(text, m, null, font, hps / 2f);
+    }
+
     private static Set<Mark> marks(int bits) {
         EnumSet<Mark> m = EnumSet.noneOf(Mark.class);
         if ((bits & 1) != 0) m.add(Mark.BOLD);
@@ -435,7 +480,7 @@ public final class DocReader {
 
         List<Run> runs = new ArrayList<>();
         StringBuilder buf = new StringBuilder();
-        int bufMarks = -1;
+        long bufMarks = -1;
         int fieldInstr = 0;   // > 0 while inside field instructions (hidden)
         java.util.ArrayDeque<Boolean> fields = new java.util.ArrayDeque<>();
 
@@ -465,7 +510,7 @@ public final class DocReader {
             if (fieldInstr > 0 && c != '\r' && c != 0x07) continue;
 
             if (c == '\r' || c == 0x07 || c == 0x0C) {
-                if (!buf.isEmpty()) runs.add(new Run(buf.toString(), marks(Math.max(0, bufMarks)), null));
+                if (!buf.isEmpty()) runs.add(run(buf.toString(), bufMarks));
                 buf.setLength(0);
                 bufMarks = -1;
                 int[] pr = find(paraRuns, fc);
@@ -517,14 +562,14 @@ public final class DocReader {
             };
             if (c == 0x1F || c == 0x01 || c == 0x08 || c == 0x05 || c == 0x02 || (c < 0x20 && out == c && c != '\t')) continue;
             int[] cr = find(charRuns, fc);
-            int m = cr == null ? 0 : cr[2];
+            long m = key(cr);
             if (bufMarks != -1 && m != bufMarks && !buf.isEmpty()) {
-                runs.add(new Run(buf.toString(), marks(bufMarks), null));
+                runs.add(run(buf.toString(), bufMarks));
                 buf.setLength(0);
             }
             bufMarks = m;
             if (out == '\n') {
-                if (!buf.isEmpty()) runs.add(new Run(buf.toString(), marks(bufMarks), null));
+                if (!buf.isEmpty()) runs.add(run(buf.toString(), bufMarks));
                 buf.setLength(0);
                 body.add(new Block.Para(Style.NORMAL, Align.LEFT, 0, runs));
                 runs = new ArrayList<>();
@@ -532,7 +577,7 @@ public final class DocReader {
             }
             buf.append(out);
         }
-        if (!buf.isEmpty()) runs.add(new Run(buf.toString(), marks(Math.max(0, bufMarks)), null));
+        if (!buf.isEmpty()) runs.add(run(buf.toString(), bufMarks));
         if (!runs.isEmpty()) body.add(new Block.Para(Style.NORMAL, Align.LEFT, 0, runs));
         if (!row.isEmpty()) rows.add(row);
         if (!rows.isEmpty()) body.add(new Block.Table(rows));

@@ -5,7 +5,9 @@
 - **Toolbar** across the top: new, open, save, undo and redo, the paragraph style, character formatting, lists, alignment, links, tables, page breaks, find, the outline, paper, crate export and the command palette. Hover over a button to see its name and shortcut. **View → Show toolbar** hides it.
 - **Outline** on the left: every title and heading. Click one to jump there. **View → Show outline** hides it.
 - **The page** in the middle: the real size of A4 or Letter at 100% zoom, with your margins. Small numbers in the right margin show where each printed page will start.
-- **Status bar** at the bottom: the page you're on, words, characters, the file type, the zoom, and whether your work is saved.
+- **Status bar** at the bottom: the page you're on, words and characters (or how many are selected), the file type, the zoom, and whether your work is saved.
+
+In a narrow window the toolbar wraps onto a second row, so every button stays reachable.
 
 ## Paragraph styles
 
@@ -45,9 +47,26 @@ Select text, then use the toolbar or:
 
 With nothing selected, the formatting applies to what you type next.
 
+## Fonts and sizes
+
+The two boxes after the paragraph style set the font and its size, as in Word:
+
+- **Font**: pick from the list (each font is shown in itself) or type a name and press Enter. `Ctrl+Shift+F` jumps to the box. The first entry, *Style's font*, goes back to the paragraph style's own font.
+- **Size**: pick a size in points or type one, like `13` or `10.5`, and press Enter.
+- `Ctrl+]` makes the selection one size bigger, `Ctrl+[` one size smaller.
+- **Format → Use the style's font and size** undoes both for the selection. **Clear formatting** (`Ctrl+Space`) also removes them, with bold and the rest.
+
+Fonts and sizes are saved in `.docx` and EDX Quill JSON, and read from `.doc` (sizes from `.rtf` too). If a document asks for a font your computer doesn't have, the box still shows its name and the text is drawn in a similar font; the name is kept when you save, so it looks right again on a computer that has it.
+
+Inline code always shows in the code font; switching code off brings back the font you chose.
+
 ## Links
 
 Select text and press `Ctrl+K` (or **Insert → Link**). Type an address: `example.com` becomes `https://example.com` and `name@example.com` becomes an email link. With nothing selected, the word at the cursor gets the link. To remove a link, open the same box and clear the address.
+
+Point at a link to see its address. **Ctrl+click** it to open it in your browser (a plain click just puts the cursor there, so you can edit the text). With the cursor in a link, the status bar shows where it goes.
+
+Like Word, typing straight after a link, or pressing Enter at its end, carries on in plain text; typing inside a link keeps it linked.
 
 ## Tables
 
@@ -72,7 +91,7 @@ Cells you don't change keep their original formatting when you save. Cells you t
 
 ## The command palette
 
-`Ctrl+Shift+P` (or `Ctrl+/`) opens a search box over everything EDX Quill can do. Type a few letters, like `head 2` or `crate`, and press Enter.
+`Ctrl+Shift+P` (or `Ctrl+/`) opens a search box over everything EDX Quill can do. Type the start of a word or two, like `head 2`, `crate` or `zoom`, then use the arrow keys and Enter. Each word you type has to start a word of the command's name or description.
 
 ## Paper and zoom
 
