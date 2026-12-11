@@ -6,7 +6,7 @@ EDX Quill keeps a small folder of its own:
 |---|---|
 | Windows | `%APPDATA%\EDX Quill` (usually `C:\Users\you\AppData\Roaming\EDX Quill`) |
 | Linux | `~/.config/edx-quill` (or `$XDG_CONFIG_HOME/edx-quill`) |
-| macOS (with the .jar) | `~/Library/Application Support/EDX Quill` |
+| macOS | `~/Library/Application Support/EDX Quill` |
 
 ## settings.json
 

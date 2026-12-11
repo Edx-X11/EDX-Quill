@@ -1,6 +1,6 @@
 # Keyboard shortcuts
 
-On a Mac, use `Cmd` where this page says `Ctrl`. **Help → Keyboard shortcuts** (`F1`) shows this list in the app.
+On a Mac, use `Cmd` where this page says `Ctrl` (so `Cmd+S` saves and `Cmd+click` opens a link), and `Option` where it says `Alt`. **Help → Keyboard shortcuts** (`F1`) shows this list in the app.
 
 ## Files
 

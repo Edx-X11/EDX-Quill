@@ -153,7 +153,7 @@ public final class EditorPane extends JTextPane {
     public String getToolTipText(java.awt.event.MouseEvent e) {
         String url = linkAt(e.getPoint());
         if (url == null) return null;
-        String key = (menuMask() & InputEvent.META_DOWN_MASK) != 0 ? "Cmd" : "Ctrl";
+        String key = modKey();
         return "<html>" + url.replace("&", "&amp;").replace("<", "&lt;") + "<br><span style='color:#b9a0a7'>" + key + "+click to open</span></html>";
     }
 
@@ -666,6 +666,11 @@ public final class EditorPane extends JTextPane {
     }
 
     /** Ctrl on Windows and Linux (Cmd on a Mac). */
+    /** "Cmd" on a Mac, "Ctrl" elsewhere: the key shortcuts and Ctrl+click use. */
+    public static String modKey() {
+        return (menuMask() & InputEvent.META_DOWN_MASK) != 0 ? "Cmd" : "Ctrl";
+    }
+
     static int menuMask() {
         try {
             return Toolkit.getDefaultToolkit().getMenuShortcutKeyMaskEx();

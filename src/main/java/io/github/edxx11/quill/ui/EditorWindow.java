@@ -651,7 +651,7 @@ public final class EditorWindow extends JFrame {
         fontBox.setEditable(true);
         fontBox.setMaximumRowCount(18);
         fontBox.setPreferredSize(new Dimension(170, 28));
-        fontBox.setToolTipText("Font (Ctrl+Shift+F)");
+        fontBox.setToolTipText("Font (" + EditorPane.modKey() + "+Shift+F)");
         fontBox.getAccessibleContext().setAccessibleName("Font");
         fontBox.setPrototypeDisplayValue("Source Sans 3 Semibold");
         java.util.Map<String, Font> previews = new java.util.HashMap<>();
@@ -701,7 +701,8 @@ public final class EditorWindow extends JFrame {
         sizeBox.setEditable(true);
         sizeBox.setMaximumRowCount(EditorPane.SIZES.length);
         sizeBox.setPreferredSize(new Dimension(64, 28));
-        sizeBox.setToolTipText("Font size in points (Ctrl+[ smaller, Ctrl+] bigger)");
+        String m = EditorPane.modKey();
+        sizeBox.setToolTipText("Font size in points (" + m + "+[ smaller, " + m + "+] bigger)");
         sizeBox.getAccessibleContext().setAccessibleName("Font size");
         sizeBox.addActionListener(e -> {
             if (updatingToolbar || !"comboBoxEdited".equals(e.getActionCommand()) && sizeBox.isPopupVisible()) return;
@@ -944,7 +945,7 @@ public final class EditorWindow extends JFrame {
             }
         }
         String link = editor.currentLink();
-        String linkNote = link == null ? "" : "    Ctrl+click to open " + (link.length() > 48 ? link.substring(0, 47) + "…" : link);
+        String linkNote = link == null ? "" : "    " + EditorPane.modKey() + "+click to open " + (link.length() > 48 ? link.substring(0, 47) + "…" : link);
         status.setText("Page " + pageNo + " of " + page.pages() + "    " + counts + "    " + type + "    " + Math.round(settings.zoom * 100) + "%" + linkNote);
     }
 

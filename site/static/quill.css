@@ -84,6 +84,9 @@ kbd {
 .btn-primary { background: var(--rose); color: var(--night0); }
 .btn-primary:hover { background: var(--blush); color: var(--night0); }
 .btn-meta { font-weight: 400; font-size: 0.85em; opacity: 0.75; }
+.btn-secondary { color: var(--rose); border-color: var(--rose); }
+.btn-secondary:hover { background: var(--night3); color: var(--blush); }
+.btn[hidden] { display: none; }
 .btn-quiet { color: var(--ink); border-color: var(--night4); }
 .btn-quiet:hover { border-color: var(--rose); color: var(--bright); }
 

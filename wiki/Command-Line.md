@@ -8,6 +8,7 @@ EDX Quill can convert and read documents without opening a window, which is hand
 | Linux .deb | `/opt/edx-quill/bin/edx-quill` |
 | Linux .tar.gz | `edx-quill/bin/edx-quill` |
 | Any system with Java 21 | `java -jar edx-quill-*.jar` |
+| macOS | `"/Applications/EDX Quill.app/Contents/MacOS/EDX Quill"` |
 | Windows (installed) | `java -jar` with the `.jar`, or the bundled Java: `"%LOCALAPPDATA%\EDX Quill\runtime\bin\java.exe" -cp "%LOCALAPPDATA%\EDX Quill\app\edx-quill.jar" io.github.edxx11.quill.Main` |
 
 The examples below use `edx-quill`.

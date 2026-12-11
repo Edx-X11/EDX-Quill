@@ -42,6 +42,23 @@ public final class QuillApp {
         } catch (RuntimeException ignored) {
             // file-open events are a macOS nicety
         }
+        try {
+            Desktop d = Desktop.isDesktopSupported() ? Desktop.getDesktop() : null;
+            // macOS: Quit in the app menu (Cmd+Q, or logging out) asks about unsaved work like closing each window does
+            if (d != null && d.isSupported(Desktop.Action.APP_QUIT_HANDLER)) {
+                d.setQuitHandler((e, response) -> SwingUtilities.invokeLater(() -> {
+                    exitAll();
+                    if (EditorWindow.OPEN.isEmpty()) response.performQuit();
+                    else response.cancelQuit();
+                }));
+            }
+            if (d != null && d.isSupported(Desktop.Action.APP_ABOUT)) {
+                d.setAboutHandler(e -> SwingUtilities.invokeLater(() ->
+                        Dialogs.about(EditorWindow.OPEN.isEmpty() ? null : EditorWindow.OPEN.getLast())));
+            }
+        } catch (RuntimeException ignored) {
+            // only macOS has an app menu
+        }
         List<Recovery.Draft> drafts = Recovery.leftOver();
         boolean any = false;
         if (!drafts.isEmpty()) {

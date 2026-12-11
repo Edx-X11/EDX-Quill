@@ -4,6 +4,9 @@ Every change to `main` becomes a release: the full list, with downloads, is on t
 
 ## 1.0.2 and later
 
+- **Mac installers**: a `.dmg` for Macs with Apple silicon (M1 and later) and one for Intel Macs, with Java built in. Cmd+Q asks about unsaved work, **About EDX Quill** is in the app menu, and Finder's **Open With** offers EDX Quill for Word, RTF, text and JSON files without taking them over from Word or Pages. `.rbicrate` files get the EDX Quill icon.
+- On a Mac, the status bar and tooltips say Cmd instead of Ctrl.
+- The wiki has step-by-step install pages for each system, and new pages on working with Word documents, RBI crates, and printing.
 - **Fonts and sizes**: font and size boxes on the toolbar, as in Word, with each font shown in itself; `Ctrl+]` and `Ctrl+[` make text bigger and smaller; `Ctrl+Shift+F` chooses a font. Kept in `.docx` and JSON, and read from old `.doc` files.
 - **Links stop where they end**: typing after a link or pressing Enter at its end no longer carries the link on. With the cursor in a link, the status bar shows where it goes.
 - Fixed: text after a line break inside a Word run lost its bold or italic; after formatting a selection, typing straight after it used the old formatting.

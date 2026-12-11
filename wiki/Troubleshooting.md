@@ -8,6 +8,20 @@ EDX Quill isn't signed with a paid code-signing certificate yet, so SmartScreen 
 Get-FileHash .\EDX-Quill-*.msi -Algorithm SHA256
 ```
 
+## A Mac says EDX Quill "Not Opened", can't be checked, or is "damaged"
+
+These are all macOS's first-start check for apps from outside the App Store; EDX Quill isn't damaged. On macOS 15 and later, go to **System Settings → Privacy & Security** and click **Open Anyway** by the EDX Quill line. On macOS 11 to 14, Control-click the app and choose **Open**. Or, in Terminal:
+
+```bash
+xattr -dr com.apple.quarantine "/Applications/EDX Quill.app"
+```
+
+[Installing on a Mac](Installing-on-a-Mac#3-open-it-the-first-time) has the details.
+
+## A Mac says it "isn't supported on this type of Mac"
+
+That's the Apple silicon download on an Intel Mac. Get `EDX-Quill-…-mac-intel.dmg` instead (**Apple menu → About This Mac** says which Mac you have).
+
 ## The AppImage doesn't start
 
 - Make sure it's executable: `chmod +x EDX-Quill-*.AppImage`.
@@ -15,6 +29,9 @@ Get-FileHash .\EDX-Quill-*.msi -Algorithm SHA256
 - Run it from a terminal to see any error message.
 
 ## Text looks blurry or tiny on a high-resolution screen
+
+Macs with Retina screens are sharp by default.
+
 
 EDX Quill follows your system's scale setting. If it doesn't on Linux, start it with a scale: `GDK_SCALE=2 ./EDX-Quill-*.AppImage`. On Windows, right-click the shortcut → **Properties → Compatibility → Change high DPI settings** and tick **Override high DPI scaling behavior**, set to **System**, only if the default looks wrong.
 
