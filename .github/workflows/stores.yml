@@ -172,7 +172,7 @@ jobs:
             $o = "$env:RUNNER_TEMP\winget.txt"
             $p = Start-Process winget -ArgumentList $a -NoNewWindow -PassThru -RedirectStandardOutput $o -RedirectStandardError "$o.err"
             if (-not $p.WaitForExit($minutes * 60000)) { $p.Kill(); Write-Output "winget $($a[0]) took over $minutes minutes: skipped"; return $null }
-            Get-Content $o, "$o.err" -ErrorAction SilentlyContinue
+            Get-Content $o, "$o.err" -ErrorAction SilentlyContinue | Out-Host
             return $p.ExitCode
           }
           $c = W @('validate', '--manifest', $dir, '--disable-interactivity') 5
