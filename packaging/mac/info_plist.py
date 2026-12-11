@@ -57,7 +57,7 @@ info["LSApplicationCategoryType"] = "public.app-category.productivity"
 info["NSHumanReadableCopyright"] = "EDX Quill, MIT licence. github.com/Edx-X11/EDX-Quill"
 info["NSHighResolutionCapable"] = True
 info["NSSupportsAutomaticGraphicsSwitching"] = True
-info.setdefault("LSMinimumSystemVersion", "11.0")
+info["LSMinimumSystemVersion"] = "11.0"   # Big Sur: the oldest macOS Java 21 supports on both kinds of Mac
 
 with path.open("wb") as f:
     plistlib.dump(info, f)
