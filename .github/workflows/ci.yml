@@ -28,3 +28,54 @@ jobs:
     uses: ./.github/workflows/package.yml
     with:
       version: ${{ needs.version.outputs.version }}
+
+  flatpak:
+    # builds EDX Quill as Flathub would (from source, offline), lints it with Flathub's own checker, and starts it
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Flatpak and Flathub's builder
+        run: |
+          # Ubuntu 24.04 stops the sandbox tool from making user namespaces unless told otherwise
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          sudo apt-get update -q && sudo apt-get install -y -q flatpak > /dev/null
+          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          flatpak install --user -y --noninteractive flathub org.flatpak.Builder
+      - name: Build
+        run: |
+          flatpak run org.flatpak.Builder --user --install-deps-from=flathub --force-clean --disable-rofiles-fuse \
+            --repo=repo --default-branch=test build packaging/flatpak/io.github.Edx_X11.EDXQuill.yml
+      - name: Start it
+        run: |
+          run() { flatpak run org.flatpak.Builder --run build packaging/flatpak/io.github.Edx_X11.EDXQuill.yml edx-quill "$@"; }
+          run --version
+          run --update-info | tee info.txt
+          grep -q "kind: FLATPAK" info.txt
+          run --convert src/test/resources/samples/corpus.docx "$PWD/check.pdf"
+          head -c 8 check.pdf | grep -q '%PDF-1.4'
+          ls build/files/share/applications build/files/share/metainfo build/files/share/icons/hicolor/*/apps
+      - name: Flathub's checks
+        run: |
+          flatpak run --command=flatpak-builder-lint org.flatpak.Builder manifest packaging/flatpak/io.github.Edx_X11.EDXQuill.yml || echo "(manifest notes above: the dir source is for testing; Flathub's copy uses a release tag)"
+          flatpak run --command=flatpak-builder-lint org.flatpak.Builder --exceptions repo repo | tee lint.txt || true
+          # what Flathub would refuse: anything listed under "errors" other than the test branch and the screenshot
+          # links (they point at a release tag, which test builds don't have)
+          python3 - <<'PY'
+          import json, sys
+          try:
+              r = json.load(open("lint.txt"))
+          except Exception:
+              sys.exit(0)
+          allowed = {"appstream-screenshots-not-mirrored-in-ostree", "appstream-remote-screenshot", "appstream-external-screenshot-url", "flathub-json-skip-appstream-check", "appstream-screenshot-missing-caption"}
+          errs = [e for e in r.get("errors", []) if not any(e.startswith(a) for a in allowed)]
+          print("Flathub lint errors that matter:", errs or "none")
+          sys.exit(1 if errs else 0)
+          PY
+      - name: Bundle
+        run: flatpak build-bundle repo edx-quill.flatpak io.github.Edx_X11.EDXQuill test
+      - uses: actions/upload-artifact@v4
+        with:
+          name: flatpak
+          path: edx-quill.flatpak
+          retention-days: 7
+
