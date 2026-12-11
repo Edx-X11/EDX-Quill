@@ -84,6 +84,10 @@ jobs:
           fi
           cat /tmp/g.err
           grep -qE "no document at that link|isn't shared" /tmp/g.err
+          # a real, shared test document (Edx-X11's): download it from Google, open it, and check it has text
+          build/edx-quill/bin/edx-quill --convert "https://docs.google.com/document/d/1I2jn-Ei2ziHzJm0yiDLhwq6BpJb_4K-EpL1ce__yFGw/edit?usp=sharing" /tmp/google.docx
+          build/edx-quill/bin/edx-quill --text /tmp/google.docx | tee /tmp/google.txt | head -20
+          [ "$(wc -w < /tmp/google.txt)" -gt 0 ] || { echo "The Google Doc came back empty"; exit 1; }
       - name: AppImage
         run: |
           APPDIR=build/EDX_Quill.AppDir

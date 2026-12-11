@@ -66,7 +66,7 @@ After each release, the **Stores** workflow updates EDX Quill in three app store
 |---|---|---|---|
 | winget (Windows) | `Edx-X11.EDXQuill` in [microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs) | `winget install Edx-X11.EDXQuill` | `WINGET_TOKEN` |
 | Homebrew (Mac) | `Casks/edx-quill.rb` in [Edx-X11/homebrew-tap](https://github.com/Edx-X11/homebrew-tap) | `brew install --cask edx-x11/tap/edx-quill` | `HOMEBREW_TAP_TOKEN` |
-| AUR (Arch Linux) | [`edx-quill-bin`](https://aur.archlinux.org/packages/edx-quill-bin) | `yay -S edx-quill-bin` | `AUR_SSH_PRIVATE_KEY` |
+| AUR (Arch Linux) | `edx-quill-bin` (not listed yet: AUR sign-ups are paused) | `yay -S edx-quill-bin` | `AUR_SSH_PRIVATE_KEY` |
 
 A store without its secret is skipped; the listing files are still kept with the workflow run. Secrets go in the repository's **Settings → Secrets and variables → Actions → New repository secret**. Setting each one up, once:
 
