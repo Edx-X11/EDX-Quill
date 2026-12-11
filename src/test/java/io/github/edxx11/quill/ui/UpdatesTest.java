@@ -22,7 +22,27 @@ class UpdatesTest {
         assertTrue(Updates.newer(rel, "1.0.7").isEmpty());
         assertTrue(Updates.newer(rel, "1.0.8").isEmpty());
         assertTrue(Updates.newer(rel.replace("\"tag_name\"", "\"prerelease\":true,\"tag_name\""), "1.0.0").isEmpty());
-        assertTrue(Updates.newer(rel.replace("[{\"name\":\"a\"}]", "[]"), "1.0.0").isEmpty(), "a release still uploading its files");
+        assertTrue(Updates.newer(rel.replace("[{\"name\":\"a\"}]", "[]"), "1.0.0").isEmpty());
         assertTrue(Updates.newer("[]", "1.0.0").isEmpty());
+    }
+
+    @Test
+    void readsTheDownloads() {
+        String rel = "{\"tag_name\":\"v1.0.9\",\"html_url\":\"https://github.com/x\",\"body\":\"notes\",\"assets\":["
+                + "{\"name\":\"SHA256SUMS\",\"size\":900,\"browser_download_url\":\"https://github.com/s\"},"
+                + "{\"name\":\"edx-quill-1.0.9.jar\",\"size\":12,\"browser_download_url\":\"https://github.com/j\"},"
+                + "{\"name\":\"no url\"}]}";
+        Updates.Release r = Updates.newer(rel, "1.0.1").orElseThrow();
+        assertEquals(2, r.assets().size());
+        assertEquals("https://github.com/s", r.sums().url());
+        assertEquals(12, r.assets().get(1).size());
+        assertEquals("notes", r.notes());
+    }
+
+    @Test
+    void modes() {
+        assertEquals(Updates.Mode.AUTO, Updates.Mode.parse("auto"));
+        assertEquals(Updates.Mode.ASK, Updates.Mode.parse("nonsense"));
+        assertEquals(Updates.Mode.ASK, Updates.Mode.parse(null));
     }
 }

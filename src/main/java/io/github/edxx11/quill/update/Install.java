@@ -1,0 +1,110 @@
+package io.github.edxx11.quill.update;
+
+import io.github.edxx11.quill.Main;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Locale;
+
+/**
+ * How this copy of EDX Quill was installed, which decides which download replaces it and how.
+ *
+ * @param kind the kind of install
+ * @param root what an update replaces: the install folder, the {@code .app}, the AppImage file or the {@code .jar}
+ * @param launcher what to start again afterwards (null for kinds that don't restart themselves)
+ */
+public record Install(Kind kind, Path root, Path launcher) {
+
+    public enum Kind {
+        WINDOWS_MSI("Windows installer", "windows-x64.msi"),
+        WINDOWS_PORTABLE("Windows portable", "windows-x64-portable.zip"),
+        MAC_APPLE_SILICON("Mac (Apple silicon)", "mac-apple-silicon.dmg"),
+        MAC_INTEL("Mac (Intel)", "mac-intel.dmg"),
+        APPIMAGE("AppImage", "x86_64.AppImage"),
+        LINUX_FOLDER("Linux portable", "linux-x86_64.tar.gz"),
+        DEB("Debian package", "_amd64.deb"),
+        JAR("Java .jar", ".jar"),
+        DEVELOPMENT("development build", null);
+
+        public final String label;
+        /** The end of the release file's name that replaces this kind of install. */
+        public final String suffix;
+
+        Kind(String label, String suffix) {
+            this.label = label;
+            this.suffix = suffix;
+        }
+
+        public boolean isMac() {
+            return this == MAC_APPLE_SILICON || this == MAC_INTEL;
+        }
+    }
+
+    /** The marker the portable downloads carry next to the jar, so they aren't mistaken for installed copies. */
+    public static final String PORTABLE_MARKER = "portable.txt";
+
+    /** Works out how the running EDX Quill was installed. */
+    public static Install detect() {
+        String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
+        Path jar = ownJar();
+        String appImage = System.getenv("APPIMAGE");
+        if (appImage != null && !appImage.isBlank() && os.startsWith("linux")) {
+            Path p = Path.of(appImage).toAbsolutePath();
+            return new Install(Kind.APPIMAGE, p, p);
+        }
+        String appPath = System.getProperty("jpackage.app-path");   // the native launcher, set by jpackage
+        if (appPath == null || jar == null) {
+            if (jar != null) return new Install(Kind.JAR, jar, jar);
+            return new Install(Kind.DEVELOPMENT, null, null);
+        }
+        Path launcher = Path.of(appPath).toAbsolutePath();
+        boolean portable = Files.exists(jar.resolveSibling(PORTABLE_MARKER));
+        if (os.startsWith("windows")) {
+            // <root>\EDX Quill.exe, and the jar in <root>\app
+            return new Install(portable ? Kind.WINDOWS_PORTABLE : Kind.WINDOWS_MSI, launcher.getParent(), launcher);
+        }
+        if (os.startsWith("mac")) {
+            // <root>.app/Contents/MacOS/EDX Quill
+            Path app = launcher.getParent().getParent().getParent();
+            String arch = System.getProperty("os.arch", "");
+            Kind k = arch.contains("aarch64") || arch.contains("arm") ? Kind.MAC_APPLE_SILICON : Kind.MAC_INTEL;
+            return new Install(k, app, app);
+        }
+        // Linux: <root>/bin/edx-quill, and the jar in <root>/lib/app
+        Path root = launcher.getParent().getParent();
+        if (!portable && root.startsWith(Path.of("/opt"))) return new Install(Kind.DEB, root, launcher);
+        return new Install(Kind.LINUX_FOLDER, root, launcher);
+    }
+
+    /** The jar EDX Quill is running from, or null when it runs from classes (a development build). */
+    static Path ownJar() {
+        try {
+            var src = Main.class.getProtectionDomain().getCodeSource();
+            if (src == null) return null;
+            Path p = Path.of(src.getLocation().toURI()).toAbsolutePath();
+            return Files.isRegularFile(p) && p.toString().endsWith(".jar") ? p : null;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /**
+     * Whether EDX Quill can replace this install by itself. A .deb needs an administrator, a development build
+     * has nothing to replace, and anything in a folder EDX Quill can't write to needs the person to do it.
+     */
+    public boolean canUpdateItself() {
+        if (kind == Kind.DEB || kind == Kind.DEVELOPMENT || root == null) return false;
+        if (kind == Kind.WINDOWS_MSI) return true;   // per-user install: msiexec needs no administrator
+        Path parent = root.getParent();
+        return parent != null && Files.isWritable(parent) && (Files.isDirectory(root) ? Files.isWritable(root) : Files.isWritable(root));
+    }
+
+    /** Why it can't, in a sentence, for the update dialog. */
+    public String whyNot() {
+        return switch (kind) {
+            case DEB -> "EDX Quill was installed as a Debian package, which needs your password to update.";
+            case DEVELOPMENT -> "This is a development build.";
+            default -> "EDX Quill can't write to " + (root == null ? "its folder" : root.getParent()) + ".";
+        };
+    }
+}

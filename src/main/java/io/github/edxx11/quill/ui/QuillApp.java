@@ -59,6 +59,7 @@ public final class QuillApp {
         } catch (RuntimeException ignored) {
             // only macOS has an app menu
         }
+        UpdateManager.reportLastUpdate();
         List<Recovery.Draft> drafts = Recovery.leftOver();
         boolean any = false;
         if (!drafts.isEmpty()) {
@@ -108,6 +109,7 @@ public final class QuillApp {
 
     static void lastWindowClosed() {
         Settings.get().save();
+        UpdateManager.atExit();
         System.exit(0);
     }
 }
