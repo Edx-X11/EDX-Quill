@@ -6,7 +6,7 @@ set -eu
 JDK=/usr/lib/sdk/openjdk21/bin
 mkdir -p build/classes
 "$JDK/javac" --release 21 -encoding UTF-8 -nowarn -d build/classes $(find src/main/java -name '*.java')
-cp -r src/main/resources/. build/classes/
+if [ -d src/main/resources ]; then cp -r src/main/resources/. build/classes/; fi
 printf 'Main-Class: io.github.edxx11.quill.Main\nImplementation-Title: EDX Quill\nImplementation-Version: %s\n' "$EDX_QUILL_VERSION" > build/manifest.txt
 "$JDK/jar" --create --file build/edx-quill.jar --manifest build/manifest.txt -C build/classes .
 install -Dm644 build/edx-quill.jar /app/lib/edx-quill/edx-quill.jar
