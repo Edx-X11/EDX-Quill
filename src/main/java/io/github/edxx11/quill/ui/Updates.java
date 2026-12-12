@@ -88,7 +88,7 @@ public final class Updates {
 
     /** Whether this build should ever check: release builds only, and not when switched off. */
     public static boolean allowed() {
-        if (io.github.edxx11.quill.update.Install.detect().storeManaged()) return false;   // Flathub and the Snap Store update it
+        if (io.github.edxx11.quill.update.Install.detect().storeManaged()) return false;   // a snap from the Snap Store: the store updates it
         return !Main.VERSION.equals("dev") && !Main.VERSION.startsWith("0.") && System.getenv("EDX_QUILL_NO_UPDATE_CHECK") == null;
     }
 
