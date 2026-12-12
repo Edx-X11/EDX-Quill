@@ -57,6 +57,35 @@ def esc(s):
 SITE = "https://quill.etworks.xyz/"
 
 
+def jsonld(info, release_page):
+    """What search engines read as "this is a free app, by this person", so a search can show it as software."""
+    data = {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        "name": "EDX Quill",
+        "alternateName": "EDX-Quill",
+        "description": "A free, open-source document editor for Windows, macOS and Linux that opens Word files "
+                       "(.docx and .doc) and Google Docs, and exports PDF, HTML and Markdown.",
+        "url": SITE,
+        "applicationCategory": "BusinessApplication",
+        "applicationSubCategory": "Word processor",
+        "operatingSystem": "Windows 10, Windows 11, macOS 11+, Linux",
+        "isAccessibleForFree": True,
+        "offers": {"@type": "Offer", "price": "0", "priceCurrency": "GBP"},
+        "license": "https://opensource.org/licenses/MIT",
+        "downloadUrl": release_page,
+        "screenshot": SITE + "static/img/night.jpg",
+        "image": SITE + "static/img/icon-256.png",
+        "author": {"@type": "Person", "name": "Maddie/Matta", "alternateName": "E_DX", "url": "https://maddie.etworks.xyz/"},
+        "sameAs": ["https://github.com/Edx-X11/EDX-Quill"],
+    }
+    if info:
+        data["softwareVersion"] = info["version"]
+        if info.get("date"):
+            data["datePublished"] = info["date"]
+    return '<script type="application/ld+json">' + json.dumps(data, ensure_ascii=False).replace("</", "<\\/") + "</script>"
+
+
 def build(out, release, repo):
     info, page, files = downloads(release, repo)
     by_os = {}
@@ -91,6 +120,7 @@ def build(out, release, repo):
     sums = f'<a href="{esc(info["sums"])}">SHA256SUMS</a>' if info and info["sums"] else "SHA256SUMS on the releases page"
 
     html_out = (HERE / "index.template.html").read_text(encoding="utf-8")
+    html_out = html_out.replace("{{JSONLD}}", jsonld(info, page))
     for k, v in {
         "{{PRIMARY_WINDOWS}}": primary("windows", "Download for Windows"),
         "{{PRIMARY_LINUX}}": primary("linux", "Download for Linux"),
