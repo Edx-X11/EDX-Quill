@@ -54,6 +54,9 @@ def esc(s):
     return html.escape(s, quote=True)
 
 
+SITE = "https://quill.etworks.xyz/"
+
+
 def build(out, release, repo):
     info, page, files = downloads(release, repo)
     by_os = {}
@@ -110,6 +113,10 @@ def build(out, release, repo):
     nf = (HERE / "404.template.html").read_text(encoding="utf-8").replace("{{GITHUB}}", esc(gh))
     (out / "404.html").write_text(nf, encoding="utf-8")
     (out / ".nojekyll").write_text("")
+    # for search engines and link checkers: everything may be read, and here's the one page
+    (out / "robots.txt").write_text(f"User-agent: *\nAllow: /\nSitemap: {SITE}sitemap.xml\n", encoding="utf-8")
+    (out / "sitemap.xml").write_text('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+                                     f"  <url><loc>{SITE}</loc></url>\n</urlset>\n", encoding="utf-8")
     print(f"Built {out} ({len(files)} downloads, {'version ' + info['version'] if info else 'no release yet'})")
 
 
