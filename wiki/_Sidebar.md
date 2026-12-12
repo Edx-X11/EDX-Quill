@@ -29,4 +29,4 @@
 - [Roadmap](Roadmap)
 - [Building and contributing](Building-and-Contributing)
 
-[Website](https://edx-x11.github.io/EDX-Quill/) · [Download](https://github.com/Edx-X11/EDX-Quill/releases/latest) · [Repository](https://github.com/Edx-X11/EDX-Quill)
+[Website](https://quill.etworks.xyz/) · [Download](https://github.com/Edx-X11/EDX-Quill/releases/latest) · [Repository](https://github.com/Edx-X11/EDX-Quill)

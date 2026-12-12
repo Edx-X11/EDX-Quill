@@ -17,7 +17,7 @@ import re
 from pathlib import Path
 
 REPO = "Edx-X11/EDX-Quill"
-SITE = "https://edx-x11.github.io/EDX-Quill/"
+SITE = "https://quill.etworks.xyz/"
 SHORT = "A free document editor that opens Word files old and new (.docx and .doc), text and JSON."
 LONG = ("EDX Quill is a free, open-source document editor themed with E_DX Rose. It opens Word documents "
         "(.docx and Word 97-2003 .doc), RTF, plain text and JSON, saves files Word opens without a fuss, "
