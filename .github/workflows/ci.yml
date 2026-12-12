@@ -51,7 +51,10 @@ jobs:
             --repo=repo --default-branch=test build packaging/flatpak/io.github.Edx_X11.EDXQuill.yml
       - name: Start it
         run: |
-          run() { dbus-run-session -- flatpak run org.flatpak.Builder --run build packaging/flatpak/io.github.Edx_X11.EDXQuill.yml edx-quill "$@"; }
+          # installed from the repo the build made, and run the way people will run it
+          flatpak --user remote-add --if-not-exists --no-gpg-verify local repo
+          flatpak --user install -y --noninteractive local io.github.Edx_X11.EDXQuill//test
+          run() { flatpak run --branch=test io.github.Edx_X11.EDXQuill "$@"; }
           run --version
           run --update-info | tee info.txt
           grep -q "kind: FLATPAK" info.txt
