@@ -7,6 +7,7 @@ release.json is GitHub's answer for the latest release (gh api repos/OWNER/REPO/
 download buttons point at the releases page. Every link inside the site is relative, so it works at any address.
 """
 import argparse
+import datetime
 import html
 import json
 import shutil
@@ -54,6 +55,39 @@ def esc(s):
     return html.escape(s, quote=True)
 
 
+SITE = "https://quill.etworks.xyz/"
+
+
+def jsonld(info, release_page):
+    """What search engines read as "this is a free app, by this person", so a search can show it as software."""
+    data = {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        "name": "EDX Quill",
+        "alternateName": "EDX-Quill",
+        "description": "A free, open-source document editor for Windows, macOS and Linux that opens Word files "
+                       "(.docx and .doc) and Google Docs, and exports PDF, HTML and Markdown.",
+        "url": SITE,
+        "applicationCategory": "BusinessApplication",
+        "applicationSubCategory": "Word processor",
+        "operatingSystem": "Windows 10, Windows 11, macOS 11+, Linux",
+        "isAccessibleForFree": True,
+        "offers": {"@type": "Offer", "price": "0", "priceCurrency": "GBP"},
+        "license": "https://opensource.org/licenses/MIT",
+        "downloadUrl": release_page,
+        "screenshot": SITE + "static/img/night.jpg",
+        "image": SITE + "static/img/icon-256.png",
+        "author": {"@type": "Person", "name": "Maddie/Matta", "alternateName": "E_DX", "url": "https://maddie.etworks.xyz/",
+                   "sameAs": ["https://github.com/Edx-X11", "https://orcid.org/0009-0005-7074-9329"]},
+        "sameAs": ["https://github.com/Edx-X11/EDX-Quill"],
+    }
+    if info:
+        data["softwareVersion"] = info["version"]
+        if info.get("date"):
+            data["datePublished"] = info["date"]
+    return '<script type="application/ld+json">' + json.dumps(data, ensure_ascii=False).replace("</", "<\\/") + "</script>"
+
+
 def build(out, release, repo):
     info, page, files = downloads(release, repo)
     by_os = {}
@@ -88,6 +122,7 @@ def build(out, release, repo):
     sums = f'<a href="{esc(info["sums"])}">SHA256SUMS</a>' if info and info["sums"] else "SHA256SUMS on the releases page"
 
     html_out = (HERE / "index.template.html").read_text(encoding="utf-8")
+    html_out = html_out.replace("{{JSONLD}}", jsonld(info, page))
     for k, v in {
         "{{PRIMARY_WINDOWS}}": primary("windows", "Download for Windows"),
         "{{PRIMARY_LINUX}}": primary("linux", "Download for Linux"),
@@ -110,6 +145,10 @@ def build(out, release, repo):
     nf = (HERE / "404.template.html").read_text(encoding="utf-8").replace("{{GITHUB}}", esc(gh))
     (out / "404.html").write_text(nf, encoding="utf-8")
     (out / ".nojekyll").write_text("")
+    # for search engines and link checkers: everything may be read, and here's the one page
+    (out / "robots.txt").write_text(f"User-agent: *\nAllow: /\nSitemap: {SITE}sitemap.xml\n", encoding="utf-8")
+    (out / "sitemap.xml").write_text('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+                                     f"  <url><loc>{SITE}</loc><lastmod>{(info or {}).get('date') or datetime.date.today().isoformat()}</lastmod></url>\n</urlset>\n", encoding="utf-8")
     print(f"Built {out} ({len(files)} downloads, {'version ' + info['version'] if info else 'no release yet'})")
 
 

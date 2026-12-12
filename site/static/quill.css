@@ -249,6 +249,8 @@ details p { color: var(--dim); margin: 0.6em 0 0.2em; }
 }
 .foot > div:first-child { display: flex; align-items: center; gap: 10px; }
 .foot-links { display: flex; gap: 20px; flex-wrap: wrap; }
+/* "More by E_DX": the other projects, on a line of their own */
+.foot-more { flex-basis: 100%; font-size: 0.9em; color: var(--dim, #b9a0a7); line-height: 1.6; }
 .foot-links a { color: var(--dim); }
 
 /* ------------------------------------------------------------------------------ 404 */
