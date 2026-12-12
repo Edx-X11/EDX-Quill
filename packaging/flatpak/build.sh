@@ -12,7 +12,7 @@ printf 'Main-Class: io.github.edxx11.quill.Main\nImplementation-Title: EDX Quill
 install -Dm644 build/edx-quill.jar /app/lib/edx-quill/edx-quill.jar
 install -Dm755 packaging/flatpak/edx-quill.sh /app/bin/edx-quill
 
-ID=io.github.Edx_X11.EDXQuill
+ID=io.github.Edx_X11.EDX_Quill
 "$JDK/java" -Djava.awt.headless=true -cp build/classes io.github.edxx11.quill.ui.IconExport build/icons
 for s in 64 128 256 512; do
   install -Dm644 "build/icons/edx-quill-$s.png" "/app/share/icons/hicolor/${s}x${s}/apps/$ID.png"

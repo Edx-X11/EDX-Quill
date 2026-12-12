@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- EDX Quill's description for Flathub and Linux app stores. @VERSION@ and @DATE@ are filled in by the build. -->
 <component type="desktop-application">
-  <id>io.github.Edx_X11.EDXQuill</id>
+  <id>io.github.Edx_X11.EDX_Quill</id>
   <name>EDX Quill</name>
   <summary>Edit Word documents old and new</summary>
   <metadata_license>CC0-1.0</metadata_license>
@@ -20,7 +20,7 @@
     <p>Writing is quick: a title, three heading levels, quotes, code, nested lists, tables, links, fonts and sizes, Word's keyboard shortcuts, Markdown-style typing shortcuts, find and replace, an outline of your headings, a command palette, Night and White paper, and zoom.</p>
     <p>Saving never half-writes a file, recovery copies are kept every 30 seconds, and old files are never changed.</p>
   </description>
-  <launchable type="desktop-id">io.github.Edx_X11.EDXQuill.desktop</launchable>
+  <launchable type="desktop-id">io.github.Edx_X11.EDX_Quill.desktop</launchable>
   <provides>
     <binary>edx-quill</binary>
   </provides>
