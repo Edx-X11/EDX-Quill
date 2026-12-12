@@ -6,7 +6,7 @@ EDX Quill is a document editor for Windows, Mac and Linux, themed with [E_DX Ros
 
 ![EDX Quill](https://raw.githubusercontent.com/Edx-X11/EDX-Quill/main/docs/screenshot-night-paper.png)
 
-The website is at **[edx-x11.github.io/EDX-Quill](https://edx-x11.github.io/EDX-Quill/)**, and every download is on the [releases page](https://github.com/Edx-X11/EDX-Quill/releases/latest).
+The website is at **[quill.etworks.xyz](https://quill.etworks.xyz/)**, and every download is on the [releases page](https://github.com/Edx-X11/EDX-Quill/releases/latest).
 
 ## Installing
 

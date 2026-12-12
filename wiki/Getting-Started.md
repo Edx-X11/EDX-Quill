@@ -4,7 +4,7 @@ This page takes you from download to a saved, formatted document in about ten mi
 
 ## 1. Install
 
-Get the download for your computer from the [latest release](https://github.com/Edx-X11/EDX-Quill/releases/latest) or the [website](https://edx-x11.github.io/EDX-Quill/#download). Java is built into all of them except the `.jar`, so there's nothing else to install.
+Get the download for your computer from the [latest release](https://github.com/Edx-X11/EDX-Quill/releases/latest) or the [website](https://quill.etworks.xyz/#download). Java is built into all of them except the `.jar`, so there's nothing else to install.
 
 | System | File | Step by step |
 |---|---|---|

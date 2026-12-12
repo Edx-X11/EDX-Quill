@@ -8,11 +8,11 @@ Opens Word documents (.docx and the old .doc), Google Docs, web pages, text and 
 <p align="center">
 <a href="https://github.com/Edx-X11/EDX-Quill/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/Edx-X11/EDX-Quill?style=for-the-badge&labelColor=160c12&color=e7a3ad&label=download"></a>
 <a href="https://github.com/Edx-X11/EDX-Quill/actions/workflows/ci.yml"><img alt="Build" src="https://img.shields.io/github/actions/workflow/status/Edx-X11/EDX-Quill/ci.yml?branch=main&style=for-the-badge&labelColor=160c12&color=8fd6a5&label=build"></a>
-<a href="https://edx-x11.github.io/EDX-Quill/"><img alt="Website" src="https://img.shields.io/badge/website-edx--x11.github.io-e7a3ad?style=for-the-badge&labelColor=160c12"></a>
+<a href="https://quill.etworks.xyz/"><img alt="Website" src="https://img.shields.io/badge/website-quill.etworks.xyz-e7a3ad?style=for-the-badge&labelColor=160c12"></a>
 <a href="https://github.com/Edx-X11/EDX-Quill/wiki"><img alt="Wiki" src="https://img.shields.io/badge/wiki-read%20me-f3c1c9?style=for-the-badge&labelColor=160c12"></a>
 </p>
 
-<p align="center"><b><a href="https://edx-x11.github.io/EDX-Quill/">edx-x11.github.io/EDX-Quill</a></b></p>
+<p align="center"><b><a href="https://quill.etworks.xyz/">quill.etworks.xyz</a></b></p>
 
 ![EDX Quill on Night paper](docs/screenshot-night-paper.png)
 

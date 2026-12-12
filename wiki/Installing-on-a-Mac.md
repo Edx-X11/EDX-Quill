@@ -13,7 +13,7 @@ Open the **Apple menu → About This Mac**.
 
 The Intel version also runs on Apple silicon through Rosetta, but more slowly. The Apple silicon version doesn't run on Intel Macs at all: macOS says the app "isn't supported on this Mac".
 
-Both are on the [latest release](https://github.com/Edx-X11/EDX-Quill/releases/latest) and the [website](https://edx-x11.github.io/EDX-Quill/#download).
+Both are on the [latest release](https://github.com/Edx-X11/EDX-Quill/releases/latest) and the [website](https://quill.etworks.xyz/#download).
 
 ## 2. Install
 
