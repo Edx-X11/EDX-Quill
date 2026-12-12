@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Makes EDX Quill's store listings for one release: winget (Windows), a Homebrew cask (Mac) and an AUR
-package (Arch Linux).
+"""Makes EDX Quill's store listings for one release: winget (Windows), a Homebrew cask (Mac), an AUR
+package (Arch Linux) and the Flathub manifest (Linux).
 
-Usage: make.py --release release.json --sums SHA256SUMS --out DIR
+Usage: make.py --release release.json --sums SHA256SUMS --out DIR [--commit SHA]
   release.json  GitHub's answer for the release (gh api repos/Edx-X11/EDX-Quill/releases/latest)
   SHA256SUMS    the checksums file from that release
 
@@ -10,6 +10,7 @@ Writes:
   DIR/winget/manifests/e/Edx-X11/EDXQuill/VERSION/*.yaml
   DIR/homebrew/Casks/edx-quill.rb
   DIR/aur/edx-quill-bin/PKGBUILD and edx-quill.desktop
+  DIR/flathub/io.github.Edx_X11.EDX_Quill.yml (with --commit, the release tag's commit)
 """
 import argparse
 import json
@@ -202,11 +203,39 @@ package() {{
     return d
 
 
+FLATPAK_ID = "io.github.Edx_X11.EDX_Quill"
+
+
+def flathub(out, v, commit, date):
+    """Flathub's copy of packaging/flatpak's manifest: the same build, from the release tag instead of a folder."""
+    src = Path(__file__).resolve().parent.parent / "flatpak" / f"{FLATPAK_ID}.yml"
+    text = src.read_text(encoding="utf-8")
+    old = re.search(r"(?m)^    sources:\n(?:      .*\n|        .*\n)+", text)
+    if not old:
+        raise SystemExit("Couldn't find the sources in the Flatpak manifest")
+    text = text.replace(old.group(0), (
+        "    sources:\n"
+        "      - type: git\n"
+        f"        url: https://github.com/{REPO}.git\n"
+        f"        tag: v{v}\n"
+        f"        commit: {commit}\n"
+        "        x-checker-data:\n"
+        "          type: git\n"
+        "          tag-pattern: ^v([\\d.]+)$\n"), 1)
+    text = re.sub(r"(?m)^(\s*EDX_QUILL_VERSION:).*$", rf"\g<1> '{v}'", text)
+    text = re.sub(r"(?m)^(\s*EDX_QUILL_DATE:).*$", rf"\g<1> '{date}'", text)
+    d = out / "flathub"
+    d.mkdir(parents=True, exist_ok=True)
+    (d / f"{FLATPAK_ID}.yml").write_text(text, encoding="utf-8")
+    return d
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--release", required=True)
     ap.add_argument("--sums", required=True)
     ap.add_argument("--out", required=True)
+    ap.add_argument("--commit", help="the release tag's commit, for the Flathub manifest")
     a = ap.parse_args()
     rel = json.loads(Path(a.release).read_text(encoding="utf-8"))
     v = rel["tag_name"].lstrip("v")
@@ -217,6 +246,10 @@ def main():
     print("winget:", winget(out, v, sums))
     print("homebrew:", cask(out, v, sums))
     print("aur:", aur(out, v, sums))
+    if a.commit:
+        if not re.fullmatch(r"[0-9a-f]{40}", a.commit):
+            raise SystemExit(f"Odd commit {a.commit!r}")
+        print("flathub:", flathub(out, v, a.commit, (rel.get("published_at") or "")[:10] or "1970-01-01"))
     (out / "version.txt").write_text(v + "\n")
 
 

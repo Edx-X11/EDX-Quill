@@ -41,9 +41,14 @@ jobs:
           tag=$(python3 -c "import json; print(json.load(open('release.json'))['tag_name'])")
           gh release download "$tag" -R "${{ github.repository }}" -p SHA256SUMS
           cat SHA256SUMS
+          # Flathub builds from the tag, so only releases that include the Flatpak build get a manifest
+          flathub=()
+          if gh api "repos/${{ github.repository }}/contents/packaging/flatpak/build.sh?ref=$tag" --silent 2>/dev/null; then
+            flathub=(--commit "$(gh api "repos/${{ github.repository }}/commits/$tag" --jq .sha)")
+          fi
           if grep -q "mac-apple-silicon.dmg" SHA256SUMS; then
             echo "mac=yes" >> "$GITHUB_OUTPUT"
-            python3 packaging/stores/make.py --release release.json --sums SHA256SUMS --out stores
+            python3 packaging/stores/make.py --release release.json --sums SHA256SUMS --out stores "${flathub[@]}"
           else
             # releases from before the Mac downloads: everything but the cask
             echo "mac=no" >> "$GITHUB_OUTPUT"

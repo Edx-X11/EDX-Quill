@@ -4,6 +4,8 @@ Every change to `main` becomes a release: the full list, with downloads, is on t
 
 ## 1.0.2 and later
 
+- **Flatpak and snap packages**: EDX Quill is packaged for Flathub and the Snap Store, built and tested with every change (listings coming soon). Installed that way, the store keeps it up to date.
+- **Saving in more places**: saving works in folders that don't allow hidden files, such as a snap's home folder.
 - **Export to PDF**: page for page as it prints, with searchable, copyable text, clickable links, bookmarks for headings, and the title and author.
 - **Export to web page, Markdown, `.zip` and `.tar.gz`**: the archives hold the document as Word, PDF, EDX Quill JSON, Markdown and text. EDX Quill opens its own `.zip` again, and opens `.html` files.
 - **Open Google Docs**: **File → Open Google Doc…** takes a link (documents shared with "Anyone with the link"); `.gdoc` files from Google Drive for desktop open too, and `--convert` takes a link.

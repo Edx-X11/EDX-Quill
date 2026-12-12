@@ -1,0 +1,51 @@
+# EDX Quill as a snap. The build makes a folder with this file and gui/ in snap/, the Linux .tar.gz next to
+# snap/ as edx-quill.tar.gz and the icon as snap/gui/edx-quill.png, and sets the version (see package.yml).
+name: edx-quill
+title: EDX Quill
+version: '0.0.0'
+summary: Edit Word documents old and new
+description: |
+  EDX Quill is a free document editor that opens Word files old and new, writes files Word opens without a
+  fuss, and keeps a copy of your work while you go.
+
+  It opens Word documents (.docx) and old Word 97-2003 files (.doc), Google Docs shared with a link, RTF, web
+  pages, plain text, Markdown and JSON. It writes Word documents, and exports PDF (with searchable text, links
+  and bookmarks), web pages, Markdown, zip and tar archives.
+
+  Headings, quotes, code, nested lists, tables, links, fonts and sizes, Word's keyboard shortcuts, find and
+  replace, an outline, a command palette, Night and White paper, zoom, and crash recovery.
+license: MIT
+website: https://edx-x11.github.io/EDX-Quill/
+source-code: https://github.com/Edx-X11/EDX-Quill
+issues: https://github.com/Edx-X11/EDX-Quill/issues
+contact: https://github.com/Edx-X11/EDX-Quill/issues
+icon: snap/gui/edx-quill.png
+base: core24
+grade: stable
+confinement: strict
+platforms:
+  amd64:
+
+apps:
+  edx-quill:
+    command: opt/edx-quill/bin/edx-quill
+    extensions: [gnome]
+    plugs:
+      - home
+      - removable-media
+      - network
+
+parts:
+  edx-quill:
+    plugin: dump
+    # holds pkg/opt/edx-quill/...; snapcraft drops the single top folder, leaving opt/edx-quill
+    source: edx-quill.tar.gz
+    stage-packages:
+      - libasound2t64
+      - libxtst6
+      - libxi6
+      - libxrender1
+    override-build: |
+      craftctl default
+      # the Snap Store updates this copy, so it isn't the self-updating portable one
+      rm -f "$CRAFT_PART_INSTALL/opt/edx-quill/lib/app/portable.txt"

@@ -11,6 +11,27 @@ EDX Quill runs on **64-bit (x86_64) Linux**. Java is built into every Linux down
 
 All are on the [latest release](https://github.com/Edx-X11/EDX-Quill/releases/latest).
 
+## Flathub
+
+*Coming soon: EDX Quill has been packaged for Flathub and is waiting to be listed. Until it is, use one of the downloads below.*
+
+```bash
+flatpak install flathub io.github.Edx_X11.EDX_Quill
+flatpak run io.github.Edx_X11.EDX_Quill
+```
+
+Once listed, it'll be in GNOME Software, KDE Discover and any other app store with Flathub turned on. Flatpak keeps it up to date (`flatpak update`), so EDX Quill doesn't update itself there. It can open documents anywhere in your home folder, and it uses the network only to open Google Docs links and check for updates.
+
+## Snap Store
+
+*Coming soon: the snap is built and tested with every release, and goes on the Snap Store once the name is registered.*
+
+```bash
+sudo snap install edx-quill
+```
+
+The Snap Store keeps it up to date (`sudo snap refresh`). It can open documents in your home folder and on USB drives (`removable-media`); for a USB drive, run `sudo snap connect edx-quill:removable-media` once.
+
 ## Arch, Manjaro and EndeavourOS (AUR)
 
 *Coming soon: the AUR has paused new accounts, so `edx-quill-bin` isn't listed yet. Until it is, use the AppImage or the `.tar.gz` below.*

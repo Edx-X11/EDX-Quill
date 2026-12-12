@@ -397,3 +397,56 @@ jobs:
           name: packages-mac-${{ matrix.kind }}
           path: dist/*.dmg
           retention-days: 14
+
+  snap:
+    # the Linux .tar.gz, packed as a snap. It can't hold up a release: if it fails, everything else still ships.
+    needs: [jar, linux]
+    runs-on: ubuntu-24.04
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: jar
+          path: target
+      - uses: actions/download-artifact@v4
+        with:
+          name: packages-linux
+          path: dist
+      - name: Put the snap's files together
+        run: |
+          v="${{ inputs.version }}"
+          mkdir -p snapwork/snap/gui
+          cp packaging/snap/snapcraft.yaml snapwork/snap/
+          cp packaging/snap/gui/edx-quill.desktop snapwork/snap/gui/
+          cp target/icons/edx-quill-256.png snapwork/snap/gui/edx-quill.png
+          # repacked as pkg/opt/edx-quill/...: snapcraft unpacks a tarball without its top folder
+          mkdir -p snaptmp/pkg/opt && tar -xzf "dist/EDX-Quill-$v-linux-x86_64.tar.gz" -C snaptmp/pkg/opt
+          test -x snaptmp/pkg/opt/edx-quill/bin/edx-quill
+          tar -C snaptmp -czf snapwork/edx-quill.tar.gz pkg
+          sed -i "s/^version: '0.0.0'/version: '$v'/" snapwork/snap/snapcraft.yaml
+          # test builds (0.0.x) are marked as development builds, which the Snap Store keeps out of the stable channel
+          case "$v" in 0.*) sed -i 's/^grade: stable/grade: devel/' snapwork/snap/snapcraft.yaml ;; esac
+          grep -E "^(version|grade):" snapwork/snap/snapcraft.yaml
+      - uses: snapcore/action-build@v1
+        id: build
+        with:
+          path: snapwork
+      - name: Install and start it
+        run: |
+          sudo snap install --dangerous "${{ steps.build.outputs.snap }}"
+          edx-quill --version
+          edx-quill --update-info | tee info.txt
+          grep -q "kind: SNAP" info.txt
+          cp src/test/resources/samples/corpus.docx ~/corpus.docx
+          edx-quill --convert ~/corpus.docx ~/check.pdf
+          head -c 8 ~/check.pdf | grep -q '%PDF-1.4'
+          snap connections edx-quill
+          sudo snap remove edx-quill
+          mkdir -p snapout && cp "${{ steps.build.outputs.snap }}" "snapout/edx-quill_${{ inputs.version }}_amd64.snap"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages-snap
+          path: snapout/*.snap
+          retention-days: 14
+

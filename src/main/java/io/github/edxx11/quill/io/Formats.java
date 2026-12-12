@@ -183,7 +183,13 @@ public final class Formats {
     static void atomicWrite(Path file, Writer writer) throws IOException {
         Path dir = file.toAbsolutePath().getParent();
         Files.createDirectories(dir);
-        Path tmp = Files.createTempFile(dir, ".quill-", ".tmp");
+        Path tmp;
+        try {
+            tmp = Files.createTempFile(dir, ".quill-", ".tmp");
+        } catch (IOException hiddenRefused) {
+            // a snap may not make hidden files at the top of the home folder, so fall back to a visible name
+            tmp = Files.createTempFile(dir, "quill-saving-", ".tmp");
+        }
         try {
             try (OutputStream out = Files.newOutputStream(tmp)) {
                 writer.write(out);

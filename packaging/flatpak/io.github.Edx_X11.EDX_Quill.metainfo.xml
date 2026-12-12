@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- EDX Quill's description for Flathub and Linux app stores. @VERSION@ and @DATE@ are filled in by the build. -->
+<component type="desktop-application">
+  <id>io.github.Edx_X11.EDX_Quill</id>
+  <name>EDX Quill</name>
+  <summary>Edit Word documents old and new</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <developer id="io.github.Edx_X11">
+    <name>EDX (Edx-X11)</name>
+  </developer>
+  <description>
+    <p>EDX Quill is a free document editor that opens Word files old and new, writes files Word opens without a fuss, and keeps a copy of your work while you go.</p>
+    <p>It opens:</p>
+    <ul>
+      <li>Word documents (.docx) and old Word 97–2003 files (.doc), with no Word or LibreOffice needed</li>
+      <li>Google Docs shared with a link, RTF, web pages, plain text, Markdown and JSON</li>
+    </ul>
+    <p>It writes Word documents, and exports PDF (with searchable text, links and bookmarks), web pages, Markdown, zip and tar archives, and RBI crates.</p>
+    <p>Writing is quick: a title, three heading levels, quotes, code, nested lists, tables, links, fonts and sizes, Word's keyboard shortcuts, Markdown-style typing shortcuts, find and replace, an outline of your headings, a command palette, Night and White paper, and zoom.</p>
+    <p>Saving never half-writes a file, recovery copies are kept every 30 seconds, and old files are never changed.</p>
+  </description>
+  <launchable type="desktop-id">io.github.Edx_X11.EDX_Quill.desktop</launchable>
+  <provides>
+    <binary>edx-quill</binary>
+  </provides>
+  <url type="homepage">https://edx-x11.github.io/EDX-Quill/</url>
+  <url type="bugtracker">https://github.com/Edx-X11/EDX-Quill/issues</url>
+  <url type="help">https://github.com/Edx-X11/EDX-Quill/wiki</url>
+  <url type="vcs-browser">https://github.com/Edx-X11/EDX-Quill</url>
+  <screenshots>
+    <screenshot type="default">
+      <image>https://raw.githubusercontent.com/Edx-X11/EDX-Quill/v@VERSION@/docs/screenshot-night-paper.png</image>
+      <caption>Writing on Night paper, with the outline of headings</caption>
+    </screenshot>
+    <screenshot>
+      <image>https://raw.githubusercontent.com/Edx-X11/EDX-Quill/v@VERSION@/docs/screenshot-white-paper.png</image>
+      <caption>White paper, closest to how the page prints</caption>
+    </screenshot>
+  </screenshots>
+  <branding>
+    <color type="primary" scheme_preference="light">#f3c1c9</color>
+    <color type="primary" scheme_preference="dark">#5a2a37</color>
+  </branding>
+  <categories>
+    <category>Office</category>
+    <category>WordProcessor</category>
+  </categories>
+  <keywords>
+    <keyword>word</keyword>
+    <keyword>docx</keyword>
+    <keyword>doc</keyword>
+    <keyword>document</keyword>
+    <keyword>writer</keyword>
+    <keyword>pdf</keyword>
+    <keyword>google docs</keyword>
+  </keywords>
+  <supports>
+    <control>keyboard</control>
+    <control>pointing</control>
+  </supports>
+  <requires>
+    <display_length compare="ge">768</display_length>
+  </requires>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="@VERSION@" date="@DATE@">
+      <url type="details">https://github.com/Edx-X11/EDX-Quill/releases/tag/v@VERSION@</url>
+      <description>
+        <p>See the release notes on GitHub for what's new in this version.</p>
+      </description>
+    </release>
+  </releases>
+</component>
