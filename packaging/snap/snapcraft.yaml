@@ -47,5 +47,5 @@ parts:
       - libxrender1
     override-build: |
       craftctl default
-      # the Snap Store updates this copy, so it isn't the self-updating portable one
+      # a snap is read-only, so this copy isn't the self-updating portable one
       rm -f "$CRAFT_PART_INSTALL/opt/edx-quill/lib/app/portable.txt"

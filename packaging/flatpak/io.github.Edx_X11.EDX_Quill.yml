@@ -1,6 +1,6 @@
 # EDX Quill as a Flatpak, built from source with OpenJDK 21 (no other libraries: EDX Quill has none).
-# This copy builds the code next to it, for testing; packaging/stores/make.py writes the one Flathub builds,
-# which takes the same steps from a release tag.
+# The packaging workflow builds it from the code next to it and attaches the .flatpak to each release. It's laid
+# out the way Flathub expects, so it can be submitted there later.
 id: io.github.Edx_X11.EDX_Quill
 runtime: org.freedesktop.Platform
 runtime-version: '26.08'

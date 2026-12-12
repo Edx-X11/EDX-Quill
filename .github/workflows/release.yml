@@ -80,24 +80,3 @@ jobs:
 
           NOTES
           gh release create "v$v" release/* --title "EDX Quill $v" --notes-file notes.md --generate-notes --latest
-
-  snap-store:
-    # publishes the snap to the Snap Store's stable channel, if the store's login is set up (see the wiki's
-    # Building and contributing page). Separate from the GitHub release, so it can never hold that up.
-    needs: [version, package]
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/download-artifact@v4
-        continue-on-error: true
-        with:
-          name: packages-snap
-          path: snap
-      - name: Publish to the Snap Store
-        env:
-          SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS }}
-        run: |
-          if [ -z "$SNAPCRAFT_STORE_CREDENTIALS" ]; then echo "No SNAPCRAFT_STORE_CREDENTIALS secret: skipping the Snap Store."; exit 0; fi
-          if ! ls snap/*.snap > /dev/null 2>&1; then echo "No snap was built this time: skipping the Snap Store."; exit 0; fi
-          sudo snap install snapcraft --classic
-          snapcraft upload --release=stable snap/*.snap
-
