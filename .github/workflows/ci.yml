@@ -41,13 +41,17 @@ jobs:
           sudo apt-get update -q && sudo apt-get install -y -q flatpak > /dev/null
           flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
           flatpak install --user -y --noninteractive flathub org.flatpak.Builder
+          # what the recipe builds on, installed up front (the builder can't ask for it without a desktop session)
+          flatpak install --user -y --noninteractive flathub org.freedesktop.Platform//26.08 org.freedesktop.Sdk//26.08 \
+            org.freedesktop.Sdk.Extension.openjdk21//26.08
+          sudo apt-get install -y -q dbus-x11 > /dev/null
       - name: Build
         run: |
-          flatpak run org.flatpak.Builder --user --install-deps-from=flathub --force-clean --disable-rofiles-fuse \
+          dbus-run-session -- flatpak run org.flatpak.Builder --user --install-deps-from=flathub --force-clean --disable-rofiles-fuse \
             --repo=repo --default-branch=test build packaging/flatpak/io.github.Edx_X11.EDXQuill.yml
       - name: Start it
         run: |
-          run() { flatpak run org.flatpak.Builder --run build packaging/flatpak/io.github.Edx_X11.EDXQuill.yml edx-quill "$@"; }
+          run() { dbus-run-session -- flatpak run org.flatpak.Builder --run build packaging/flatpak/io.github.Edx_X11.EDXQuill.yml edx-quill "$@"; }
           run --version
           run --update-info | tee info.txt
           grep -q "kind: FLATPAK" info.txt
