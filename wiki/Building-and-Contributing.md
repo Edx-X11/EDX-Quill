@@ -74,7 +74,7 @@ A store without its secret is skipped; the listing files are still kept with the
 ### winget
 
 1. Create a **classic** personal access token at **GitHub → Settings → Developer settings → Personal access tokens → Tokens (classic)**, with only the `public_repo` scope, and save it as `WINGET_TOKEN`.
-2. That's all: `wingetcreate` forks microsoft/winget-pkgs to your account and opens a pull request there for each release. Microsoft's checks and a moderator review the first one (this can take a few days); later versions usually go through by themselves.
+2. That's all: `wingetcreate` forks microsoft/winget-pkgs to your account and opens a pull request there for each release. Microsoft's checks and a moderator review the first one (this can take a few days); later versions usually go through by themselves. To avoid a pile of pull requests, the Stores workflow submits one at a time: until the first is approved it skips new versions, and after that each release closes the previous pending update before opening its own.
 
 ### Homebrew
 
