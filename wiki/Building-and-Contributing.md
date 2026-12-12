@@ -97,7 +97,7 @@ The first publish creates the `edx-quill-bin` package. It installs the Linux `.t
 1. Make an [Ubuntu One account](https://login.ubuntu.com/) and sign in at [snapcraft.io](https://snapcraft.io/).
 2. Register the name: **snapcraft.io → My snaps → Register a snap name**, `edx-quill`.
 3. On any Linux machine (a live USB or a virtual machine is fine), install snapcraft (`sudo snap install snapcraft --classic`) and run
-   `snapcraft export-login --snaps=edx-quill --acls=package_upload,package_release -`. Paste what it prints into the `SNAPCRAFT_STORE_CREDENTIALS` secret.
+   `snapcraft export-login --snaps=edx-quill --acls package_access,package_push,package_update,package_release login.txt`. Paste the contents of `login.txt` into the `SNAPCRAFT_STORE_CREDENTIALS` secret, then delete the file. On Windows, Ubuntu in WSL works for this (`wsl --install -d Ubuntu`).
 
 CI builds the snap (`packaging/snap/snapcraft.yaml`) from the Linux `.tar.gz` for every change, installs it and opens a document with it. With the secret, each release is uploaded to the stable channel.
 
