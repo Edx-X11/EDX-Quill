@@ -66,14 +66,16 @@ jobs:
           flatpak run --command=flatpak-builder-lint org.flatpak.Builder manifest packaging/flatpak/io.github.Edx_X11.EDX_Quill.yml || echo "(manifest notes above: the dir source is for testing; Flathub's copy uses a release tag)"
           flatpak run --command=flatpak-builder-lint org.flatpak.Builder --exceptions repo repo | tee lint.txt || true
           # what Flathub would refuse: anything listed under "errors" other than the test branch and the screenshot
-          # links (they point at a release tag, which test builds don't have)
+          # links (they point at a release tag, which test builds don't have). appid-url-not-reachable too: the ID has
+          # EDX_Quill because IDs can't hold the dash in EDX-Quill, and the checker doesn't map it back; Flathub's
+          # reviewers grant this one in the submission.
           python3 - <<'PY'
           import json, sys
           try:
               r = json.load(open("lint.txt"))
           except Exception:
               sys.exit(0)
-          allowed = {"appstream-screenshots-not-mirrored-in-ostree", "appstream-missing-screenshots", "appstream-remote-screenshot", "appstream-external-screenshot-url", "flathub-json-skip-appstream-check", "appstream-screenshot-missing-caption"}
+          allowed = {"appstream-screenshots-not-mirrored-in-ostree", "appstream-missing-screenshots", "appid-url-not-reachable", "appstream-remote-screenshot", "appstream-external-screenshot-url", "flathub-json-skip-appstream-check", "appstream-screenshot-missing-caption"}
           errs = [e for e in r.get("errors", []) if not any(e.startswith(a) for a in allowed)]
           print("Flathub lint errors that matter:", errs or "none")
           sys.exit(1 if errs else 0)
