@@ -5,10 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Page not found · EDX Quill</title>
 <script>
-  // project sites live under /REPO/: make the links below work from any missing address
+  // make the links below work from any missing address: on github.io the site lives under /EDX-Quill/,
+  // on its own domain (quill.etworks.xyz) at the top
   (function () {
     var first = location.pathname.split('/')[1];
-    document.write('<base href="/' + (first ? first + '/' : '') + '">');
+    var underRepo = /\.github\.io$/.test(location.hostname) && first;
+    document.write('<base href="/' + (underRepo ? first + '/' : '') + '">');
   })();
 </script>
 <link rel="icon" type="image/png" href="static/img/favicon-32.png">
