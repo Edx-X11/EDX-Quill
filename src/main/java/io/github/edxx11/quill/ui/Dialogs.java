@@ -57,7 +57,7 @@ public final class Dialogs {
         JButton cancel = new JButton("Cancel");
         JButton yes = new JButton(ok);
         yes.setBackground(Theme.DEEP_ROSE);
-        yes.setForeground(Theme.BRIGHT);
+        yes.setForeground(Theme.ON_ACCENT);
         cancel.addActionListener(e -> d.dispose());
         yes.addActionListener(e -> {
             result[0] = true;

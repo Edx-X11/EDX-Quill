@@ -25,6 +25,8 @@ public final class QuillApp {
     }
 
     private static void start(List<Path> files) {
+        // dark or Rose Dawn, before any window is made
+        Theme.use(Settings.get().theme.isLight());
         Theme.install();
         ToolTipManager.sharedInstance().setInitialDelay(500);
         try {

@@ -62,6 +62,7 @@ Every 30 seconds while there are unsaved changes, EDX Quill also keeps a recover
 
 ## 6. Make it yours
 
+- **Dark or light**: EDX Quill matches your computer's light or dark setting. To pick one, use **View → Theme**: E_DX Rose (dark) or Rose Dawn (light). It switches the next time EDX Quill opens.
 - **Night or White paper**: `Ctrl+Shift+T`. Printing always uses white.
 - **Zoom**: hold `Ctrl` and turn the mouse wheel, or use the zoom corner at the bottom right (it can also fit the page width).
 - **Paper size and margins**: **File → Document settings** (see [Printing and page setup](Printing-and-Page-Setup)).

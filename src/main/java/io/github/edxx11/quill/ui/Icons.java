@@ -29,7 +29,7 @@ public final class Icons {
             g2.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
             g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
             g2.translate(x, y);
-            g2.setColor(c != null && !c.isEnabled() ? Theme.NIGHT4.brighter() : c != null ? c.getForeground() : Theme.INK);
+            g2.setColor(c != null && !c.isEnabled() ? (Theme.light ? Theme.FOG : Theme.NIGHT4.brighter()) : c != null ? c.getForeground() : Theme.INK);
             g2.setStroke(new BasicStroke(1.6f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
             paint.accept(g2);
             g2.dispose();
@@ -201,7 +201,7 @@ public final class Icons {
         g.fillArc(3, 3, 12, 12, 90, 180);
     });
 
-    /** The EDX Quill mark: a rose quill feather on a night tile. Drawn at any size for window and installer icons. */
+    /** The EDX Quill mark: a rose quill feather on a night tile, in the dark colours whatever the theme. Drawn at any size for window and installer icons. */
     public static BufferedImage appIcon(int size) {
         BufferedImage img = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
         Graphics2D g = img.createGraphics();
@@ -209,9 +209,9 @@ public final class Icons {
         g.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
         float s = size / 64f;
         g.scale(s, s);
-        g.setColor(Theme.NIGHT2);
+        g.setColor(Theme.hex("#24131b"));
         g.fillRoundRect(2, 2, 60, 60, 16, 16);
-        g.setColor(Theme.NIGHT4);
+        g.setColor(Theme.hex("#4a2735"));
         g.setStroke(new BasicStroke(2f));
         g.drawRoundRect(2, 2, 60, 60, 16, 16);
         // the feather
@@ -220,9 +220,9 @@ public final class Icons {
         vane.curveTo(18, 30, 32, 14, 52, 10);
         vane.curveTo(50, 28, 38, 44, 16, 50);
         vane.closePath();
-        g.setColor(Theme.ROSE);
+        g.setColor(Theme.hex("#e7a3ad"));
         g.fill(vane);
-        g.setColor(Theme.DEEP_ROSE);
+        g.setColor(Theme.hex("#c46b78"));
         g.setStroke(new BasicStroke(1.4f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
         for (int i = 0; i < 5; i++) {
             float t = 0.25f + i * 0.13f;
@@ -231,10 +231,10 @@ public final class Icons {
             g.drawLine(Math.round(x), Math.round(y), Math.round(x + 7 - i), Math.round(y + 2 + i));
         }
         // the shaft and the ink line
-        g.setColor(Theme.BRIGHT);
+        g.setColor(Theme.hex("#fff4f6"));
         g.setStroke(new BasicStroke(2.4f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
         g.drawLine(12, 54, 46, 18);
-        g.setColor(Theme.BLUSH);
+        g.setColor(Theme.hex("#f3c1c9"));
         g.setStroke(new BasicStroke(2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
         g.drawLine(10, 56, 30, 56);
         g.dispose();

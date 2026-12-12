@@ -438,6 +438,15 @@ public final class EditorWindow extends JFrame {
             papers.add(item);
             view.add(item);
         }
+        JMenu themes = new JMenu("Theme");
+        ButtonGroup themeGroup = new ButtonGroup();
+        for (Theme.Mode m : Theme.Mode.values()) {
+            JRadioButtonMenuItem item = new JRadioButtonMenuItem(m.label, m == settings.theme);
+            item.addActionListener(e -> setTheme(m));
+            themeGroup.add(item);
+            themes.add(item);
+        }
+        view.add(themes);
         view.addSeparator();
         items(view, "zoomIn", "zoomOut", "zoomReset", "zoomWidth", "zoomPage", null, "palette");
         bar.add(view);
@@ -842,6 +851,17 @@ public final class EditorWindow extends JFrame {
 
     private void switchPaper() {
         setPaper(settings.paper == Theme.Paper.NIGHT ? Theme.Paper.WHITE : Theme.Paper.NIGHT);
+    }
+
+    /** Saves the theme choice. Colours are set when EDX Quill starts, so it shows from the next time it opens. */
+    private void setTheme(Theme.Mode m) {
+        if (m == settings.theme) return;
+        settings.theme = m;
+        settings.save();
+        if (m.isLight() != Theme.light) {
+            JOptionPane.showMessageDialog(this, (m.isLight() ? "Rose Dawn, the light theme," : "E_DX Rose, the dark theme,")
+                    + " will be used the next time you open EDX Quill.", "Theme", JOptionPane.INFORMATION_MESSAGE);
+        }
     }
 
     private void setPaper(Theme.Paper p) {
