@@ -34,16 +34,6 @@ sudo snap install --dangerous edx-quill_…_amd64.snap
 
 `--dangerous` is needed for any snap installed from a file rather than a store; it doesn't change what the snap can reach. It can open documents in your home folder; for USB drives, run `sudo snap connect edx-quill:removable-media` once. A snap installed from the file doesn't update by itself, so EDX Quill tells you when there's a new version.
 
-## Arch, Manjaro and EndeavourOS (AUR)
-
-*Coming soon: the AUR has paused new accounts, so `edx-quill-bin` isn't listed yet. Until it is, use the AppImage or the `.tar.gz` below.*
-
-```bash
-yay -S edx-quill-bin      # or: paru -S edx-quill-bin
-```
-
-Once listed, this installs EDX Quill in `/opt/edx-quill`, with the `edx-quill` command, a menu entry and the icon. Your AUR helper keeps it up to date (`yay -Syu`), so EDX Quill doesn't update itself here; it tells you when there's a new version.
-
 ## AppImage
 
 1. Make it executable: right-click → **Properties → Permissions → Allow executing file as program**, or

@@ -11,7 +11,9 @@ There are two downloads on the [latest release](https://github.com/Edx-X11/EDX-Q
 
 ## With winget
 
-If you use the Windows Package Manager:
+*Not available yet: the listing is waiting for Microsoft's review. Until then, use the installer below.*
+
+Once it's listed, if you use the Windows Package Manager:
 
 ```powershell
 winget install Edx-X11.EDXQuill
