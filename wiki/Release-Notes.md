@@ -4,8 +4,8 @@ Every change to `main` becomes a release: the full list, with downloads, is on t
 
 ## 1.0.2 and later
 
-- **Flatpak and snap**: every release has a `.flatpak` and a `.snap` file, built and tested before the release goes out. The Flathub and Snap Store listings are coming soon; installed from a store, the store keeps it up to date.
-- **Saving in more places**: saving works in folders that don't allow hidden files, such as a snap's home folder.
+- **Flatpak and snap**: every release has a `.flatpak` and a `.snap` file, built and tested before the release goes out. Installed from those files, EDX Quill tells you when there's a new version.
+- **Saving in more places**: saving works in folders that don't allow hidden files, such as the home folder inside a snap.
 - **Export to PDF**: page for page as it prints, with searchable, copyable text, clickable links, bookmarks for headings, and the title and author.
 - **Export to web page, Markdown, `.zip` and `.tar.gz`**: the archives hold the document as Word, PDF, EDX Quill JSON, Markdown and text. EDX Quill opens its own `.zip` again, and opens `.html` files.
 - **Open Google Docs**: **File → Open Google Doc…** takes a link (documents shared with "Anyone with the link"); `.gdoc` files from Google Drive for desktop open too, and `--convert` takes a link.
