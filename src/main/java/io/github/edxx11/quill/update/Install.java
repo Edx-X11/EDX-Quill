@@ -121,7 +121,16 @@ public record Install(Kind kind, Path root, Path launcher) {
 
     /** Whether an app store keeps this copy up to date, so EDX Quill shouldn't even check. */
     public boolean storeManaged() {
-        return kind == Kind.FLATPAK || kind == Kind.SNAP;
+        return kind == Kind.FLATPAK || (kind == Kind.SNAP && !sideloadedSnap());
+    }
+
+    /**
+     * A snap installed from a downloaded .snap file (snap install --dangerous) has a revision starting with x,
+     * and nothing updates it, so EDX Quill still says when there's a new version.
+     */
+    static boolean sideloadedSnap() {
+        String rev = System.getenv("SNAP_REVISION");
+        return rev != null && rev.startsWith("x");
     }
 
     /** Why it can't, in a sentence, for the update dialog. */
@@ -129,8 +138,10 @@ public record Install(Kind kind, Path root, Path launcher) {
         return switch (kind) {
             case DEB -> "EDX Quill was installed as a Debian package, which needs your password to update.";
             case AUR -> "EDX Quill was installed from the AUR, so your AUR helper updates it: yay -Syu (or paru -Syu).";
-            case FLATPAK -> "EDX Quill was installed from Flathub, which keeps it up to date (or run: flatpak update).";
-            case SNAP -> "EDX Quill was installed from the Snap Store, which keeps it up to date (or run: sudo snap refresh).";
+            case FLATPAK -> "EDX Quill was installed as a Flatpak: flatpak update updates it if it came from Flathub, or install the new .flatpak file from the releases page.";
+            case SNAP -> sideloadedSnap()
+                    ? "EDX Quill was installed from a downloaded .snap file: get the new .snap from the releases page and install it the same way."
+                    : "EDX Quill was installed from the Snap Store, which keeps it up to date (or run: sudo snap refresh).";
             case DEVELOPMENT -> "This is a development build.";
             default -> "EDX Quill can't write to " + (root == null ? "its folder" : root.getParent()) + ".";
         };

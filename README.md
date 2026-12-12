@@ -28,6 +28,8 @@ Get the newest version from **[Releases](https://github.com/Edx-X11/EDX-Quill/re
 | Mac with an Intel processor | `EDX-Quill-…-mac-intel.dmg` | Open it and drag EDX Quill to Applications. |
 | Linux, any distribution | `EDX-Quill-…-x86_64.AppImage` | Make it executable (`chmod +x`, or Properties → Allow executing), then double-click it. |
 | Debian, Ubuntu, Mint | `edx-quill_…_amd64.deb` | `sudo apt install ./edx-quill_…_amd64.deb` |
+| Linux, as a Flatpak | `EDX-Quill-…-x86_64.flatpak` | `flatpak install --user EDX-Quill-…-x86_64.flatpak` |
+| Linux, as a snap | `edx-quill_…_amd64.snap` | `sudo snap install --dangerous edx-quill_…_amd64.snap` |
 | Anything with Java 21 | `edx-quill-….jar` | `java -jar edx-quill-….jar` |
 
 Or use your package manager: `winget install Edx-X11.EDXQuill` on Windows or `brew install --cask edx-x11/tap/edx-quill` on a Mac. Coming soon on Linux: Flathub (`io.github.Edx_X11.EDX_Quill`), the Snap Store (`edx-quill`) and the AUR (`edx-quill-bin`).

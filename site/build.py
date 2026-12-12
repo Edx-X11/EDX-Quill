@@ -28,6 +28,8 @@ KINDS = [
     ("x86_64.AppImage", "linux", "Linux, any distribution", "AppImage. Make it executable, then double-click it."),
     ("_amd64.deb", "linux", "Debian, Ubuntu, Mint", "sudo apt install ./ the file, then find it under Office."),
     ("linux-x86_64.tar.gz", "linux", "Linux, portable", "Unpack it and run edx-quill/bin/edx-quill."),
+    ("x86_64.flatpak", "linux", "Linux, as a Flatpak", "flatpak install --user the file. It fetches the runtime from Flathub by itself."),
+    ("_amd64.snap", "linux", "Linux, as a snap", "sudo snap install --dangerous the file."),
     (".jar", "java", "Anything with Java 21", "java -jar the file. No Java bundled."),
 ]
 
