@@ -7,6 +7,7 @@ release.json is GitHub's answer for the latest release (gh api repos/OWNER/REPO/
 download buttons point at the releases page. Every link inside the site is relative, so it works at any address.
 """
 import argparse
+import datetime
 import html
 import json
 import shutil
@@ -76,7 +77,8 @@ def jsonld(info, release_page):
         "downloadUrl": release_page,
         "screenshot": SITE + "static/img/night.jpg",
         "image": SITE + "static/img/icon-256.png",
-        "author": {"@type": "Person", "name": "Maddie/Matta", "alternateName": "E_DX", "url": "https://maddie.etworks.xyz/"},
+        "author": {"@type": "Person", "name": "Maddie/Matta", "alternateName": "E_DX", "url": "https://maddie.etworks.xyz/",
+                   "sameAs": ["https://github.com/Edx-X11", "https://orcid.org/0009-0005-7074-9329"]},
         "sameAs": ["https://github.com/Edx-X11/EDX-Quill"],
     }
     if info:
@@ -146,7 +148,7 @@ def build(out, release, repo):
     # for search engines and link checkers: everything may be read, and here's the one page
     (out / "robots.txt").write_text(f"User-agent: *\nAllow: /\nSitemap: {SITE}sitemap.xml\n", encoding="utf-8")
     (out / "sitemap.xml").write_text('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
-                                     f"  <url><loc>{SITE}</loc></url>\n</urlset>\n", encoding="utf-8")
+                                     f"  <url><loc>{SITE}</loc><lastmod>{(info or {}).get('date') or datetime.date.today().isoformat()}</lastmod></url>\n</urlset>\n", encoding="utf-8")
     print(f"Built {out} ({len(files)} downloads, {'version ' + info['version'] if info else 'no release yet'})")
 
 
