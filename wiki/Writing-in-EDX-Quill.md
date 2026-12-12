@@ -95,7 +95,8 @@ Cells you don't change keep their original formatting when you save. Cells you t
 
 ## Paper and zoom
 
-- **Night paper** and **White paper**: `Ctrl+Shift+T`, or **View**. White paper is closer to how a printed page looks. Printing always uses white.
+- **Theme**: **View → Theme**. *Match the system* (the default) uses Rose Dawn, the light theme, when your computer is set to light, and E_DX Rose, the dark one, otherwise. Or pick one to always use it. The change shows the next time EDX Quill opens.
+- **Night paper** and **White paper**: `Ctrl+Shift+T`, or **View**. With Rose Dawn, Night paper becomes **Blush paper**. White paper is closer to how a printed page looks. Printing always uses white.
 - **Zoom** from 50% to 300%, like Word:
   - hold `Ctrl` and turn the mouse wheel (or scroll on a trackpad); the text under the pointer stays where it is;
   - the zoom corner at the bottom right: `−` and `+`, the slider, and the percentage, which offers set sizes, **Page width** and **Whole page**;

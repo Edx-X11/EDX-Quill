@@ -22,6 +22,8 @@ public final class Settings {
 
     public final List<String> recent = new ArrayList<>();
     public Theme.Paper paper = Theme.Paper.NIGHT;
+    /** Dark, light (Rose Dawn), or whichever the computer is set to. */
+    public Theme.Mode theme = Theme.Mode.AUTO;
     public float zoom = 1f;
     public boolean outline = true;
     public boolean toolbar = true;
@@ -68,6 +70,11 @@ public final class Settings {
                 } catch (IllegalArgumentException ignored) {
                     // unknown paper: default
                 }
+                try {
+                    s.theme = Theme.Mode.valueOf(Json.str(m, "theme", "AUTO"));
+                } catch (IllegalArgumentException ignored) {
+                    // unknown theme: match the system
+                }
                 if (m.get("zoom") instanceof Number n) s.zoom = clampZoom(n.floatValue());
                 if (m.get("outline") instanceof Boolean b) s.outline = b;
                 if (m.get("toolbar") instanceof Boolean b) s.toolbar = b;
@@ -95,6 +102,7 @@ public final class Settings {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("recent", recent);
         m.put("paper", paper.name());
+        m.put("theme", theme.name());
         m.put("zoom", (double) zoom);
         m.put("outline", outline);
         m.put("toolbar", toolbar);

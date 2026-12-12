@@ -15,50 +15,88 @@ import java.util.Set;
 
 /**
  * E_DX Rose (https://github.com/Edx-X11/E_DX-Rose): the palette, the fonts EDX Quill uses, and the Swing look built
- * from them. The window chrome is always Rose; the page itself can be Night paper or White paper.
+ * from them, in its dark version or Rose Dawn, the light one. The page itself can be Night (or Blush) paper or White paper.
  */
 public final class Theme {
 
+    // The palette in use: E_DX Rose (dark) or E_DX Rose Dawn (light). use() fills these in before any window
+    // is made, so every part of the editor follows the theme chosen in View → Theme.
     // Night: backgrounds
-    public static final Color NIGHT0 = hex("#0f080c");
-    public static final Color NIGHT1 = hex("#160c12");
-    public static final Color NIGHT2 = hex("#24131b");
-    public static final Color NIGHT3 = hex("#331a26");
-    public static final Color NIGHT4 = hex("#4a2735");
+    public static Color NIGHT0, NIGHT1, NIGHT2, NIGHT3, NIGHT4;
     // Petal: text
-    public static final Color FOG = hex("#9e8c99");
-    public static final Color DIM = hex("#b9a0a7");
-    public static final Color INK = hex("#f1dfe3");
-    public static final Color BRIGHT = hex("#fff4f6");
+    public static Color FOG, DIM, INK, BRIGHT;
     // Bloom: accents
-    public static final Color DEEP_ROSE = hex("#c46b78");
-    public static final Color ROSE = hex("#e7a3ad");
-    public static final Color BLUSH = hex("#f3c1c9");
+    public static Color DEEP_ROSE, ROSE, BLUSH;
     // Weather: signals
-    public static final Color STORM = hex("#c45478");
-    public static final Color THUNDER = hex("#ec7a98");
-    public static final Color SUNSET = hex("#f0a359");
-    public static final Color CLEAR = hex("#8fd6a5");
-    public static final Color MIST = hex("#78c2c0");
+    public static Color STORM, THUNDER, SUNSET, CLEAR, MIST;
+    /** Text on a Deep Rose button: the bright petal on dark, white on Rose Dawn. */
+    public static Color ON_ACCENT;
+    /** True while Rose Dawn (the light theme) is in use. */
+    public static boolean light;
 
-    /** The two page looks. */
-    public enum Paper {
-        NIGHT("Night paper", NIGHT0, NIGHT2, INK, ROSE, BLUSH, DEEP_ROSE, NIGHT3, NIGHT4, FOG),
-        WHITE("White paper", NIGHT1, hex("#fffbfa"), hex("#2b1a22"), hex("#a8475b"), hex("#a8476b"), ROSE, hex("#f6ecee"), hex("#d9c4ca"), hex("#8c7480"));
+    /** The two palettes, same order as the fields above. */
+    private static final String[] DARK = {"#0f080c", "#160c12", "#24131b", "#331a26", "#4a2735", "#9e8c99", "#b9a0a7", "#f1dfe3", "#fff4f6",
+            "#c46b78", "#e7a3ad", "#f3c1c9", "#c45478", "#ec7a98", "#f0a359", "#8fd6a5", "#78c2c0"};
+    private static final String[] DAWN = {"#efe2e5", "#fbf4f5", "#f5e9ec", "#ecd9de", "#dcc0c7", "#725a68", "#5c4452", "#3a2430", "#22121a",
+            "#933f53", "#9e475c", "#8a3449", "#b0365e", "#ae3249", "#8d520d", "#26704a", "#24706e"};
+
+    /** Which theme to use: follow the computer's light or dark setting, or always one of them. */
+    public enum Mode {
+        AUTO("Match the system"), DARK("E_DX Rose (dark)"), DAWN("Rose Dawn (light)");
 
         public final String label;
-        public final Color backdrop;
-        public final Color page;
-        public final Color text;
-        public final Color heading;
-        public final Color link;
-        public final Color quoteBar;
-        public final Color codeBackground;
-        public final Color rule;
-        public final Color faint;
 
-        Paper(String label, Color backdrop, Color page, Color text, Color heading, Color link, Color quoteBar,
-              Color codeBackground, Color rule, Color faint) {
+        Mode(String label) {
+            this.label = label;
+        }
+
+        /** True if this mode means the light theme on this computer right now. */
+        public boolean isLight() {
+            return this == DAWN || this == AUTO && SystemTheme.prefersLight();
+        }
+    }
+
+    static {
+        use(false);
+    }
+
+    /** Switches the palette. Call before any window is made: colours already on screen keep the old theme. */
+    public static void use(boolean dawn) {
+        String[] h = dawn ? DAWN : DARK;
+        light = dawn;
+        NIGHT0 = hex(h[0]); NIGHT1 = hex(h[1]); NIGHT2 = hex(h[2]); NIGHT3 = hex(h[3]); NIGHT4 = hex(h[4]);
+        FOG = hex(h[5]); DIM = hex(h[6]); INK = hex(h[7]); BRIGHT = hex(h[8]);
+        DEEP_ROSE = hex(h[9]); ROSE = hex(h[10]); BLUSH = hex(h[11]);
+        STORM = hex(h[12]); THUNDER = hex(h[13]); SUNSET = hex(h[14]); CLEAR = hex(h[15]); MIST = hex(h[16]);
+        ON_ACCENT = dawn ? Color.WHITE : BRIGHT;
+        for (Paper p : Paper.values()) p.refresh();
+    }
+
+    /** The two page looks. Night paper follows the theme (Blush paper on Rose Dawn); White paper is always white. */
+    public enum Paper {
+        NIGHT, WHITE;
+
+        public String label;
+        public Color backdrop;
+        public Color page;
+        public Color text;
+        public Color heading;
+        public Color link;
+        public Color quoteBar;
+        public Color codeBackground;
+        public Color rule;
+        public Color faint;
+
+        void refresh() {
+            if (this == NIGHT) {
+                set(light ? "Blush paper" : "Night paper", NIGHT0, NIGHT2, INK, ROSE, BLUSH, DEEP_ROSE, NIGHT3, NIGHT4, FOG);
+            } else {
+                set("White paper", NIGHT1, hex("#fffbfa"), hex("#2b1a22"), hex("#a8475b"), hex("#a8476b"), light ? hex("#c46b78") : ROSE, hex("#f6ecee"), hex("#d9c4ca"), hex("#8c7480"));
+            }
+        }
+
+        private void set(String label, Color backdrop, Color page, Color text, Color heading, Color link, Color quoteBar,
+                         Color codeBackground, Color rule, Color faint) {
             this.label = label;
             this.backdrop = backdrop;
             this.page = page;

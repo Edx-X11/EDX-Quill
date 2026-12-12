@@ -48,7 +48,7 @@ Every release lists a `SHA256SUMS` file to check downloads with. Windows and mac
 - **Keeps your work safe**: saves never half-write a file, and unsaved work is kept every 30 seconds and offered back if EDX Quill or the computer stops unexpectedly.
 - **Keeps itself up to date**: new versions download in the background, are checked against their SHA-256, and install when you close EDX Quill. It asks first, or not, as you choose in **Help → Updates**.
 - **Respects your privacy**: no account, no tracking. The only network requests are the once-a-day update check and the update downloads, and you can switch both off.
-- **Looks after your eyes**: Night paper or White paper (`Ctrl+Shift+T`), zoom from 50% to 300%, and pages the real size of A4 or Letter with markers where each printed page starts.
+- **Looks after your eyes**: dark (E_DX Rose) or light (Rose Dawn), matching your computer's setting unless you pick one in **View → Theme**; Night paper or White paper (`Ctrl+Shift+T`); zoom from 50% to 300%, and pages the real size of A4 or Letter with markers where each printed page starts.
 
 Typing `#`, `##`, `###`, `-`, `1.` or `>` and a space at the start of a line makes a heading, list or quote, like Markdown. Ctrl+click opens a link.
 
