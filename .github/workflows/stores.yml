@@ -192,6 +192,32 @@ jobs:
         run: |
           if (-not $env:WINGET_TOKEN) { Write-Output "No WINGET_TOKEN secret: skipping winget."; exit 0 }
           $v = "${{ needs.make.outputs.version }}"
+          # One pull request at a time, so Microsoft's moderators don't get a new one for every release:
+          #  - EDX Quill not in winget yet: wait until the first one is approved, and skip this version
+          #  - already in winget: close our older pending updates (this version replaces them), then submit
+          $h = @{ Authorization = "Bearer $env:WINGET_TOKEN"; Accept = 'application/vnd.github+json'; 'User-Agent' = 'edx-quill-stores' }
+          $api = 'https://api.github.com'
+          try {
+            $me = (Invoke-RestMethod -Headers $h "$api/user").login
+            $q = [uri]::EscapeDataString("repo:microsoft/winget-pkgs is:pr is:open author:$me in:title Edx-X11.EDXQuill")
+            $open = @((Invoke-RestMethod -Headers $h "$api/search/issues?q=$q&per_page=50").items)
+            $listed = $true
+            try { Invoke-RestMethod -Headers $h "$api/repos/microsoft/winget-pkgs/contents/manifests/e/Edx-X11/EDXQuill" | Out-Null }
+            catch { if ($_.Exception.Response.StatusCode.value__ -eq 404) { $listed = $false } else { throw } }
+            Write-Output "EDX Quill in winget already: $listed. Open pull requests: $($open.Count)"
+            if (-not $listed -and $open.Count -gt 0) {
+              Write-Output "Waiting for Microsoft to approve the first one: $($open[0].html_url). Not submitting $v."
+              exit 0
+            }
+            foreach ($pr in $open) {
+              Write-Output "Closing $($pr.html_url): replaced by $v"
+              $body = @{ body = "Replaced by version $v." } | ConvertTo-Json
+              Invoke-RestMethod -Method Post -Headers $h "$api/repos/microsoft/winget-pkgs/issues/$($pr.number)/comments" -Body $body | Out-Null
+              Invoke-RestMethod -Method Patch -Headers $h "$api/repos/microsoft/winget-pkgs/pulls/$($pr.number)" -Body (@{ state = 'closed' } | ConvertTo-Json) | Out-Null
+            }
+          } catch {
+            Write-Output "::warning::Couldn't check winget's open pull requests ($($_.Exception.Message)); submitting anyway."
+          }
           Invoke-WebRequest -Uri https://aka.ms/wingetcreate/latest -OutFile wingetcreate.exe
           .\wingetcreate.exe submit --token $env:WINGET_TOKEN --prtitle "New version: Edx-X11.EDXQuill version $v" "stores/winget/manifests/e/Edx-X11/EDXQuill/$v"
           if ($LASTEXITCODE -ne 0) { exit 1 }
