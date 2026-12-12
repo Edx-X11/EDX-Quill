@@ -18,6 +18,8 @@ from pathlib import Path
 
 REPO = "Edx-X11/EDX-Quill"
 SITE = "https://quill.etworks.xyz/"
+# winget's validator opens every address in the manifest and rejects the version if one fails (a custom domain
+# whose certificate isn't ready yet, for example), so its homepage is the repository, which always answers
 SHORT = "A free document editor that opens Word files old and new (.docx and .doc), text and JSON."
 LONG = ("EDX Quill is a free, open-source document editor themed with E_DX Rose. It opens Word documents "
         "(.docx and Word 97-2003 .doc), RTF, plain text and JSON, saves files Word opens without a fuss, "
@@ -83,7 +85,7 @@ Publisher: EDX (Edx-X11)
 PublisherUrl: https://github.com/Edx-X11
 PublisherSupportUrl: https://github.com/{REPO}/issues
 PackageName: EDX Quill
-PackageUrl: {SITE}
+PackageUrl: https://github.com/{REPO}
 License: MIT
 LicenseUrl: https://github.com/{REPO}/blob/main/LICENSE
 ShortDescription: {SHORT}
