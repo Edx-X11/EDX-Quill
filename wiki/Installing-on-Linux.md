@@ -7,13 +7,26 @@ EDX Quill runs on **64-bit (x86_64) Linux**. Java is built into every Linux down
 | `EDX-Quill-…-x86_64.AppImage` | Any distribution. One file, nothing to install. |
 | `edx-quill_…_amd64.deb` | Debian, Ubuntu, Linux Mint, Pop!_OS, Zorin and other Debian-based systems. Adds a menu entry and **Open with**. |
 | `EDX-Quill-…-linux-x86_64.tar.gz` | Arch, Fedora, openSUSE and anything else, if you'd rather not use an AppImage. |
+| `EDX-Quill-…-x86_64.flatpak` | Any distribution with Flatpak (Fedora, Mint, Pop!_OS, Steam Deck and more). Runs in Flatpak's sandbox. |
+| `edx-quill_…_amd64.snap` | Ubuntu and any distribution with snapd. Runs in the snap sandbox. |
 | `edx-quill-….jar` | Systems where you already have Java 21, including ARM boards like the Raspberry Pi. |
 
 All are on the [latest release](https://github.com/Edx-X11/EDX-Quill/releases/latest).
 
-## Flathub
+## Flatpak
 
-*Coming soon: EDX Quill has been packaged for Flathub and is waiting to be listed. Until it is, use one of the downloads below.*
+Every release has a `.flatpak` file, built the same way Flathub will build it and tested before the release goes out:
+
+```bash
+flatpak install --user EDX-Quill-…-x86_64.flatpak
+flatpak run io.github.Edx_X11.EDX_Quill
+```
+
+Flatpak fetches the runtime it needs from Flathub by itself, so Flathub has to be set up (it is on most distributions; otherwise see [flathub.org/setup](https://flathub.org/setup)). A Flatpak installed from the file doesn't update by itself: install the next release's file the same way.
+
+### From Flathub
+
+*Coming soon: the Flathub listing is waiting for review.*
 
 ```bash
 flatpak install flathub io.github.Edx_X11.EDX_Quill
@@ -22,9 +35,19 @@ flatpak run io.github.Edx_X11.EDX_Quill
 
 Once listed, it'll be in GNOME Software, KDE Discover and any other app store with Flathub turned on. Flatpak keeps it up to date (`flatpak update`), so EDX Quill doesn't update itself there. It can open documents anywhere in your home folder, and it uses the network only to open Google Docs links and check for updates.
 
-## Snap Store
+## Snap
 
-*Coming soon: the snap is built and tested with every release, and goes on the Snap Store once the name is registered.*
+Every release has a `.snap` file, tested before the release goes out:
+
+```bash
+sudo snap install --dangerous edx-quill_…_amd64.snap
+```
+
+`--dangerous` is needed for any snap that doesn't come from the Snap Store; it doesn't change what the snap can reach. A snap installed from the file doesn't update by itself, so EDX Quill tells you when there's a new version.
+
+### From the Snap Store
+
+*Coming soon: the snap goes on the Snap Store once the name is registered.*
 
 ```bash
 sudo snap install edx-quill

@@ -4,7 +4,7 @@ Every change to `main` becomes a release: the full list, with downloads, is on t
 
 ## 1.0.2 and later
 
-- **Flatpak and snap packages**: EDX Quill is packaged for Flathub and the Snap Store, built and tested with every change (listings coming soon). Installed that way, the store keeps it up to date.
+- **Flatpak and snap**: every release has a `.flatpak` and a `.snap` file, built and tested before the release goes out. The Flathub and Snap Store listings are coming soon; installed from a store, the store keeps it up to date.
 - **Saving in more places**: saving works in folders that don't allow hidden files, such as a snap's home folder.
 - **Export to PDF**: page for page as it prints, with searchable, copyable text, clickable links, bookmarks for headings, and the title and author.
 - **Export to web page, Markdown, `.zip` and `.tar.gz`**: the archives hold the document as Word, PDF, EDX Quill JSON, Markdown and text. EDX Quill opens its own `.zip` again, and opens `.html` files.
