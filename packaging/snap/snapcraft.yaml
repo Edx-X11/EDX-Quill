@@ -38,9 +38,8 @@ apps:
 parts:
   edx-quill:
     plugin: dump
+    # holds pkg/opt/edx-quill/...; snapcraft drops the single top folder, leaving opt/edx-quill
     source: edx-quill.tar.gz
-    organize:
-      edx-quill: opt/edx-quill
     stage-packages:
       - libasound2t64
       - libxtst6

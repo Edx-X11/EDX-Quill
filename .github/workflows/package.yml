@@ -420,7 +420,10 @@ jobs:
           cp packaging/snap/snapcraft.yaml snapwork/snap/
           cp packaging/snap/gui/edx-quill.desktop snapwork/snap/gui/
           cp target/icons/edx-quill-256.png snapwork/snap/gui/edx-quill.png
-          cp "dist/EDX-Quill-$v-linux-x86_64.tar.gz" snapwork/edx-quill.tar.gz
+          # repacked as pkg/opt/edx-quill/...: snapcraft unpacks a tarball without its top folder
+          mkdir -p snaptmp/pkg/opt && tar -xzf "dist/EDX-Quill-$v-linux-x86_64.tar.gz" -C snaptmp/pkg/opt
+          test -x snaptmp/pkg/opt/edx-quill/bin/edx-quill
+          tar -C snaptmp -czf snapwork/edx-quill.tar.gz pkg
           sed -i "s/^version: '0.0.0'/version: '$v'/" snapwork/snap/snapcraft.yaml
           # test builds (0.0.x) are marked as development builds, which the Snap Store keeps out of the stable channel
           case "$v" in 0.*) sed -i 's/^grade: stable/grade: devel/' snapwork/snap/snapcraft.yaml ;; esac
