@@ -24,8 +24,8 @@ public record Install(Kind kind, Path root, Path launcher) {
         LINUX_FOLDER("Linux portable", "linux-x86_64.tar.gz"),
         DEB("Debian package", "_amd64.deb"),
         AUR("Arch (AUR) package", null),
-        FLATPAK("Flatpak (Flathub)", null),
-        SNAP("Snap (Snap Store)", null),
+        FLATPAK("Flatpak", null),
+        SNAP("Snap", null),
         JAR("Java .jar", ".jar"),
         DEVELOPMENT("development build", null);
 
@@ -119,9 +119,13 @@ public record Install(Kind kind, Path root, Path launcher) {
         return parent != null && Files.isWritable(parent) && (Files.isDirectory(root) ? Files.isWritable(root) : Files.isWritable(root));
     }
 
-    /** Whether an app store keeps this copy up to date, so EDX Quill shouldn't even check. */
+    /**
+     * Whether an app store keeps this copy up to date, so EDX Quill shouldn't even check: only a snap from the
+     * Snap Store. A Flatpak or snap installed from the release's file isn't updated by anything else, so EDX Quill
+     * still says when there's a new version.
+     */
     public boolean storeManaged() {
-        return kind == Kind.FLATPAK || (kind == Kind.SNAP && !sideloadedSnap());
+        return kind == Kind.SNAP && !sideloadedSnap();
     }
 
     /**
@@ -138,7 +142,7 @@ public record Install(Kind kind, Path root, Path launcher) {
         return switch (kind) {
             case DEB -> "EDX Quill was installed as a Debian package, which needs your password to update.";
             case AUR -> "EDX Quill was installed from the AUR, so your AUR helper updates it: yay -Syu (or paru -Syu).";
-            case FLATPAK -> "EDX Quill was installed as a Flatpak: flatpak update updates it if it came from Flathub, or install the new .flatpak file from the releases page.";
+            case FLATPAK -> "EDX Quill was installed as a Flatpak: get the new .flatpak file from the releases page and install it the same way (flatpak install --user).";
             case SNAP -> sideloadedSnap()
                     ? "EDX Quill was installed from a downloaded .snap file: get the new .snap from the releases page and install it the same way."
                     : "EDX Quill was installed from the Snap Store, which keeps it up to date (or run: sudo snap refresh).";

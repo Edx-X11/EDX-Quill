@@ -15,25 +15,14 @@ All are on the [latest release](https://github.com/Edx-X11/EDX-Quill/releases/la
 
 ## Flatpak
 
-Every release has a `.flatpak` file, built the same way Flathub will build it and tested before the release goes out:
+Every release has a `.flatpak` file, built from source and tested before the release goes out:
 
 ```bash
 flatpak install --user EDX-Quill-…-x86_64.flatpak
 flatpak run io.github.Edx_X11.EDX_Quill
 ```
 
-Flatpak fetches the runtime it needs from Flathub by itself, so Flathub has to be set up (it is on most distributions; otherwise see [flathub.org/setup](https://flathub.org/setup)). A Flatpak installed from the file doesn't update by itself: install the next release's file the same way.
-
-### From Flathub
-
-*Coming soon: the Flathub listing is waiting for review.*
-
-```bash
-flatpak install flathub io.github.Edx_X11.EDX_Quill
-flatpak run io.github.Edx_X11.EDX_Quill
-```
-
-Once listed, it'll be in GNOME Software, KDE Discover and any other app store with Flathub turned on. Flatpak keeps it up to date (`flatpak update`), so EDX Quill doesn't update itself there. It can open documents anywhere in your home folder, and it uses the network only to open Google Docs links and check for updates.
+Flatpak fetches the runtime it needs from Flathub by itself, so Flathub has to be set up (it is on most distributions; otherwise see [flathub.org/setup](https://flathub.org/setup)). Nothing else updates a Flatpak installed from a file, so EDX Quill tells you when there's a new version: install the next release's file the same way.
 
 ## Snap
 
@@ -43,27 +32,7 @@ Every release has a `.snap` file, tested before the release goes out:
 sudo snap install --dangerous edx-quill_…_amd64.snap
 ```
 
-`--dangerous` is needed for any snap that doesn't come from the Snap Store; it doesn't change what the snap can reach. A snap installed from the file doesn't update by itself, so EDX Quill tells you when there's a new version.
-
-### From the Snap Store
-
-*Coming soon: the snap goes on the Snap Store once the name is registered.*
-
-```bash
-sudo snap install edx-quill
-```
-
-The Snap Store keeps it up to date (`sudo snap refresh`). It can open documents in your home folder and on USB drives (`removable-media`); for a USB drive, run `sudo snap connect edx-quill:removable-media` once.
-
-## Arch, Manjaro and EndeavourOS (AUR)
-
-*Coming soon: the AUR has paused new accounts, so `edx-quill-bin` isn't listed yet. Until it is, use the AppImage or the `.tar.gz` below.*
-
-```bash
-yay -S edx-quill-bin      # or: paru -S edx-quill-bin
-```
-
-Once listed, this installs EDX Quill in `/opt/edx-quill`, with the `edx-quill` command, a menu entry and the icon. Your AUR helper keeps it up to date (`yay -Syu`), so EDX Quill doesn't update itself here; it tells you when there's a new version.
+`--dangerous` is needed for any snap installed from a file rather than a store; it doesn't change what the snap can reach. It can open documents in your home folder; for USB drives, run `sudo snap connect edx-quill:removable-media` once. A snap installed from the file doesn't update by itself, so EDX Quill tells you when there's a new version.
 
 ## AppImage
 

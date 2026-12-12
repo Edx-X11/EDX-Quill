@@ -36,7 +36,8 @@ Every push to `main` that changes the app runs the **Release** workflow:
 
 1. builds and tests the jar, with version `1.0.<build number>` (the `1.0` comes from `<revision>` in `pom.xml`);
 2. makes the icons, then uses `jpackage` to build a Java-included app for Windows (`.msi` and portable `.zip`), macOS (a `.dmg` built on an Apple silicon Mac and one on an Intel Mac, each ad-hoc signed, with `packaging/mac/info_plist.py` adding the file types) and Linux (`.deb`, `.tar.gz` and, with `appimagetool`, the AppImage);
-3. publishes them as a GitHub release with a `SHA256SUMS` file.
+3. builds a Flatpak (`packaging/flatpak/`, from source with the OpenJDK 21 SDK extension) and a snap (`packaging/snap/`, from the Linux `.tar.gz`), installs each in its sandbox and opens a document with it. Neither can hold up a release: if one fails, everything else still ships;
+4. publishes them as a GitHub release with a `SHA256SUMS` file.
 
 Pull requests and other branches build all the installers too (the **CI** workflow), and keep them as downloadable artifacts for two weeks, so you can try a change before it's released.
 
@@ -67,8 +68,6 @@ After each release, the **Stores** workflow updates EDX Quill in the app stores 
 | winget (Windows) | `Edx-X11.EDXQuill` in [microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs) | `winget install Edx-X11.EDXQuill` | `WINGET_TOKEN` |
 | Homebrew (Mac) | `Casks/edx-quill.rb` in [Edx-X11/homebrew-tap](https://github.com/Edx-X11/homebrew-tap) | `brew install --cask edx-x11/tap/edx-quill` | `HOMEBREW_TAP_TOKEN` |
 | AUR (Arch Linux) | `edx-quill-bin` (not listed yet: AUR sign-ups are paused) | `yay -S edx-quill-bin` | `AUR_SSH_PRIVATE_KEY` |
-| Snap Store (Linux) | `edx-quill`, uploaded by the Release workflow | `sudo snap install edx-quill` | `SNAPCRAFT_STORE_CREDENTIALS` |
-| Flathub (Linux) | `io.github.Edx_X11.EDX_Quill` in Flathub's own repository | `flatpak install flathub io.github.Edx_X11.EDX_Quill` | none: Flathub builds it |
 
 A store without its secret is skipped; the listing files are still kept with the workflow run. Secrets go in the repository's **Settings → Secrets and variables → Actions → New repository secret**. Setting each one up, once:
 
@@ -91,27 +90,6 @@ The cask installs the right `.dmg` for each Mac, removes the "downloaded from th
 3. Paste the contents of `aur-edx-quill.pub` into **My Account → SSH Public Key** on the AUR, and the contents of `aur-edx-quill` (the private half) into the `AUR_SSH_PRIVATE_KEY` secret.
 
 The first publish creates the `edx-quill-bin` package. It installs the Linux `.tar.gz` into `/opt/edx-quill`, with a menu entry, icon and the `edx-quill` command; pacman updates it, so EDX Quill doesn't update itself there and points to `yay -Syu` instead.
-
-### Snap Store
-
-1. Make an [Ubuntu One account](https://login.ubuntu.com/) and sign in at [snapcraft.io](https://snapcraft.io/).
-2. Register the name: **snapcraft.io → My snaps → Register a snap name**, `edx-quill`.
-3. On any Linux machine (a live USB or a virtual machine is fine), install snapcraft (`sudo snap install snapcraft --classic`) and run
-   `snapcraft export-login --snaps=edx-quill --acls=package_upload,package_release -`. Paste what it prints into the `SNAPCRAFT_STORE_CREDENTIALS` secret.
-
-CI builds the snap (`packaging/snap/snapcraft.yaml`) from the Linux `.tar.gz` for every change, installs it and opens a document with it. With the secret, each release is uploaded to the stable channel.
-
-### Flathub
-
-Flathub builds EDX Quill itself from a manifest kept in its own repository, `flathub/io.github.Edx_X11.EDX_Quill`. CI builds the same manifest (`packaging/flatpak/`) from the working copy for every change and runs Flathub's checks, and the Stores workflow makes Flathub's copy for each release (the `flathub/` folder in its `stores` files), pinned to the release tag.
-
-To get it listed, once:
-
-1. Fork [flathub/flathub](https://github.com/flathub/flathub) and make a branch from its **`new-pr`** branch.
-2. Add `io.github.Edx_X11.EDX_Quill.yml` from the newest release's `stores` files, and open a pull request against **`new-pr`** titled `Add io.github.Edx_X11.EDX_Quill`.
-3. In the pull request, ask for the `appid-url-not-reachable` exception: an app ID can't contain the dash in `EDX-Quill`, so it uses `EDX_Quill`, as Flathub's docs say to.
-
-Reviewers usually reply within a few weeks. Once it's merged, Flathub gives you a repository for the app; new versions are pull requests there that update the tag and commit, and Flathub's bot can open them by itself.
 
 To publish straight away rather than waiting for the next release, open **Actions → Stores → Run workflow**.
 

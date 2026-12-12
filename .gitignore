@@ -7,3 +7,5 @@ target/
 # the website, built locally
 /_site/
 /release.json
+__pycache__/
+*.pyc
