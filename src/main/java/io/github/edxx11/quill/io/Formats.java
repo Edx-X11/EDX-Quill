@@ -83,6 +83,9 @@ public final class Formats {
     /** What a file really is: the contents win over the name (a .doc that is really a .docx still opens). */
     public static Kind sniff(byte[] data, String name) {
         if (CrateExport.looksLike(data)) return Kind.CRATE;
+        // Anything that claims to be a crate is checked as one, so a crate whose header was damaged or removed (or an
+        // older unsigned one) is verified instead of being read as a plain zip with nothing checked.
+        if (Kind.byName(name) == Kind.CRATE || CrateExport.holdsManifest(data)) return Kind.CRATE;
         if (data.length >= 4 && data[0] == 'P' && data[1] == 'K' && data[2] == 3 && data[3] == 4) return Kind.DOCX;
         if (Cfb.looksLike(data)) return Kind.DOC;
         String head = new String(data, 0, Math.min(data.length, 16), StandardCharsets.ISO_8859_1).stripLeading();
