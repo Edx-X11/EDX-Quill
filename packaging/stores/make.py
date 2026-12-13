@@ -163,7 +163,7 @@ Icon=edx-quill
 Terminal=false
 Categories=Office;WordProcessor;
 Keywords=word;docx;doc;document;writer;text;
-MimeType=application/vnd.openxmlformats-officedocument.wordprocessingml.document;application/msword;application/rtf;text/plain;application/json;application/vnd.rbi.crate;
+MimeType=application/vnd.openxmlformats-officedocument.wordprocessingml.document;application/msword;application/rtf;text/plain;application/json;application/x-rbicrate;application/vnd.rbi.crate;
 StartupWMClass=io-github-edxx11-quill-Main
 """
     (d / "edx-quill.desktop").write_text(desktop, encoding="utf-8")

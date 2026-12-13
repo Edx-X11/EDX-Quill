@@ -70,7 +70,7 @@ The long number should match the line for that file in `SHA256SUMS`.
 - **Quit** (Cmd+Q, or **EDX Quill → Quit** in the menu bar) asks about unsaved documents first, just like closing each window does.
 - The menus (**File**, **Edit**, **Format**…) are inside each EDX Quill window, in the Rose theme, rather than in the bar at the top of the screen.
 - **Open With**: right-click a `.docx`, `.doc`, `.rtf`, `.txt` or `.json` file in Finder and choose **Open With → EDX Quill**. EDX Quill never makes itself the default app for those, so Word and Pages stay as they were. To make it the default for a type, choose **Get Info** on a file, pick EDX Quill under **Open with**, and click **Change All**.
-- **`.rbicrate` files** show the EDX Quill icon and open in EDX Quill with a double-click.
+- **`.rbicrate` files** can be opened in EDX Quill (right-click → **Open With**). If the [RBI Crate app](https://rbicrate.etworks.xyz/) is installed, double-clicking a crate opens it there.
 - Settings and recovery copies live in `~/Library/Application Support/EDX Quill` (see [Settings and files](Settings-and-Files)).
 
 ## Updating
