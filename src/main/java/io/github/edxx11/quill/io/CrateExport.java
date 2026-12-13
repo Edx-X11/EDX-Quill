@@ -1,138 +1,133 @@
 package io.github.edxx11.quill.io;
 
+import io.github.edxx11.quill.Main;
 import io.github.edxx11.quill.model.Doc;
+import xyz.etworks.rbicrate.CrateEntry;
+import xyz.etworks.rbicrate.CrateKind;
+import xyz.etworks.rbicrate.CrateManifest;
+import xyz.etworks.rbicrate.CratePacker;
+import xyz.etworks.rbicrate.CratePaths;
+import xyz.etworks.rbicrate.CrateReader;
+import xyz.etworks.rbicrate.VerificationReport;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HexFormat;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
-import java.util.zip.CRC32;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipInputStream;
-import java.util.zip.ZipOutputStream;
 
 /**
- * Packs a document into an RBI crate (.rbicrate), the archive format of rbi (https://github.com/Edx-X11/rbi):
- * a zip that starts with a stored {@code mimetype} entry, then the files, then {@code rbi-crate.json} with every
- * file's SHA-256. The crate holds the document three ways: .docx for Word, Quill JSON for full fidelity and .txt
- * for anything else. {@code rbi crate open} and double-clicking (once rbi is installed) both work on it.
+ * Packs a document into an RBI crate (.rbicrate, https://rbicrate.etworks.xyz/), the self-checking archive shared by
+ * RBI Crate, rbi and EDX Quill, written and checked by the {@code xyz.etworks.rbicrate} library. The crate is a
+ * {@code quill-doc} crate holding the document three ways: .docx for Word, Quill JSON for full fidelity (named as
+ * {@code meta.primaryFile}) and .txt for anything else, each with its SHA-256. The RBI Crate app shows its word count
+ * and can open it in EDX Quill; {@code rbi crate open} unpacks it. Crates EDX Quill made before (the earlier
+ * {@code application/vnd.rbi.crate} format) still open.
  */
 public final class CrateExport {
 
-    public static final String MEDIA_TYPE = "application/vnd.rbi.crate";
+    public static final String MEDIA_TYPE = CrateReader.MEDIA_TYPE;
     public static final String EXTENSION = ".rbicrate";
-    private static final long MAX_ENTRY = 256L * 1024 * 1024;
+    private static final int MAX_DOCUMENT = 256 * 1024 * 1024;
 
     private CrateExport() {
     }
 
+    /** Packs the document into a crate and writes it to {@code out}. */
     public static void write(Doc doc, String baseName, OutputStream out) throws IOException {
-        String base = safeName(baseName);
-        Map<String, byte[]> files = new LinkedHashMap<>();
-        ByteArrayOutputStream docx = new ByteArrayOutputStream();
-        DocxWriter.write(doc, docx);
-        files.put(base + ".docx", docx.toByteArray());
-        files.put(base + ".quill.json", QuillJson.write(doc).getBytes(StandardCharsets.UTF_8));
-        files.put(base + ".txt", TextIO.write(doc));
-
-        List<Map<String, Object>> manifest = new ArrayList<>();
-        try (ZipOutputStream zip = new ZipOutputStream(out)) {
-            zip.setComment("RBI crate made by EDX Quill: open it with rbi (https://edx-x11.github.io/rbi/) or EDX Quill");
-            byte[] type = MEDIA_TYPE.getBytes(StandardCharsets.US_ASCII);
-            ZipEntry mt = new ZipEntry("mimetype");
-            mt.setMethod(ZipEntry.STORED);
-            mt.setSize(type.length);
-            mt.setCompressedSize(type.length);
-            CRC32 crc = new CRC32();
-            crc.update(type);
-            mt.setCrc(crc.getValue());
-            zip.putNextEntry(mt);
-            zip.write(type);
-            zip.closeEntry();
-            for (var e : files.entrySet()) {
-                zip.putNextEntry(new ZipEntry("files/" + e.getKey()));
-                zip.write(e.getValue());
-                zip.closeEntry();
-                Map<String, Object> m = new LinkedHashMap<>();
-                m.put("path", e.getKey());
-                m.put("sha256", sha256(e.getValue()));
-                m.put("bytes", e.getValue().length);
-                m.put("world", null);
-                m.put("owner", null);
-                m.put("department", "baaboost");
-                m.put("tags", List.of("document", "edx-quill"));
-                m.put("notes", "");
-                manifest.add(m);
+        Path tmp = Files.createTempDirectory("edx-quill-crate");
+        try {
+            Path crate = tmp.resolve("crate" + EXTENSION);
+            pack(doc, baseName, crate);
+            Files.copy(crate, out);
+        } finally {
+            try (var walk = Files.walk(tmp)) {
+                for (Path p : walk.sorted(java.util.Comparator.reverseOrder()).toList()) Files.deleteIfExists(p);
             }
-            Map<String, Object> head = new LinkedHashMap<>();
-            head.put("format", "rbi-crate");
-            head.put("formatVersion", 2);
-            head.put("label", doc.meta().title().isBlank() ? base : doc.meta().title());
-            head.put("packedBy", "EDX Quill");
-            head.put("packedAt", Instant.now().toString());
-            head.put("files", manifest);
-            zip.putNextEntry(new ZipEntry("rbi-crate.json"));
-            zip.write(Json.write(head).getBytes(StandardCharsets.UTF_8));
-            zip.closeEntry();
         }
     }
 
-    /** True if these are the first bytes of an RBI crate. */
+    /** Packs the document straight into {@code target}: written to {@code target.tmp}, verified, then moved in place. */
+    public static void write(Doc doc, Path target) throws IOException {
+        String name = target.getFileName().toString();
+        if (name.toLowerCase(Locale.ROOT).endsWith(EXTENSION)) name = name.substring(0, name.length() - EXTENSION.length());
+        pack(doc, name, target);
+    }
+
+    private static void pack(Doc doc, String baseName, Path target) throws IOException {
+        String base = safeName(baseName);
+        ByteArrayOutputStream docx = new ByteArrayOutputStream();
+        DocxWriter.write(doc, docx);
+        String title = doc.meta().title().isBlank() ? base : doc.meta().title();
+        CratePacker p = CratePacker.create()
+                .kind(CrateKind.QUILL_DOC)
+                .name(title)
+                .tags(List.of("document", "edx-quill"))
+                .createdBy("EDX Quill", Main.VERSION, doc.meta().author().isBlank() ? null : doc.meta().author())
+                .addBytes(base + ".docx", docx.toByteArray())
+                .addBytes(base + ".quill.json", QuillJson.write(doc).getBytes(StandardCharsets.UTF_8))
+                .addBytes(base + ".txt", TextIO.write(doc))
+                .putMeta("primaryFile", "files/" + base + ".quill.json");
+        p.pack(target);
+    }
+
+    /** True if these are the first bytes of an RBI crate, in this format or the earlier one. */
     public static boolean looksLike(byte[] head) {
-        byte[] want = ("mimetype" + MEDIA_TYPE).getBytes(StandardCharsets.US_ASCII);
+        return startsWith(head, "mimetype" + MEDIA_TYPE) || startsWith(head, "mimetype" + CrateReader.LEGACY_MEDIA_TYPE);
+    }
+
+    private static boolean startsWith(byte[] head, String magic) {
+        byte[] want = magic.getBytes(StandardCharsets.US_ASCII);
         if (head.length < 30 + want.length || head[0] != 'P' || head[1] != 'K') return false;
         for (int i = 0; i < want.length; i++) if (head[30 + i] != want[i]) return false;
         return true;
     }
 
     /**
-     * Opens the document inside a crate: the Quill JSON if there is one, otherwise the first .docx, .doc, .txt or
-     * .json. Every file is checked against the manifest's SHA-256 first.
+     * Opens the document inside a crate: {@code meta.primaryFile} if it names one, otherwise the Quill JSON, then
+     * the first .docx, .doc, .txt or .json. The whole crate is checked first (every file's SHA-256 and size, missing
+     * and unlisted files), and a crate that fails isn't opened.
      */
     public static Doc read(InputStream in) throws IOException {
-        Map<String, byte[]> files = new LinkedHashMap<>();
-        Map<?, ?> manifest = null;
-        long total = 0;
-        try (ZipInputStream zip = new ZipInputStream(in)) {
-            ZipEntry e;
-            while ((e = zip.getNextEntry()) != null) {
-                byte[] data = zip.readNBytes((int) MAX_ENTRY + 1);
-                if (data.length > MAX_ENTRY || (total += data.length) > 4 * MAX_ENTRY) throw new IOException("This crate is too big to open safely.");
-                if (e.getName().equals("rbi-crate.json")) {
-                    manifest = Json.parse(new String(data, StandardCharsets.UTF_8)) instanceof Map<?, ?> m ? m : null;
-                } else if (e.getName().startsWith("files/") && !e.isDirectory()) {
-                    files.put(e.getName().substring(6), data);
-                }
+        Path tmp = Files.createTempFile("edx-quill-open", EXTENSION);
+        try {
+            try (OutputStream o = Files.newOutputStream(tmp)) {
+                in.transferTo(o);
             }
-        }
-        if (manifest == null || !"rbi-crate".equals(manifest.get("format"))) throw new IOException("This isn't an RBI crate (it has no manifest).");
-        Map<String, String> sums = new LinkedHashMap<>();
-        if (manifest.get("files") instanceof List<?> list) {
-            for (Object o : list) if (o instanceof Map<?, ?> m && m.get("path") instanceof String p && m.get("sha256") instanceof String s) sums.put(p, s);
-        }
-        String[] order = {".quill.json", ".docx", ".doc", ".txt", ".json"};
-        for (String ext : order) {
-            for (var f : files.entrySet()) {
-                if (!f.getKey().toLowerCase(Locale.ROOT).endsWith(ext)) continue;
-                String want = sums.get(f.getKey());
-                if (want == null || !want.equalsIgnoreCase(sha256(f.getValue()))) {
-                    throw new IOException(f.getKey() + " in this crate doesn't match its checksum: the crate was damaged or changed.");
+            try (CrateReader crate = CrateReader.open(tmp)) {
+                VerificationReport r = crate.report();
+                if (r.manifest() == null) throw new IOException("This isn't an RBI crate (it has no manifest).");
+                if (!r.isVerified()) {
+                    VerificationReport.Issue first = r.errors().get(0);
+                    throw new IOException("This crate failed its checks, so EDX Quill won't open it: " + first.code().title()
+                            + (first.path() == null ? "" : " (" + CratePaths.toRelative(first.path()) + ")")
+                            + ". It was damaged or changed after it was made.");
                 }
-                return Formats.read(f.getValue(), f.getKey());
+                CrateManifest m = r.manifest();
+                List<String> order = new ArrayList<>();
+                String primary = m.metaString("primaryFile");
+                if (primary != null && m.entry(primary) != null) order.add(primary);
+                for (String ext : new String[]{".quill.json", ".docx", ".doc", ".txt", ".json"}) {
+                    for (CrateEntry e : m.entries()) {
+                        if (e.path().toLowerCase(Locale.ROOT).endsWith(ext) && !order.contains(e.path())) order.add(e.path());
+                    }
+                }
+                if (order.isEmpty()) throw new IOException("This crate has no document EDX Quill can open (.docx, .doc, .txt or .json).");
+                String path = order.get(0);
+                if (m.entry(path).size() > MAX_DOCUMENT) throw new IOException("The document in this crate is too big to open safely.");
+                return Formats.read(crate.read(path, MAX_DOCUMENT), CratePaths.fileName(path));
             }
+        } finally {
+            Files.deleteIfExists(tmp);
         }
-        throw new IOException("This crate has no document EDX Quill can open (.docx, .doc, .txt or .json).");
     }
 
     static String safeName(String name) {
@@ -150,10 +145,4 @@ public final class CrateExport {
         }
     }
 
-    public static void write(Doc doc, Path target) throws IOException {
-        String name = target.getFileName().toString();
-        if (name.toLowerCase(Locale.ROOT).endsWith(EXTENSION)) name = name.substring(0, name.length() - EXTENSION.length());
-        String base = name;
-        Formats.atomicWrite(target, out -> write(doc, base, out));
-    }
 }

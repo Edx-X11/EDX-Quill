@@ -199,14 +199,14 @@
     <div class="split">
       <div>
         <p>Export to an <code>.rbicrate</code> and the document travels three ways at once: as .docx for Word, as EDX Quill JSON so nothing is lost, and as plain text for anything else. Every file is listed with its SHA-256, so damage or tampering is caught when it is opened.</p>
-        <p>Crates are the archive format of <a href="https://rbi.etworks.xyz/">rbi</a>, the RBIndustries command line. EDX Quill opens them, checks them and picks the best copy inside.</p>
+        <p>Crates are the self-checking archive format of <a href="https://rbicrate.etworks.xyz/">RBI Crate</a>, shared with <a href="https://rbi.etworks.xyz/">rbi</a>. EDX Quill opens them, checks them and picks the best copy inside; the RBI Crate app shows a word count and can open them back in EDX Quill.</p>
       </div>
       <pre class="crate" aria-label="What is inside a crate"><span class="dim">Harborlight build notes.rbicrate</span>
-  mimetype
+  mimetype         <span class="dim">application/x-rbicrate</span>
+  rbi-crate.json   <span class="dim">sha256 for each file</span>
   files/Harborlight build notes.docx
   files/Harborlight build notes.quill.json
-  files/Harborlight build notes.txt
-  rbi-crate.json   <span class="dim">sha256 for each file</span></pre>
+  files/Harborlight build notes.txt</pre>
     </div>
   </section>
 

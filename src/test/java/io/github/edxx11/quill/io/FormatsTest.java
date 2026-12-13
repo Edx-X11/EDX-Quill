@@ -105,14 +105,19 @@ class FormatsTest {
             ZipEntry e;
             while ((e = z.getNextEntry()) != null) entries.put(e.getName(), z.readAllBytes());
         }
-        assertEquals(List.of("mimetype", "files/Report.docx", "files/Report.quill.json", "files/Report.txt", "rbi-crate.json"),
+        assertEquals(List.of("mimetype", "rbi-crate.json", "files/Report.docx", "files/Report.quill.json", "files/Report.txt"),
                 List.copyOf(entries.keySet()));
+        assertEquals("mimetypeapplication/x-rbicrate", new String(bytes, 30, 30, StandardCharsets.US_ASCII));
         Map<?, ?> manifest = (Map<?, ?>) Json.parse(new String(entries.get("rbi-crate.json"), StandardCharsets.UTF_8));
-        assertEquals("rbi-crate", manifest.get("format"));
-        for (Object f : (List<?>) manifest.get("files")) {
+        assertEquals("1.0", manifest.get("specVersion"));
+        assertEquals("quill-doc", manifest.get("kind"));
+        assertEquals("files/Report.quill.json", ((Map<?, ?>) manifest.get("meta")).get("primaryFile"));
+        for (Object f : (List<?>) manifest.get("entries")) {
             Map<?, ?> m = (Map<?, ?>) f;
-            assertEquals(CrateExport.sha256(entries.get("files/" + m.get("path"))), m.get("sha256"));
+            assertEquals(CrateExport.sha256(entries.get((String) m.get("path"))), m.get("sha256"));
         }
+        // the RBI Crate library agrees it's a valid crate
+        assertTrue(xyz.etworks.rbicrate.CrateReader.verify(crate).isVerified());
         Formats.Opened back = Formats.open(crate);
         assertEquals(Formats.Kind.CRATE, back.kind());
         assertEquals(d, back.doc());
@@ -124,12 +129,59 @@ class FormatsTest {
         CrateExport.write(Samples.everything(), "x", out);
         byte[] b = out.toByteArray();
         // change one byte inside the stored mimetype-free part: rewrite the quill json entry's content
-        String s = new String(b, StandardCharsets.ISO_8859_1);
-        int at = s.indexOf("files/x.txt");
-        assertTrue(at > 0);
-        byte[] bad = b.clone();
-        bad[at + 40] ^= 0x55;
-        assertThrows(IOException.class, () -> CrateExport.read(new ByteArrayInputStream(bad)));
+        // rewrite the crate with one changed byte in the .quill.json copy, the one EDX Quill opens
+        ByteArrayOutputStream rewritten = new ByteArrayOutputStream();
+        try (ZipInputStream in = new ZipInputStream(new ByteArrayInputStream(b)); java.util.zip.ZipOutputStream o = new java.util.zip.ZipOutputStream(rewritten)) {
+            ZipEntry e;
+            while ((e = in.getNextEntry()) != null) {
+                byte[] data = in.readAllBytes();
+                if (e.getName().endsWith(".quill.json")) data[10] ^= 0x01;
+                ZipEntry copy = new ZipEntry(e.getName());
+                if (e.getName().equals("mimetype")) {
+                    copy.setMethod(ZipEntry.STORED);
+                    copy.setSize(data.length);
+                    copy.setCompressedSize(data.length);
+                    java.util.zip.CRC32 c = new java.util.zip.CRC32();
+                    c.update(data);
+                    copy.setCrc(c.getValue());
+                }
+                o.putNextEntry(copy);
+                o.write(data);
+                o.closeEntry();
+            }
+        }
+        IOException ex = assertThrows(IOException.class, () -> CrateExport.read(new ByteArrayInputStream(rewritten.toByteArray())));
+        assertTrue(ex.getMessage().contains("failed its checks"), ex.getMessage());
+    }
+
+    @Test
+    void cratesFromEarlierVersionsStillOpen() throws IOException {
+        // what EDX Quill wrote before: application/vnd.rbi.crate and an "rbi-crate" format 2 manifest
+        byte[] json = QuillJson.write(Samples.everything()).getBytes(StandardCharsets.UTF_8);
+        ByteArrayOutputStream old = new ByteArrayOutputStream();
+        try (java.util.zip.ZipOutputStream z = new java.util.zip.ZipOutputStream(old)) {
+            byte[] type = "application/vnd.rbi.crate".getBytes(StandardCharsets.US_ASCII);
+            ZipEntry mt = new ZipEntry("mimetype");
+            mt.setMethod(ZipEntry.STORED);
+            mt.setSize(type.length);
+            mt.setCompressedSize(type.length);
+            java.util.zip.CRC32 c = new java.util.zip.CRC32();
+            c.update(type);
+            mt.setCrc(c.getValue());
+            z.putNextEntry(mt);
+            z.write(type);
+            z.closeEntry();
+            z.putNextEntry(new ZipEntry("files/Old.quill.json"));
+            z.write(json);
+            z.closeEntry();
+            z.putNextEntry(new ZipEntry("rbi-crate.json"));
+            z.write(("{\"format\":\"rbi-crate\",\"formatVersion\":2,\"label\":\"Old\",\"packedBy\":\"EDX Quill\",\"packedAt\":\"2026-12-01T10:00:00Z\","
+                    + "\"files\":[{\"path\":\"Old.quill.json\",\"sha256\":\"" + CrateExport.sha256(json) + "\",\"bytes\":" + json.length + "}]}")
+                    .getBytes(StandardCharsets.UTF_8));
+            z.closeEntry();
+        }
+        assertTrue(CrateExport.looksLike(old.toByteArray()));
+        assertEquals(Samples.everything(), CrateExport.read(new ByteArrayInputStream(old.toByteArray())));
     }
 
     @Test

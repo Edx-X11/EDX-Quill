@@ -3,7 +3,8 @@
 
 jpackage's own file associations claim .docx and friends as if EDX Quill invented them. Instead, this lists
 EDX Quill as *one* app that can open Word, RTF, text and JSON files (Finder: Open With), without taking over
-the file types from Word or Pages, and declares the .rbicrate type, which EDX Quill does own.
+the file types from Word or Pages. RBI crates are the same: the type belongs to the RBI Crate app
+(xyz.etworks.rbicrate), so EDX Quill imports it and offers to open crates without claiming them.
 
 Usage: info_plist.py "EDX Quill.app" VERSION
 """
@@ -35,19 +36,19 @@ info["CFBundleDocumentTypes"] = [
     opens("Rich Text document", ["public.rtf"], ["rtf"]),
     opens("Plain text", ["public.plain-text"], ["txt", "text"]),
     opens("JSON", ["public.json"], ["json"]),
-    {**opens("RBI crate", ["io.github.edxx11.rbi.crate"], ["rbicrate"], rank="Default"), "CFBundleTypeRole": "Viewer"},
+    {**opens("RBI crate", ["xyz.etworks.rbicrate"], ["rbicrate"]), "CFBundleTypeRole": "Viewer"},
 ]
-info["UTExportedTypeDeclarations"] = [{
-    "UTTypeIdentifier": "io.github.edxx11.rbi.crate",
+# imported, not exported: RBI Crate (rbicrate.etworks.xyz) declares the type; this lets Finder know it even without it
+info["UTImportedTypeDeclarations"] = [{
+    "UTTypeIdentifier": "xyz.etworks.rbicrate",
     "UTTypeDescription": "RBI crate",
     "UTTypeConformsTo": ["public.zip-archive", "public.data"],
-    "UTTypeIconFile": "EDX Quill.icns",
     "UTTypeTagSpecification": {
         "public.filename-extension": ["rbicrate"],
-        "public.mime-type": ["application/vnd.rbi.crate"],
+        "public.mime-type": ["application/x-rbicrate", "application/vnd.rbi.crate"],
     },
 }]
-info.pop("UTImportedTypeDeclarations", None)
+info.pop("UTExportedTypeDeclarations", None)
 
 # The version people see (jpackage needs a first number above zero, so test builds use a stand-in there)
 info["CFBundleShortVersionString"] = version

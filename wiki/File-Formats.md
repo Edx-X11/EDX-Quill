@@ -94,8 +94,8 @@ To send a document back to Google Docs, upload the `.docx` to Google Drive: Goog
 
 ## RBI crates
 
-**File → Export → RBI crate** packs the document into an `.rbicrate`, the archive format of [rbi](https://github.com/Edx-X11/rbi). The crate holds the document three ways (`.docx`, EDX Quill JSON and `.txt`), and its manifest lists each file's SHA-256 so damage or tampering is caught.
+**File → Export → RBI crate** packs the document into an `.rbicrate`, the self-checking archive format of [RBI Crate](https://rbicrate.etworks.xyz/), shared with [rbi](https://github.com/Edx-X11/rbi). The crate holds the document three ways (`.docx`, EDX Quill JSON and `.txt`), and its manifest lists each file's SHA-256 so damage or tampering is caught.
 
 - Opening a crate in EDX Quill checks every checksum, then opens the best copy inside.
 - The [RBI crates](RBI-Crates) page shows the layout inside a crate and its `rbi-crate.json`.
-- With rbi installed, `rbi crate open Report.rbicrate` shows what's inside, and double-clicking a crate does the same.
+- The [RBI Crate app](https://rbicrate.etworks.xyz/) shows what's inside and whether it checks out, and can open it back in EDX Quill; with rbi installed, `rbi crate open Report.rbicrate` does the same in a terminal.
