@@ -1,6 +1,6 @@
 # RBI crates
 
-An **RBI crate** (`.rbicrate`) is a packed, checked bundle of files from the [RBIndustries tools](https://edx-x11.github.io/rbi/). EDX Quill exports a document as a crate holding three copies of it, so whoever receives it can open it however suits them, and can tell it arrived exactly as it was sent.
+An **RBI crate** (`.rbicrate`) is a packed, checked bundle of files from the [RBIndustries tools](https://rbi.etworks.xyz/). EDX Quill exports a document as a crate holding three copies of it, so whoever receives it can open it however suits them, and can tell it arrived exactly as it was sent.
 
 ## Making one
 
