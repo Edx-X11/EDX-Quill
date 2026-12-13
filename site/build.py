@@ -63,8 +63,9 @@ def jsonld(info, release_page):
     data = {
         "@context": "https://schema.org",
         "@type": "SoftwareApplication",
+        "@id": SITE + "#app",
         "name": "EDX Quill",
-        "alternateName": "EDX-Quill",
+        "alternateName": ["EDX-Quill", "E_DX Quill"],
         "description": "A free, open-source document editor for Windows, macOS and Linux that opens Word files "
                        "(.docx and .doc) and Google Docs, and exports PDF, HTML and Markdown.",
         "url": SITE,
@@ -77,8 +78,14 @@ def jsonld(info, release_page):
         "downloadUrl": release_page,
         "screenshot": SITE + "static/img/night.jpg",
         "image": SITE + "static/img/icon-256.png",
-        "author": {"@type": "Person", "name": "Maddie/Matta", "alternateName": "E_DX", "url": "https://maddie.etworks.xyz/",
-                   "sameAs": ["https://github.com/Edx-X11", "https://orcid.org/0009-0005-7074-9329"]},
+        # one stable id per app and one shared person across every etworks.xyz site, so search engines tie
+        # "EDX Quill" to its maker and keep it apart from similarly named products
+        "author": {"@type": "Person", "@id": "https://maddie.etworks.xyz/#me", "name": "Maddie/Matta",
+                   "alternateName": ["E_DX", "Edx-X11", "Maddie", "Matta"], "url": "https://maddie.etworks.xyz/",
+                   "sameAs": ["https://github.com/Edx-X11", "https://etworks.xyz/"]},
+        "creator": {"@id": "https://maddie.etworks.xyz/#me"},
+        "publisher": {"@id": "https://maddie.etworks.xyz/#me"},
+        "disambiguatingDescription": "EDX Quill is a desktop document editor for Windows, macOS and Linux, made by Maddie/Matta (E_DX) in Glasgow.",
         "sameAs": ["https://github.com/Edx-X11/EDX-Quill"],
     }
     if info:
