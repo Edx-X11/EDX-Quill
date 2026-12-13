@@ -66,7 +66,7 @@ public final class CrateExport {
         String base = safeName(baseName);
         ByteArrayOutputStream docx = new ByteArrayOutputStream();
         DocxWriter.write(doc, docx);
-        String title = doc.meta().title().isBlank() ? base : doc.meta().title();
+        String title = !doc.meta().title().isBlank() ? doc.meta().title() : displayName(baseName, base);
         CratePacker p = CratePacker.create()
                 .kind(CrateKind.QUILL_DOC)
                 .name(title)
@@ -82,6 +82,22 @@ public final class CrateExport {
     /** True if these are the first bytes of an RBI crate, in this format or the earlier one. */
     public static boolean looksLike(byte[] head) {
         return startsWith(head, "mimetype" + MEDIA_TYPE) || startsWith(head, "mimetype" + CrateReader.LEGACY_MEDIA_TYPE);
+    }
+
+    /**
+     * True if this is a zip with an {@code rbi-crate.json} at its root: a crate, even if its header is missing or
+     * damaged, so it must be verified rather than opened as a plain zip.
+     */
+    public static boolean holdsManifest(byte[] data) {
+        if (data.length < 4 || data[0] != 'P' || data[1] != 'K' || data[2] != 3 || data[3] != 4) return false;
+        try (java.util.zip.ZipInputStream z = new java.util.zip.ZipInputStream(new java.io.ByteArrayInputStream(data), StandardCharsets.UTF_8)) {
+            for (java.util.zip.ZipEntry e; (e = z.getNextEntry()) != null; ) {
+                if (e.getName().equals(CrateManifest.FILE_NAME)) return true;
+            }
+        } catch (IOException | IllegalArgumentException e) {
+            return false;
+        }
+        return false;
     }
 
     private static boolean startsWith(byte[] head, String magic) {
@@ -102,9 +118,20 @@ public final class CrateExport {
             try (OutputStream o = Files.newOutputStream(tmp)) {
                 in.transferTo(o);
             }
-            try (CrateReader crate = CrateReader.open(tmp)) {
+            CrateReader opened;
+            try {
+                opened = CrateReader.open(tmp);
+            } catch (IOException e) {
+                throw new IOException("This crate is damaged: it isn't a readable ZIP archive.", e);
+            }
+            try (CrateReader crate = opened) {
                 VerificationReport r = crate.report();
-                if (r.manifest() == null) throw new IOException("This isn't an RBI crate (it has no manifest).");
+                if (r.manifest() == null) {
+                    VerificationReport.Issue why = r.errors().isEmpty() ? null : r.errors().get(0);
+                    throw new IOException(why == null || why.code() == VerificationReport.Code.MANIFEST_MISSING
+                            ? "This isn't an RBI crate (it has no rbi-crate.json)."
+                            : "This crate's manifest is broken, so EDX Quill won't open it: " + why.message() + ".");
+                }
                 if (!r.isVerified()) {
                     VerificationReport.Issue first = r.errors().get(0);
                     throw new IOException("This crate failed its checks, so EDX Quill won't open it: " + first.code().title()
@@ -128,6 +155,13 @@ public final class CrateExport {
         } finally {
             Files.deleteIfExists(tmp);
         }
+    }
+
+    /** The crate's human-readable name when the document has no title: the file name as typed, minus its extension. */
+    static String displayName(String baseName, String fallback) {
+        String n = baseName == null ? "" : baseName.replaceAll("\\p{Cntrl}", "").strip();
+        if (n.toLowerCase(Locale.ROOT).endsWith(".docx")) n = n.substring(0, n.length() - 5);
+        return n.isEmpty() ? fallback : n;
     }
 
     static String safeName(String name) {
