@@ -21,6 +21,7 @@ public final class Formats {
     /** The file types EDX Quill knows. */
     public enum Kind {
         DOCX("Word document", ".docx", true),
+        ODT("OpenDocument text", ".odt", true),
         DOC("Word 97–2003 document", ".doc", false),
         TXT("Plain text", ".txt", true),
         JSON("JSON", ".json", true),
@@ -52,6 +53,7 @@ public final class Formats {
             String n = fileName.toLowerCase(Locale.ROOT);
             if (n.endsWith(".docx") || n.endsWith(".docm") || n.endsWith(".dotx")) return DOCX;
             if (n.endsWith(".doc") || n.endsWith(".dot") || n.endsWith(".rtf")) return DOC;
+            if (n.endsWith(".odt") || n.endsWith(".ott") || n.endsWith(".fodt")) return ODT;
             if (n.endsWith(".json")) return JSON;
             if (n.endsWith(".rbicrate")) return CRATE;
             if (n.endsWith(".pdf")) return PDF;
@@ -83,6 +85,7 @@ public final class Formats {
     /** What a file really is: the contents win over the name (a .doc that is really a .docx still opens). */
     public static Kind sniff(byte[] data, String name) {
         if (CrateExport.looksLike(data)) return Kind.CRATE;
+        if (OdtReader.looksLike(data)) return Kind.ODT;
         // Anything that claims to be a crate is checked as one, so a crate whose header was damaged or removed (or an
         // older unsigned one) is verified instead of being read as a plain zip with nothing checked.
         if (Kind.byName(name) == Kind.CRATE || CrateExport.holdsManifest(data)) return Kind.CRATE;
@@ -95,7 +98,7 @@ public final class Formats {
         Kind byName = Kind.byName(name);
         if (byName == Kind.HTML || byName == Kind.GOOGLE) return byName;
         if (byName == Kind.MARKDOWN) return Kind.TXT;   // a .md opens and saves as the text it is
-        return byName == Kind.DOCX || byName == Kind.CRATE || !byName.opens() ? Kind.TXT : byName;
+        return byName == Kind.DOCX || byName == Kind.ODT || byName == Kind.CRATE || !byName.opens() ? Kind.TXT : byName;
     }
 
     static Doc read(byte[] data, String name) throws IOException {
@@ -112,6 +115,7 @@ public final class Formats {
                     if (!isWordZip(data)) throw new IOException("This zip file has no document EDX Quill can open (.docx, .doc, .txt or EDX Quill JSON).");
                     yield DocxReader.read(new ByteArrayInputStream(data));
                 }
+                case ODT -> OdtReader.read(data);
                 case HTML -> HtmlText.read(data);
                 case MARKDOWN -> TextIO.read(data);
                 case GOOGLE -> {
@@ -140,6 +144,7 @@ public final class Formats {
     public static void save(Doc doc, Path file, Kind kind) throws IOException {
         switch (kind) {
             case DOCX -> atomicWrite(file, out -> DocxWriter.write(doc, out));
+            case ODT -> atomicWrite(file, out -> OdtWriter.write(doc, out));
             case TXT -> atomicWrite(file, out -> out.write(TextIO.write(doc)));
             case JSON -> atomicWrite(file, out -> out.write(QuillJson.write(doc).getBytes(StandardCharsets.UTF_8)));
             case CRATE -> CrateExport.write(doc, file);

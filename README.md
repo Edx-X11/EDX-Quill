@@ -3,7 +3,7 @@
 <h1 align="center">EDX Quill</h1>
 
 <p align="center">A document editor for Windows, Mac and Linux, themed with <a href="https://github.com/Edx-X11/E_DX-Rose">E_DX Rose</a>.<br>
-Opens Word documents (.docx and the old .doc), Google Docs, web pages, text and JSON. Saves Word, text and JSON, and exports PDF, web pages, Markdown, zip and tar archives, and <a href="https://rbicrate.etworks.xyz/">RBI crates</a>.</p>
+Opens and saves Word (.docx) and OpenDocument (.odt) files, with pictures, footnotes, comments, spell check and cloud backup. Also opens old .doc files, Google Docs, web pages, text and JSON, and exports PDF, web pages, Markdown, zip and tar archives, and <a href="https://rbicrate.etworks.xyz/">RBI crates</a>.</p>
 
 <p align="center">
 <a href="https://github.com/Edx-X11/EDX-Quill/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/Edx-X11/EDX-Quill?style=for-the-badge&labelColor=160c12&color=e7a3ad&label=download"></a>
@@ -38,16 +38,21 @@ Every release lists a `SHA256SUMS` file to check downloads with. Windows and mac
 
 ## What it does
 
-- **Opens** `.docx`, `.doc` (Word 97–2003, plus RTF and web pages saved with a `.doc` name), `.rtf`, `.html`, `.txt`, `.md` and `.json`, the documents inside `.rbicrate` files and its own `.zip` archives, and **Google Docs** from a shared link or a `.gdoc` file.
-- **Saves** `.docx` (opens in Word, LibreOffice and Google Docs), `.txt` and `.json`. It tells you before plain text would drop formatting.
+- **Opens** `.docx`, `.odt`, `.doc` (Word 97–2003, plus RTF and web pages saved with a `.doc` name), `.rtf`, `.html`, `.txt`, `.md` and `.json`, the documents inside `.rbicrate` files and its own `.zip` archives, and **Google Docs** from a shared link or a `.gdoc` file.
+- **Saves** `.docx` (opens in Word, LibreOffice and Google Docs), `.odt` (LibreOffice's own format), `.txt` and `.json`. It tells you before plain text would drop formatting.
 - **Exports** a **PDF** laid out as it prints (searchable text, clickable links, heading bookmarks), a **web page**, **Markdown**, and **`.zip`** or **`.tar.gz`** archives holding the document five ways.
 - **Exports** to an [RBI crate](https://rbicrate.etworks.xyz/): the document as `.docx`, EDX Quill JSON and `.txt`, each with a SHA-256 checksum. The RBI Crate app, its in-browser verifier and `rbi crate open` all check and open it.
+- **Holds pictures**: insert, paste or drop PNG, JPEG, GIF, BMP and TIFF files, drag a corner to resize them, and give them a description.
+- **Does the paperwork**: footnotes, comments, a table of contents with page numbers, headers and footers, checklists, line spacing and indents, text colour and highlighting, portrait or landscape on eight paper sizes, and templates to start from.
+- **Has real tables**: formatted text and pictures in every cell, heading rows, cell colours, sorting, and columns you drag to size.
+- **Checks your spelling** as you type, British or American, and uses any Hunspell dictionaries already on your computer.
+- **Backs up to the cloud**: each save can put a dated copy in your Google Drive, OneDrive, Dropbox or iCloud Drive folder, and **File → Version history** brings back any earlier version. See [Backup and cloud](https://github.com/Edx-X11/EDX-Quill/wiki/Backup-and-Cloud).
 - **Zooms like Word**: `Ctrl` + mouse wheel, or the zoom corner's slider, set sizes and page fitting.
 - **Writes** with title, three heading levels, quotes, code blocks, bulleted and numbered lists (nested, with Tab), bold, italic, underline, strikethrough, inline code, fonts and sizes, links, tables, page breaks, and four alignments.
 - **Helps you find your way**: an outline of your headings, find and replace (match case, whole words, regex), a command palette (`Ctrl+Shift+P`) and Word's keyboard shortcuts.
 - **Keeps your work safe**: saves never half-write a file, and unsaved work is kept every 30 seconds and offered back if EDX Quill or the computer stops unexpectedly.
 - **Keeps itself up to date**: new versions download in the background, are checked against their SHA-256, and install when you close EDX Quill. It asks first, or not, as you choose in **Help → Updates**.
-- **Respects your privacy**: no account, no tracking. The only network requests are the once-a-day update check and the update downloads, and you can switch both off.
+- **Respects your privacy**: no account needed, no tracking. EDX Quill goes online for the once-a-day update check and update downloads, which you can switch off, and for a cloud account only if you connect one yourself.
 - **Looks after your eyes**: dark (E_DX Rose) or light (Rose Dawn), matching your computer's setting unless you pick one in **View → Theme**; Night paper or White paper (`Ctrl+Shift+T`); zoom from 50% to 300%, and pages the real size of A4 or Letter with markers where each printed page starts.
 
 Typing `#`, `##`, `###`, `-`, `1.` or `>` and a space at the start of a line makes a heading, list or quote, like Markdown. Ctrl+click opens a link.
@@ -67,7 +72,7 @@ The [Command line](https://github.com/Edx-X11/EDX-Quill/wiki/Command-Line) page 
 
 ## How well does it handle Word files?
 
-Text, paragraphs, headings, lists, fonts and sizes, bold/italic/underline/strikethrough, alignment, links, tables and page breaks come through both ways. Pictures show as `[image]`, and headers, footers, footnotes, comments, tracked changes and text colours aren't kept. The [File formats](https://github.com/Edx-X11/EDX-Quill/wiki/File-Formats) page has the details for every format.
+Text, styles, lists, fonts, sizes and colours, spacing and indents, pictures, footnotes, comments, links, tables, page breaks, headers and footers come through both ways. Tracked changes open as if accepted; merged table cells open unmerged; columns, text boxes, charts and equations aren't kept. The [File formats](https://github.com/Edx-X11/EDX-Quill/wiki/File-Formats) page has the details for every format.
 
 ## Building it yourself
 

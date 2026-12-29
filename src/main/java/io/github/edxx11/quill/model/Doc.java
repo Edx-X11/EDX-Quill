@@ -25,23 +25,79 @@ public record Doc(Meta meta, List<Block> body) {
 
     /** Page size names Word understands; sizes are in twentieths of a point. */
     public enum PageSize {
-        A4(11906, 16838), LETTER(12240, 15840);
+        A4("A4 (210 × 297 mm)", 11906, 16838), LETTER("Letter (8.5 × 11 in)", 12240, 15840),
+        A3("A3 (297 × 420 mm)", 16838, 23811), A5("A5 (148 × 210 mm)", 8391, 11906),
+        B5("B5 (176 × 250 mm)", 9978, 14173), LEGAL("Legal (8.5 × 14 in)", 12240, 20160),
+        TABLOID("Tabloid (11 × 17 in)", 15840, 24480), EXECUTIVE("Executive (7.25 × 10.5 in)", 10440, 15120);
+
+        public final String label;
 
         public final int widthTwips;
         public final int heightTwips;
 
-        PageSize(int w, int h) {
+        PageSize(String label, int w, int h) {
+            this.label = label;
             widthTwips = w;
             heightTwips = h;
+        }
+
+        /** The size nearest to {@code w} by {@code h} twips, whichever way round. */
+        public static PageSize nearest(int w, int h) {
+            int a = Math.min(w, h);
+            int b = Math.max(w, h);
+            PageSize best = A4;
+            long least = Long.MAX_VALUE;
+            for (PageSize s : values()) {
+                long d = Math.abs((long) s.widthTwips - a) + Math.abs((long) s.heightTwips - b);
+                if (d < least) {
+                    least = d;
+                    best = s;
+                }
+            }
+            return best;
+        }
+    }
+
+    /**
+     * How the page is laid out beyond its size.
+     *
+     * @param top    top margin in twips, or -1 for the same as {@link Meta#marginTwips}; likewise right and bottom
+     * @param header text at the top of every page. Tabs split it into left, centre and right; {page}, {pages},
+     *               {title} and {date} are filled in
+     * @param footer the same, at the foot of every page
+     */
+    public record Page(boolean landscape, int top, int right, int bottom, String header, String footer) {
+        /** Page numbers in the middle of the foot. */
+        public static final String PAGE_NUMBERS = "\t{page}";
+        public static final Page DEFAULT = new Page(false, -1, -1, -1, "", PAGE_NUMBERS);
+
+        public Page {
+            top = margin(top);
+            right = margin(right);
+            bottom = margin(bottom);
+            header = line(header);
+            footer = line(footer);
+        }
+
+        private static int margin(int m) {
+            return m < 0 ? -1 : Math.min(5760, m);
+        }
+
+        private static String line(String s) {
+            if (s == null) return "";
+            String t = s.replace("\r", "").replace('\n', ' ');
+            while (t.endsWith("\t")) t = t.substring(0, t.length() - 1);
+            return t.isBlank() ? "" : t;
         }
     }
 
     /**
      * Document settings.
      *
-     * @param marginTwips all four page margins, in twentieths of a point (1440 = one inch)
+     * @param marginTwips the left margin (and the others, unless {@code page} says otherwise), in twentieths of a
+     *                    point (1440 = one inch)
      */
-    public record Meta(String title, String author, PageSize pageSize, int marginTwips) {
+    public record Meta(String title, String author, PageSize pageSize, int marginTwips, Page page) {
         public static final Meta DEFAULT = new Meta("", "", PageSize.A4, 1440);
 
         public Meta {
@@ -49,11 +105,73 @@ public record Doc(Meta meta, List<Block> body) {
             author = author == null ? "" : author;
             pageSize = pageSize == null ? PageSize.A4 : pageSize;
             marginTwips = Math.max(0, Math.min(5760, marginTwips));
+            page = page == null ? Page.DEFAULT : page;
+            // a margin that's the same as the left one needs no saying
+            if (page.top() == marginTwips || page.right() == marginTwips || page.bottom() == marginTwips) {
+                page = new Page(page.landscape(), page.top() == marginTwips ? -1 : page.top(), page.right() == marginTwips ? -1 : page.right(),
+                        page.bottom() == marginTwips ? -1 : page.bottom(), page.header(), page.footer());
+            }
+        }
+
+        public Meta(String title, String author, PageSize pageSize, int marginTwips) {
+            this(title, author, pageSize, marginTwips, Page.DEFAULT);
         }
 
         public Meta withTitle(String t) {
-            return new Meta(t, author, pageSize, marginTwips);
+            return new Meta(t, author, pageSize, marginTwips, page);
         }
+
+        public Meta withPage(Page p) {
+            return new Meta(title, author, pageSize, marginTwips, p);
+        }
+
+        public int widthTwips() {
+            return page.landscape() ? pageSize.heightTwips : pageSize.widthTwips;
+        }
+
+        public int heightTwips() {
+            return page.landscape() ? pageSize.widthTwips : pageSize.heightTwips;
+        }
+
+        public int top() {
+            return page.top() < 0 ? marginTwips : page.top();
+        }
+
+        public int right() {
+            return page.right() < 0 ? marginTwips : page.right();
+        }
+
+        public int bottom() {
+            return page.bottom() < 0 ? marginTwips : page.bottom();
+        }
+    }
+
+    /** Header or footer text for one page, split into left, centre and right. */
+    public static String[] pageLine(String line, Meta meta, String pageNo, String pages) {
+        String[] parts = line.split("\t", 3);
+        String[] out = {"", "", ""};
+        for (int i = 0; i < parts.length; i++) {
+            out[i] = parts[i].replace("{pages}", pages).replace("{page}", pageNo).replace("{title}", meta.title())
+                    .replace("{date}", java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.LONG)));
+        }
+        return out;
+    }
+
+    /** Every paragraph in the document, those in table cells too, in order. */
+    public List<Block.Para> paragraphs() {
+        List<Block.Para> out = new ArrayList<>();
+        for (Block b : body) {
+            if (b instanceof Block.Para p) out.add(p);
+            else if (b instanceof Block.Table t) for (var row : t.rows()) for (var cell : row) out.addAll(cell);
+        }
+        return out;
+    }
+
+    /** The headings (with the title left out), as {level, text}: what a table of contents lists. */
+    public List<Block.Para> headings() {
+        List<Block.Para> out = new ArrayList<>();
+        for (Block b : body) if (b instanceof Block.Para p && p.style().outlineLevel() > 0 && !p.text().isBlank()) out.add(p);
+        return out;
     }
 
     /** Every paragraph's text, one per line, with table cells separated by tabs. */
@@ -70,6 +188,10 @@ public record Doc(Meta meta, List<Block> body) {
                     }
                 }
                 case Block.PageBreak pb -> sb.append('\f').append('\n');
+                case Block.Rule r -> sb.append("----------\n");
+                case Block.Contents c -> {
+                    for (Block.Para h : headings()) sb.append("  ".repeat(h.style().outlineLevel() - 1)).append(h.text()).append('\n');
+                }
             }
         }
         return sb.toString();

@@ -2,9 +2,13 @@
 
 ## What EDX Quill sends
 
-Nothing about you or your documents. There's no account, no analytics and no crash reporting.
+Nothing, unless you ask it to. There's no account to make, no analytics and no crash reporting.
 
-The only network traffic is for updates:
+**Backups** go only where you tick a place in **File → Backup and cloud**. Copies in a synced folder are uploaded by that service's own app. If you connect Google Drive, OneDrive or Dropbox directly, EDX Quill talks to that service alone, can only reach the folder it makes there, and keeps the sign-in in a file on your computer that only your account can read. It never sees your password.
+
+Opening a Google Docs link downloads that document from Google.
+
+The other network traffic is for updates:
 
 - **The check**: once a day at most, when you open a window, EDX Quill asks GitHub for the newest EDX Quill release (`api.github.com/repos/Edx-X11/EDX-Quill/releases/latest`). GitHub sees what any web request shows (your IP address, and that it's EDX Quill asking), the same as visiting the releases page.
 - **The download**, if you've chosen to have updates installed: the one file for your kind of install, and the release's `SHA256SUMS`, both from GitHub.

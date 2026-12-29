@@ -3,6 +3,7 @@
 | Format | Opens | Saves | Notes |
 |---|---|---|---|
 | Word document (`.docx`) | Yes | Yes | The main format. Opens in Word 2007 and later, LibreOffice, Google Docs and Pages. |
+| OpenDocument (`.odt`) | Yes | Yes | LibreOffice's and OpenOffice's own format. `.ott` templates and flat `.fodt` files open too. |
 | Word 97–2003 (`.doc`) | Yes | No | **Save** makes a `.docx` copy; the `.doc` is never changed. |
 | Rich Text (`.rtf`) | Yes | No | Also `.doc` files that are really RTF. |
 | Plain text (`.txt`) | Yes | Yes | UTF-8. Opening also understands UTF-16 and older Windows text. |
@@ -19,7 +20,7 @@ EDX Quill looks at what's inside a file, not just its name, so a `.doc` that is 
 
 ## What survives
 
-| | `.docx` | `.doc` | `.rtf` | `.txt` | Quill JSON | PDF | `.html` | `.md` |
+| | `.docx` and `.odt` | `.doc` | `.rtf` | `.txt` | Quill JSON | PDF | `.html` | `.md` |
 |---|---|---|---|---|---|---|---|---|
 | Text and paragraphs | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Title and headings | ✓ | ✓ | ✓ | | ✓ | ✓ | ✓ | ✓ |
@@ -30,13 +31,23 @@ EDX Quill looks at what's inside a file, not just its name, so a `.doc` that is 
 | Inline code | ✓ | ✓ | | | ✓ | ✓ | ✓ | ✓ |
 | Fonts and sizes chosen by hand | ✓ | ✓ | sizes | | ✓ | ✓ | ✓ | |
 | Alignment | ✓ | ✓ | ✓ | | ✓ | ✓ | ✓ | |
+| Text colour and highlight | ✓ | | | | ✓ | ✓ | ✓ | highlight |
+| Superscript and subscript | ✓ | | | | ✓ | ✓ | ✓ | as HTML |
+| Line spacing, space around paragraphs, indents | ✓ | | | | ✓ | ✓ | ✓ | |
+| Checklists | ✓ | | | | ✓ | ✓ | ✓ | ✓ |
+| Pictures | ✓ | | | description | ✓ | ✓ | inside the file | inside the file |
+| Footnotes | ✓ | | | listed at the end | ✓ | foot of the page | ✓ | ✓ |
+| Comments | ✓ | | | | ✓ | | | |
+| Table of contents | ✓ | | | as text | ✓ | ✓ | links | links |
 | Links | ✓ | | | | ✓ | clickable | ✓ | ✓ |
 | Tables | ✓ | ✓ | ✓ | as tab-separated lines | ✓ | ✓ | ✓ | ✓ |
 | Page breaks | ✓ | ✓ | ✓ | as a form feed | ✓ | new pages | when printed | as `---` |
 | Title and author | ✓ | title | | | ✓ | ✓ | ✓ | |
-| Page size (A4/Letter) and margins | ✓ | | | | ✓ | ✓ | | |
+| Table heading row, column widths, cell colours | ✓ | | | | ✓ | ✓ | ✓ | |
+| Paper size, direction and margins | ✓ | | | | ✓ | ✓ | | |
+| Header and footer | ✓ | | | | ✓ | ✓ | | |
 
-**Not kept yet:** pictures (they show as `[image]`), headers and footers, footnotes and endnotes, comments, tracked changes (the document opens as it would look with changes accepted), text colours and highlighting, columns, and text boxes. Field codes show their last result, so a table of contents shows as text.
+**Not kept yet:** tracked changes (the document opens as it would look with changes accepted), columns, text boxes (their words are kept), charts, equations, and merged table cells (they open as separate cells). Endnotes become footnotes. A different header on the first page, or in each section, becomes one header for the whole document. Pictures in formats EDX Quill can't draw (EMF, WMF, SVG) show as a labelled box and are saved again untouched. Footnotes inside table cells are kept in the file but don't print at the foot of the page.
 
 Saving to `.txt` warns you first if the document has formatting that plain text can't hold.
 
@@ -63,7 +74,7 @@ Saving to `.txt` warns you first if the document has formatting that plain text 
 
 ## PDF
 
-**File → Export → PDF** saves the document exactly as it prints: the paper size and margins from **File → Document settings**, white paper, page breaks starting new pages, and page numbers. Inside:
+**File → Export → PDF** saves the document exactly as it prints: the paper size and margins from **File → Page setup**, white paper, page breaks starting new pages, and page numbers. Inside:
 
 - Each page is a sharp picture of the printed page (192 dpi), so every font, list marker and table looks the same as in EDX Quill, whichever fonts the reader has.
 - The text is laid invisibly over each page, so you can search the PDF, select and copy text, and screen readers and search engines can read it. (Characters outside Western European ones show in the picture but copy as `?`.)

@@ -3,7 +3,9 @@ package io.github.edxx11.quill.ui;
 import io.github.edxx11.quill.model.Align;
 import io.github.edxx11.quill.model.Block;
 import io.github.edxx11.quill.model.Doc;
+import io.github.edxx11.quill.model.Inline;
 import io.github.edxx11.quill.model.Mark;
+import io.github.edxx11.quill.model.ParaFormat;
 import io.github.edxx11.quill.model.Run;
 import io.github.edxx11.quill.model.Style;
 
@@ -36,6 +38,12 @@ public final class QuillDocument extends DefaultStyledDocument {
     };
     /** List numbering, worked out on demand and forgotten whenever the text changes. */
     private final Map<Element, Integer> listNumbers = new IdentityHashMap<>();
+    /** Footnote numbers by their icon, worked out the same way. */
+    private Map<Object, Integer> noteNumbers;
+    /** True for the text of a table cell: no space after paragraphs, and no empty paragraph at the end. */
+    private boolean cell;
+    /** Set when the look changed since loading: undo then has to put the look right again. */
+    private boolean restyled;
 
     public QuillDocument(Theme.Paper paper, float zoom, int contentWidth) {
         this.paper = paper;
@@ -44,19 +52,52 @@ public final class QuillDocument extends DefaultStyledDocument {
         addDocumentListener(new DocumentListener() {
             @Override
             public void insertUpdate(DocumentEvent e) {
-                listNumbers.clear();
+                forget();
             }
 
             @Override
             public void removeUpdate(DocumentEvent e) {
-                listNumbers.clear();
+                forget();
             }
 
             @Override
             public void changedUpdate(DocumentEvent e) {
-                listNumbers.clear();
+                forget();
             }
         });
+    }
+
+    private void forget() {
+        listNumbers.clear();
+        noteNumbers = null;
+    }
+
+    /** Makes this the text of a table cell. */
+    QuillDocument asCell() {
+        cell = true;
+        return this;
+    }
+
+    boolean isCell() {
+        return cell;
+    }
+
+    boolean restyled() {
+        return restyled;
+    }
+
+    /** Sets paper, zoom and width for what's loaded next, without touching what's here. */
+    void prepare(Theme.Paper paper, float zoom, int contentWidth) {
+        this.paper = paper;
+        this.zoom = zoom;
+        this.contentWidth = contentWidth;
+    }
+
+    /** A paragraph's attributes, as this document shows them. */
+    private MutableAttributeSet look(Style s, Align al, int level, ParaFormat f) {
+        MutableAttributeSet a = Look.paragraph(s, al, level, f, paper, zoom);
+        if (cell && f.after() < 0) StyleConstants.setSpaceBelow(a, 0f);
+        return a;
     }
 
     public void onBlockChange(Runnable r) {
@@ -85,8 +126,7 @@ public final class QuillDocument extends DefaultStyledDocument {
         for (Block b : doc.body()) {
             switch (b) {
                 case Block.Para p -> paragraphSpecs(specs, p);
-                case Block.Table t -> componentSpecs(specs, new Blocks.Table(t, paper, zoom, contentWidth, onBlockChange));
-                case Block.PageBreak pb -> componentSpecs(specs, new Blocks.PageBreak(paper, zoom, contentWidth));
+                default -> componentSpecs(specs, component(b));
             }
         }
         try {
@@ -94,15 +134,53 @@ public final class QuillDocument extends DefaultStyledDocument {
             // create() leaves an empty paragraph at the end, where typing after the last block goes: body text
             Element root = getDefaultRootElement();
             Element last = root.getElement(root.getElementCount() - 1);
-            setParagraphAttributes(last.getStartOffset(), 0, Look.paragraph(Style.NORMAL, Align.LEFT, 0, paper, zoom), true);
+            setParagraphAttributes(last.getStartOffset(), 0, look(Style.NORMAL, Align.LEFT, 0, ParaFormat.DEFAULT), true);
+            if (cell && getLength() > 0) {
+                Element end = root.getElement(root.getElementCount() - 2);
+                AttributeSet keep = end.getAttributes().copyAttributes();
+                super.remove(getLength() - 1, 1);
+                setParagraphAttributes(getLength(), 0, keep, true);
+            }
+        } catch (BadLocationException e) {
+            throw new IllegalStateException(e);
         } catch (RuntimeException e) {
             throw new IllegalStateException("Couldn't lay out the document: " + e.getMessage(), e);
         }
-        listNumbers.clear();
+        restyled = false;
+        forget();
+        refreshContents();
+    }
+
+    /** Which page a place in the text is on; set by whoever lays out the pages. */
+    private java.util.function.IntUnaryOperator pageFinder = offset -> 1;
+
+    void pageFinder(java.util.function.IntUnaryOperator f) {
+        pageFinder = f;
+    }
+
+    int pageOf(int offset) {
+        return pageFinder.applyAsInt(offset);
+    }
+
+    /** Brings every table of contents up to date with the headings and page numbers. */
+    void refreshContents() {
+        Element root = getDefaultRootElement();
+        for (int i = 0; i < root.getElementCount(); i++) if (blockOf(root.getElement(i)) instanceof Blocks.Contents c) c.refresh();
+    }
+
+    /** The Swing component for a block that isn't a paragraph. */
+    Component component(Block b) {
+        return switch (b) {
+            case Block.Table t -> new Blocks.Table(t, paper, zoom, contentWidth, () -> onBlockChange.run());
+            case Block.PageBreak pb -> new Blocks.PageBreak(paper, zoom, contentWidth);
+            case Block.Rule r -> new Blocks.Rule(paper, zoom, contentWidth);
+            case Block.Contents c -> new Blocks.Contents(this, paper, zoom, contentWidth);
+            case Block.Para p -> throw new IllegalArgumentException("a paragraph is text");
+        };
     }
 
     private void paragraphSpecs(List<ElementSpec> specs, Block.Para p) {
-        MutableAttributeSet pa = Look.paragraph(p.style(), p.align(), p.level(), paper, zoom);
+        MutableAttributeSet pa = look(p.style(), p.align(), p.level(), p.format());
         specs.add(new ElementSpec(pa, ElementSpec.StartTagType));
         for (Run r : p.runs()) {
             String text = r.text().replace("\n", " ").replace("\r", "");
@@ -114,7 +192,7 @@ public final class QuillDocument extends DefaultStyledDocument {
     }
 
     private void componentSpecs(List<ElementSpec> specs, Component c) {
-        MutableAttributeSet pa = Look.paragraph(Style.NORMAL, Align.LEFT, 0, paper, zoom);
+        MutableAttributeSet pa = look(Style.NORMAL, Align.LEFT, 0, ParaFormat.DEFAULT);
         StyleConstants.setSpaceAbove(pa, 0);
         StyleConstants.setSpaceBelow(pa, 0);
         specs.add(new ElementSpec(pa, ElementSpec.StartTagType));
@@ -132,6 +210,12 @@ public final class QuillDocument extends DefaultStyledDocument {
         if (r.has(Mark.UNDERLINE)) StyleConstants.setUnderline(a, true);
         if (r.has(Mark.STRIKE)) StyleConstants.setStrikeThrough(a, true);
         if (r.has(Mark.CODE)) Look.code(a, true);
+        if (r.has(Mark.SUPERSCRIPT)) Look.script(a, Mark.SUPERSCRIPT);
+        if (r.has(Mark.SUBSCRIPT)) Look.script(a, Mark.SUBSCRIPT);
+        if (r.color() != null) Look.color(a, r.color(), paper);
+        if (r.highlight() != null) Look.highlight(a, r.highlight(), paper);
+        if (r.comment() != null) a.addAttribute(Look.COMMENT, r.comment());
+        if (r.inline() != null) StyleConstants.setIcon(a, Inlines.icon(r.inline(), this));
         if (r.link() != null) Look.link(a, r.link(), paper);
         if (r.font() != null) Look.font(a, r.font());
         if (r.size() > 0) Look.size(a, r.size(), zoom);
@@ -156,7 +240,7 @@ public final class QuillDocument extends DefaultStyledDocument {
     public Doc toDoc(Doc.Meta meta) {
         List<Block> body = new ArrayList<>(blocks(0, getLength()));
         // Swing always ends with an empty paragraph; it isn't part of the document
-        if (body.size() > 1 && body.getLast() instanceof Block.Para p && p.runs().isEmpty()) body.removeLast();
+        if (!cell && body.size() > 1 && body.getLast() instanceof Block.Para p && p.runs().isEmpty()) body.removeLast();
         return new Doc(meta, body);
     }
 
@@ -175,6 +259,14 @@ public final class QuillDocument extends DefaultStyledDocument {
             }
             if (c instanceof Blocks.PageBreak) {
                 out.add(new Block.PageBreak());
+                continue;
+            }
+            if (c instanceof Blocks.Rule) {
+                out.add(new Block.Rule());
+                continue;
+            }
+            if (c instanceof Blocks.Contents) {
+                out.add(new Block.Contents());
                 continue;
             }
             out.add(paragraph(para, Math.max(start, para.getStartOffset()), Math.min(end, para.getEndOffset())));
@@ -198,9 +290,15 @@ public final class QuillDocument extends DefaultStyledDocument {
             }
             text = text.replace("\n", "");
             if (text.isEmpty()) continue;
+            Inline in = Inlines.of(leaf.getAttributes());
+            if (in != null) {
+                // neighbouring copies of one picture can share a leaf: one run for each
+                for (int k = 0; k < text.length(); k++) runs.add(runOf(leaf.getAttributes(), Run.OBJECT));
+                continue;
+            }
             runs.add(runOf(leaf.getAttributes(), text));
         }
-        return new Block.Para(Look.styleOf(pa), Look.alignOf(pa), Look.levelOf(pa), runs);
+        return new Block.Para(Look.styleOf(pa), Look.alignOf(pa), Look.levelOf(pa), runs, Look.formatOf(pa));
     }
 
     static Run runOf(AttributeSet a, String text) {
@@ -211,7 +309,10 @@ public final class QuillDocument extends DefaultStyledDocument {
         if (link == null && Look.local(a, StyleConstants.Underline)) marks.add(Mark.UNDERLINE);
         if (Look.local(a, StyleConstants.StrikeThrough)) marks.add(Mark.STRIKE);
         if (Look.local(a, Look.CODE)) marks.add(Mark.CODE);
-        return new Run(text, marks, link instanceof String s ? s : null, Look.fontOf(a), Look.pointsOf(a));
+        if (Look.local(a, StyleConstants.Superscript)) marks.add(Mark.SUPERSCRIPT);
+        if (Look.local(a, StyleConstants.Subscript)) marks.add(Mark.SUBSCRIPT);
+        return new Run(text, marks, link instanceof String s ? s : null, Look.fontOf(a), Look.pointsOf(a),
+                Look.colorOf(a), Look.highlightOf(a), Inlines.of(a), Look.commentOf(a));
     }
 
     // ------------------------------------------------------------------------- keeping blocks whole
@@ -269,12 +370,14 @@ public final class QuillDocument extends DefaultStyledDocument {
         this.paper = paper;
         this.zoom = zoom;
         this.contentWidth = contentWidth;
+        restyled = true;
         writeLock();
         try {
             Element root = getDefaultRootElement();
             for (int i = 0; i < root.getElementCount(); i++) {
                 Element para = root.getElement(i);
-                MutableAttributeSet look = Look.refresh(para, paper, zoom);
+                AttributeSet was = para.getAttributes();
+                MutableAttributeSet look = look(Look.styleOf(was), Look.alignOf(was), Look.levelOf(was), Look.formatOf(was));
                 Component c = blockOf(para);
                 if (c instanceof Blocks.Restyle r) {
                     r.restyle(paper, zoom, contentWidth);
@@ -285,9 +388,8 @@ public final class QuillDocument extends DefaultStyledDocument {
                 for (int j = 0; j < para.getElementCount(); j++) {
                     Element leaf = para.getElement(j);
                     AttributeSet la = leaf.getAttributes();
-                    if (la.isDefined(Look.LINK)) {
-                        ((MutableAttributeSet) la).addAttribute(StyleConstants.Foreground, paper.link);
-                    }
+                    if (la.isDefined(Look.LINK) || la.isDefined(Look.COLOR)) Look.color((MutableAttributeSet) la, Look.colorOf(la), paper);
+                    if (la.isDefined(Look.HIGHLIGHT)) Look.highlight((MutableAttributeSet) la, Look.highlightOf(la), paper);
                     float pt = Look.pointsOf(la);
                     if (pt > 0) Look.size((MutableAttributeSet) la, pt, zoom);
                 }
@@ -297,7 +399,52 @@ public final class QuillDocument extends DefaultStyledDocument {
         }
         // tell the views everything changed, without recording an edit
         fireChangedUpdate(new DefaultDocumentEvent(0, getLength(), DocumentEvent.EventType.CHANGE));
-        listNumbers.clear();
+        forget();
+    }
+
+    // ------------------------------------------------------------------------------------- footnotes
+
+    /** The number a footnote shows: its place among the document's footnotes. */
+    int noteNumber(Object icon) {
+        if (noteNumbers == null) {
+            Map<Object, Integer> m = new IdentityHashMap<>();
+            for (Object i : icons()) if (i instanceof Inlines.NoteIcon) m.putIfAbsent(i, m.size() + 1);
+            noteNumbers = m;
+        }
+        return noteNumbers.getOrDefault(icon, 1);
+    }
+
+    /** Every picture and footnote icon in the text, in order (those inside tables aren't included). */
+    List<Object> icons() {
+        List<Object> out = new ArrayList<>();
+        Element root = getDefaultRootElement();
+        for (int i = 0; i < root.getElementCount(); i++) {
+            Element para = root.getElement(i);
+            for (int j = 0; j < para.getElementCount(); j++) {
+                AttributeSet a = para.getElement(j).getAttributes();
+                if (a.isDefined(StyleConstants.IconAttribute)) out.add(StyleConstants.getIcon(a));
+            }
+        }
+        return out;
+    }
+
+    /** The headings below the title, in order: what a table of contents lists. */
+    List<Element> headings() {
+        List<Element> out = new ArrayList<>();
+        Element root = getDefaultRootElement();
+        for (int i = 0; i < root.getElementCount(); i++) {
+            Element p = root.getElement(i);
+            if (Look.styleOf(p.getAttributes()).outlineLevel() > 0 && !textOf(p).isBlank()) out.add(p);
+        }
+        return out;
+    }
+
+    String textOf(Element para) {
+        try {
+            return getText(para.getStartOffset(), para.getEndOffset() - para.getStartOffset()).replace(Run.OBJECT, "").strip();
+        } catch (BadLocationException e) {
+            return "";
+        }
     }
 
     // ----------------------------------------------------------------------------------------- lists
@@ -328,6 +475,11 @@ public final class QuillDocument extends DefaultStyledDocument {
 
     /** Re-applies a paragraph's look after its style, alignment or level changed. */
     public void setParagraph(int start, int length, Style style, Align align, Integer level) {
+        setParagraph(start, length, style, align, level, f -> f);
+    }
+
+    /** The same, also changing the spacing and indents chosen by hand. */
+    public void setParagraph(int start, int length, Style style, Align align, Integer level, java.util.function.UnaryOperator<ParaFormat> format) {
         Element root = getDefaultRootElement();
         int first = root.getElementIndex(start);
         int last = root.getElementIndex(start + Math.max(0, length - 1));
@@ -338,7 +490,7 @@ public final class QuillDocument extends DefaultStyledDocument {
             Style s = style == null ? Look.styleOf(a) : style;
             Align al = align == null ? Look.alignOf(a) : align;
             int lv = level == null ? Look.levelOf(a) : level;
-            setParagraphAttributes(para.getStartOffset(), 0, Look.paragraph(s, al, lv, paper, zoom), false);
+            setParagraphAttributes(para.getStartOffset(), 0, look(s, al, lv, format.apply(Look.formatOf(a))), false);
         }
     }
 }

@@ -32,6 +32,7 @@ def opens(name, utis, exts, rank="Alternate"):
 
 info["CFBundleDocumentTypes"] = [
     opens("Word document", ["org.openxmlformats.wordprocessingml.document"], ["docx"]),
+    opens("OpenDocument text", ["org.oasis-open.opendocument.text"], ["odt"]),
     opens("Word 97-2003 document", ["com.microsoft.word.doc"], ["doc"]),
     opens("Rich Text document", ["public.rtf"], ["rtf"]),
     opens("Plain text", ["public.plain-text"], ["txt", "text"]),

@@ -34,12 +34,12 @@ public final class QuillEditorKit extends StyledEditorKit {
     @Override
     public ViewFactory getViewFactory() {
         return elem -> switch (String.valueOf(elem.getName())) {
-            case AbstractDocument.ContentElementName -> new LabelView(elem);
+            case AbstractDocument.ContentElementName -> new QuillLabelView(elem);
             case AbstractDocument.ParagraphElementName -> new QuillParagraphView(elem);
             case AbstractDocument.SectionElementName -> new BoxView(elem, View.Y_AXIS);
             case StyleConstants.ComponentElementName -> new ComponentView(elem);
             case StyleConstants.IconElementName -> new IconView(elem);
-            default -> new LabelView(elem);
+            default -> new QuillLabelView(elem);
         };
     }
 
@@ -51,6 +51,7 @@ public final class QuillEditorKit extends StyledEditorKit {
     @Override
     protected void createInputAttributes(Element element, javax.swing.text.MutableAttributeSet set) {
         super.createInputAttributes(element, set);
+        set.removeAttribute(Look.COMMENT);
         if (set.isDefined(Look.LINK)) Look.link(set, null, Theme.Paper.NIGHT);
     }
 
@@ -113,6 +114,56 @@ public final class QuillEditorKit extends StyledEditorKit {
         return sb.toString();
     }
 
+    /** Text: raised and lowered text is two thirds size, and commented text has a tint and a line under it. */
+    static final class QuillLabelView extends LabelView {
+        QuillLabelView(Element elem) {
+            super(elem);
+        }
+
+        @Override
+        public Font getFont() {
+            Font f = super.getFont();
+            // Swing only takes two pixels off raised text; Word sets it at about two thirds
+            return isSuperscript() || isSubscript() ? f.deriveFont((f.getSize2D() + 2) * 0.67f) : f;
+        }
+
+        @Override
+        public void paint(Graphics g, Shape a) {
+            boolean noted = !Blocks.printing && getElement().getAttributes().isDefined(Look.COMMENT);
+            Rectangle r = a.getBounds();
+            if (noted) {
+                g.setColor(Icons.withAlpha(Theme.SUNSET, 45));
+                g.fillRect(r.x, r.y, r.width, r.height);
+            }
+            super.paint(g, a);
+            if (noted) {
+                g.setColor(Theme.SUNSET);
+                g.fillRect(r.x, r.y + r.height - 2, r.width, 2);
+            }
+        }
+    }
+
+    /** The checkbox of a checklist paragraph, relative to the paragraph's box. */
+    static Rectangle checkbox(Element para, QuillDocument doc, Rectangle paraBox) {
+        int size = Math.round(Look.px(9.5f, doc.zoom()));
+        int left = Math.round(StyleConstants.getLeftIndent(para.getAttributes()));
+        int line = Math.round(Look.px(Look.BASE_SIZE * 1.25f, doc.zoom()));
+        return new Rectangle(paraBox.x + left - size - Math.round(Look.px(6f, doc.zoom())),
+                paraBox.y + Math.round(StyleConstants.getSpaceAbove(para.getAttributes())) + Math.max(0, (line - size) / 2), size, size);
+    }
+
+    private static void paintCheckbox(Graphics2D g, Rectangle b, boolean on, Theme.Paper paper) {
+        g.setStroke(new java.awt.BasicStroke(Math.max(1f, b.width / 10f), java.awt.BasicStroke.CAP_ROUND, java.awt.BasicStroke.JOIN_ROUND));
+        g.setColor(on ? paper.quoteBar : paper.faint);
+        if (on) g.fillRoundRect(b.x, b.y, b.width, b.height, 4, 4);
+        else g.drawRoundRect(b.x, b.y, b.width - 1, b.height - 1, 4, 4);
+        if (on) {
+            g.setColor(paper.page);
+            g.drawPolyline(new int[]{b.x + b.width / 4, b.x + b.width * 9 / 20, b.x + b.width * 4 / 5},
+                    new int[]{b.y + b.height * 11 / 20, b.y + b.height * 3 / 4, b.y + b.height * 3 / 10}, 3);
+        }
+    }
+
     /** A paragraph that paints its list marker, quote bar or code panel. */
     static final class QuillParagraphView extends ParagraphView {
 
@@ -120,8 +171,39 @@ public final class QuillEditorKit extends StyledEditorKit {
             super(elem);
         }
 
+        /**
+         * Line spacing is a share of a line's height. For a line holding a big picture that would be a big gap, so
+         * those paragraphs get only as much as a line of text would.
+         */
+        @Override
+        protected void layout(int width, int height) {
+            float line = StyleConstants.getLineSpacing(getElement().getAttributes());
+            if (getDocument() instanceof QuillDocument doc) {
+                float text = Look.px(Look.BASE_SIZE * 1.25f, doc.zoom());
+                float tallest = 0;
+                for (int i = 0; i < getElement().getElementCount(); i++) {
+                    AttributeSet a = getElement().getElement(i).getAttributes();
+                    if (Inlines.of(a) instanceof io.github.edxx11.quill.model.Picture) tallest = Math.max(tallest, StyleConstants.getIcon(a).getIconHeight());
+                }
+                if (tallest > text * 1.5f) line *= text / tallest;
+            }
+            setLineSpacing(line);
+            super.layout(width, height);
+        }
+
+        /** Set once the first line has been drawn: Swing draws a hanging one twice, which makes it look bold. */
+        private boolean firstDrawn;
+
+        @Override
+        protected void paintChild(Graphics g, Rectangle alloc, int index) {
+            if (index == 0 && firstDrawn) return;
+            super.paintChild(g, alloc, index);
+            if (index == 0) firstDrawn = true;
+        }
+
         @Override
         public void paint(Graphics g, Shape allocation) {
+            firstDrawn = false;
             Rectangle r = allocation instanceof Rectangle rect ? rect : allocation.getBounds();
             AttributeSet a = getElement().getAttributes();
             Style style = Look.styleOf(a);
@@ -146,6 +228,12 @@ public final class QuillEditorKit extends StyledEditorKit {
             }
             g2.dispose();
             super.paint(g, allocation);
+            if (style == Style.CHECKLIST) {
+                Graphics2D gc = (Graphics2D) g.create();
+                gc.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                paintCheckbox(gc, checkbox(getElement(), doc, r), Look.formatOf(a).checked(), paper);
+                gc.dispose();
+            }
             String marker = style.isList() ? marker(doc, getElement()) : null;
             if (marker != null && getViewCount() > 0) {
                 Graphics2D gm = (Graphics2D) g.create();

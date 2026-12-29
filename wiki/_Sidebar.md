@@ -10,6 +10,7 @@
 - [Writing in EDX Quill](Writing-in-EDX-Quill)
 - [Keyboard shortcuts](Keyboard-Shortcuts)
 - [Printing and page setup](Printing-and-Page-Setup)
+- [Backup and cloud](Backup-and-Cloud)
 - [Questions](FAQ)
 
 **Files**

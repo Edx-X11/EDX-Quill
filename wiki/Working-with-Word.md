@@ -19,7 +19,7 @@ Word's styles map to EDX Quill's:
 
 Bold, italic, underline, strikethrough, fonts, sizes, alignment, links, tables, tabs, line breaks and page breaks all come through. Text in content controls, smart tags and fields (dates, page references) shows as its last result.
 
-A few things are read but not kept yet: pictures show as `[image]`, and headers, footers, footnotes, comments, text colours, highlighting and text boxes are left out. **Tracked changes** open as if accepted: deleted text is gone and inserted text is there. The [roadmap](Roadmap) says which of these are coming.
+Pictures, footnotes, comments, text colours, highlighting, headers and footers come across and go back. **Tracked changes** open as if accepted: deleted text is gone and inserted text is there. Merged table cells open as separate cells, and columns, charts and equations are left out. [File formats](File-Formats) has the full list.
 
 ## Opening an old .doc (Word 97 to 2003)
 
@@ -45,11 +45,11 @@ Your headings become Word's real **Heading 1–3** styles, so in Word:
 
 Lists become real Word lists, so Word keeps numbering them as you add items. The body font is Calibri at 11 pt and headings are Cambria, so the document looks familiar in Word. Fonts you chose by hand are kept by name: if the other computer doesn't have the font, Word uses a similar one, and the name stays for next time.
 
-Page size (A4 or Letter), margins, the title and the author from **File → Document settings** are saved too, so Word prints it on the right paper.
+Paper size and direction, margins, header, footer, the title and the author from **File → Page setup** are saved too, so Word prints it on the right paper.
 
 ## Going back and forth
 
-You can open the same `.docx` in EDX Quill and Word as often as you like. Each time EDX Quill saves, it writes the document as it sees it, which means **anything EDX Quill doesn't keep yet is dropped from that file** (pictures, headers, comments and so on). If someone sends you a document full of those:
+You can open the same `.docx` in EDX Quill and Word as often as you like. Each time EDX Quill saves, it writes the document as it sees it, which means **anything EDX Quill doesn't keep yet is dropped from that file** (tracked changes, columns, charts, equations and merged table cells). If someone sends you a document full of those:
 
 - Use **Save as** with a new name, so their original stays complete.
 - Or keep your notes in EDX Quill and paste the finished text into their document.

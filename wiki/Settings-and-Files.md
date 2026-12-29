@@ -23,6 +23,18 @@ EDX Quill keeps a small folder of its own:
 
 To start fresh, close EDX Quill and delete `settings.json`. A damaged file is ignored, never a reason not to start.
 
+## history/
+
+Earlier versions of your documents, for **File → Version history**: the newest 60 of each, as EDX Quill JSON. Delete the folder to clear them.
+
+## personal-dictionary.txt and dictionaries/
+
+Words you've added to the spelling dictionary, one on each line, and a place for your own Hunspell dictionaries (a `.dic` and `.aff` pair).
+
+## cloud-accounts.json
+
+Only if you connected a cloud service directly: what lets EDX Quill stay signed in. Only your account can read it. **Disconnect** in **File → Backup and cloud** empties it.
+
 ## recovery/
 
 While a document has unsaved changes, EDX Quill writes a copy here every 30 seconds. Saving, or closing on purpose (including **Don't save**), deletes it. If EDX Quill or your computer stops unexpectedly, the next start finds the copy and asks whether to recover it. Recovered documents open as unsaved, with their original name, so **Save** puts them back where they came from.

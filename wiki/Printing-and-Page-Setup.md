@@ -2,7 +2,7 @@
 
 ## Page setup
 
-**File → Document settings** sets, for this document:
+**File → Page setup** sets, for this document:
 
 | Setting | What it does |
 |---|---|

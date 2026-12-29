@@ -10,7 +10,8 @@ public enum Style {
     QUOTE("Quote", "Quote"),
     CODE("Code", "Code"),
     BULLET("ListBullet", "Bulleted list"),
-    NUMBERED("ListNumber", "Numbered list");
+    NUMBERED("ListNumber", "Numbered list"),
+    CHECKLIST("Checklist", "Checklist");
 
     /** The style id used in .docx files and in Quill JSON. */
     public final String id;
@@ -50,7 +51,7 @@ public enum Style {
     }
 
     public boolean isList() {
-        return this == BULLET || this == NUMBERED;
+        return this == BULLET || this == NUMBERED || this == CHECKLIST;
     }
 
     public static Style fromId(String id) {

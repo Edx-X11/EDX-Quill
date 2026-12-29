@@ -22,6 +22,7 @@ Pick a style from the toolbar's style box or **Format → Paragraph style**:
 | Code block | | |
 | Bulleted list | `Ctrl+Shift+L` | `-` or `*` then space |
 | Numbered list | `Ctrl+Shift+7` | `1.` then space |
+| Checklist | `Ctrl+Shift+9` | `[]` then space |
 
 Markdown shortcuts work at the start of a body text paragraph. Pressing Enter at the end of a heading or quote starts a body text paragraph.
 
@@ -43,9 +44,41 @@ Select text, then use the toolbar or:
 | Underline | `Ctrl+U` |
 | Strikethrough | `Alt+Shift+5` |
 | Inline code | ``Ctrl+` `` |
+| Superscript, subscript | `Ctrl+.`, `Ctrl+,` |
+| Highlight | `Ctrl+Alt+H` |
+| Copy formatting, paste formatting | `Ctrl+Alt+C`, `Ctrl+Alt+V` |
 | Clear formatting | `Ctrl+Space` |
 
 With nothing selected, the formatting applies to what you type next.
+
+## Pictures
+
+**Insert → Picture** (`Ctrl+Shift+I`), paste one, or drop image files on the page. PNG, JPEG, GIF, BMP and TIFF work; photos a phone stored sideways are turned upright.
+
+- **Click** a picture to select it, and drag a corner to resize it (corners keep its shape, sides don't).
+- **Double-click** it for its exact size and its description, which screen readers read aloud.
+- A picture sits in the text like a letter. Centre the paragraph to centre the picture.
+
+## Footnotes, comments and contents
+
+- **Insert → Footnote** (`Ctrl+Alt+F`) numbers itself and prints at the foot of its page. Point at the number to read it, double-click to change it.
+- **Insert → Comment** (`Ctrl+Alt+M`) puts a remark on the selected words. Comments travel to Word and back and never print. **Tools → Next comment** goes through them.
+- **Insert → Table of contents** lists your headings with their page numbers and keeps itself up to date. Click a line to go there.
+- **Insert → Header, footer and page numbers** opens the page setup. `{page}`, `{pages}`, `{title}` and `{date}` fill themselves in.
+
+## Tables
+
+Click a cell and type; everything on the toolbar works inside it. **Tab** goes to the next cell and makes a new row at the end, and **Escape** goes back to the page. Drag across cells to format or colour several at once, drag a column's edge to resize it, and right-click for rows, columns, a heading row, cell colours and sorting. **Undo** covers all of it.
+
+## Spacing and indents
+
+**Format → Line spacing** has single (`Ctrl+1`), 1.5 (`Ctrl+5`) and double (`Ctrl+2`). **Paragraph spacing** on the toolbar sets the space before and after, the left indent and the first line, including hanging indents. `Ctrl+M` and `Ctrl+Shift+M` indent more and less.
+
+## Spelling
+
+Mistakes get a wavy line. Right-click one for corrections, or to add the word to your dictionary; **F7** goes to the next. English comes with EDX Quill and accepts British and American spellings. **Tools → Spelling language** also lists dictionaries that LibreOffice or your system installed, and any `.dic` and `.aff` pair you put in the `dictionaries` folder next to your [settings](Settings-and-Files). Languages that join words freely, like German, will have some long words questioned.
+
+As you type, straight quotes turn curly, `--` makes a dash and `(c)` makes ©. One undo gives back what you typed, and **Tools → Tidy typing** switches it off.
 
 ## Fonts and sizes
 
@@ -104,7 +137,7 @@ Cells you don't change keep their original formatting when you save. Cells you t
   - **View → Fit page width** and **Fit whole page**.
 
   Zoom only changes what you see: the document, its fonts and its printing stay the same.
-- **File → Document settings**: title, author, A4 or Letter, and margins in centimetres.
+- **File → Page setup**: title, author, paper size and direction, margins in centimetres, and the header and footer.
 
 ## Undo
 

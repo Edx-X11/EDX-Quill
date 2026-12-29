@@ -38,6 +38,16 @@ public final class PageView extends JPanel implements Scrollable {
     /** Where pages start, in editor coordinates; worked out when the layout changes. */
     private final List<Integer> pageStarts = new ArrayList<>();
 
+    /** Which page a place in the text is on, for the table of contents. */
+    private int pageOfOffset(int offset) {
+        try {
+            Rectangle2D r = editor.modelToView2D(Math.min(offset, editor.getDocument().getLength()));
+            return r == null ? 1 : pageAt((int) r.getY());
+        } catch (BadLocationException e) {
+            return 1;
+        }
+    }
+
     public PageView(EditorPane editor, Theme.Paper paper, float zoom, Doc.Meta meta) {
         super(new GridBagLayout());
         this.editor = editor;
@@ -49,6 +59,7 @@ public final class PageView extends JPanel implements Scrollable {
         c.weighty = 1;
         c.insets = new Insets(28, 24, 48, 24);
         add(sheet, c);
+        editor.quillDocument().pageFinder(this::pageOfOffset);
         configure(paper, zoom, meta);
     }
 
@@ -58,28 +69,31 @@ public final class PageView extends JPanel implements Scrollable {
         this.meta = meta;
         setBackground(paper.backdrop);
         sheet.setBackground(paper.page);
-        int m = marginPx();
-        sheet.setBorder(BorderFactory.createEmptyBorder(m, m, m, m));
+        sheet.setBorder(BorderFactory.createEmptyBorder(px(meta.top()), marginPx(), px(meta.bottom()), px(meta.right())));
         // (no editor.setForeground: Swing would record that as a change to the document; paragraphs carry colour)
         revalidate();
         repaint();
     }
 
     public int pageWidthPx() {
-        return Math.round(meta.pageSize().widthTwips / 1440f * 96f * zoom);
+        return px(meta.widthTwips());
     }
 
     public int pageHeightPx() {
-        return Math.round(meta.pageSize().heightTwips / 1440f * 96f * zoom);
+        return px(meta.heightTwips());
     }
 
     public int marginPx() {
-        return Math.round(meta.marginTwips() / 1440f * 96f * zoom);
+        return px(meta.marginTwips());
+    }
+
+    private int px(int twips) {
+        return Math.round(twips / 1440f * 96f * zoom);
     }
 
     /** Width available for text inside the margins. */
     public int contentWidthPx() {
-        return pageWidthPx() - 2 * marginPx();
+        return Math.max(40, pageWidthPx() - marginPx() - px(meta.right()));
     }
 
     public int pages() {
@@ -97,7 +111,7 @@ public final class PageView extends JPanel implements Scrollable {
     public void paginate() {
         pageStarts.clear();
         pageStarts.add(0);
-        int printable = Math.max(100, pageHeightPx() - 2 * marginPx());
+        int printable = Math.max(100, pageHeightPx() - px(meta.top()) - px(meta.bottom()));
         List<int[]> breaks = new ArrayList<>();   // {top, bottom} of each page break block
         QuillDocument doc = editor.quillDocument();
         Element root = doc.getDefaultRootElement();
@@ -162,17 +176,18 @@ public final class PageView extends JPanel implements Scrollable {
             g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
             g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
             int m = marginPx();
+            int right = px(meta.right());
             g2.setFont(Theme.ui(Font.PLAIN, Math.max(9, 10 * zoom)));
             for (int i = 1; i < pageStarts.size(); i++) {
-                int y = m + pageStarts.get(i);
+                int y = px(meta.top()) + pageStarts.get(i);
                 g2.setColor(paper.rule);
                 g2.setStroke(new BasicStroke(1f, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER, 1f, new float[]{3f, 3f}, 0f));
                 g2.drawLine(0, y, m - 8, y);
-                g2.drawLine(getWidth() - m + 8, y, getWidth(), y);
+                g2.drawLine(getWidth() - right + 8, y, getWidth(), y);
                 g2.setColor(paper.faint);
                 String label = String.valueOf(i + 1);
                 int w = g2.getFontMetrics().stringWidth(label);
-                g2.drawString(label, getWidth() - m / 2 - w / 2, y - 4);
+                g2.drawString(label, getWidth() - right / 2 - w / 2, y - 4);
             }
             g2.dispose();
         }

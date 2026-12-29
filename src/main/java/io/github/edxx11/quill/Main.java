@@ -50,13 +50,13 @@ public final class Main {
 
                               edx-quill [FILE...]                open the editor (with these files)
                               edx-quill --convert IN OUT         convert IN to OUT; the type comes from OUT's name:
-                                                                 .docx, .pdf, .html, .md, .txt, .json, .zip,
+                                                                 .docx, .odt, .pdf, .html, .md, .txt, .json, .zip,
                                                                  .tar.gz or .rbicrate. IN can be a Google Docs link
                               edx-quill --text FILE              print a document's text
                               edx-quill --json FILE              print a document as EDX Quill JSON
                               edx-quill --version
 
-                            Opens .docx, .doc (Word 97–2003, and RTF saved as .doc), .rtf, .html, .md, .txt, .json,
+                            Opens .docx, .odt, .doc (Word 97–2003, and RTF saved as .doc), .rtf, .html, .md, .txt, .json,
                             .rbicrate, its own .zip archives, and Google Docs (.gdoc files and shared links).
                             """.formatted(NAME, VERSION));
                     return 0;

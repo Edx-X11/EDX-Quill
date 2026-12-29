@@ -281,8 +281,57 @@ public final class Theme {
             if (v instanceof Color c) v = new ColorUIResource(c);
             UIManager.put(defaults[i], v);
         }
+        // Metal's own boxes all but vanish on dark backgrounds
+        UIManager.put("CheckBox.icon", new Box(false, 16));
+        UIManager.put("RadioButton.icon", new Box(true, 16));
+        UIManager.put("CheckBoxMenuItem.checkIcon", new Box(false, 13));
+        UIManager.put("RadioButtonMenuItem.checkIcon", new Box(true, 13));
         UIManager.put("ScrollBarUI", RoseScrollBarUI.class.getName());
         UIManager.put("ToolTip.font", new FontUIResource(ui(Font.PLAIN, 12)));
+    }
+
+    /** A tick box or radio button in the theme's colours. */
+    private record Box(boolean round, int size) implements javax.swing.Icon, javax.swing.plaf.UIResource {
+        @Override
+        public void paintIcon(java.awt.Component c, java.awt.Graphics g, int x, int y) {
+            boolean on = c instanceof javax.swing.AbstractButton b && b.isSelected();
+            java.awt.Graphics2D g2 = (java.awt.Graphics2D) g.create(x, y, size, size);
+            g2.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON);
+            g2.setRenderingHint(java.awt.RenderingHints.KEY_STROKE_CONTROL, java.awt.RenderingHints.VALUE_STROKE_PURE);
+            float in = 1.5f;
+            float w = size - 2 * in;
+            java.awt.Shape s = round ? new java.awt.geom.Ellipse2D.Float(in, in, w, w) : new java.awt.geom.RoundRectangle2D.Float(in, in, w, w, 5, 5);
+            g2.setColor(on ? DEEP_ROSE : NIGHT0);
+            if (c.isEnabled()) g2.fill(s);
+            g2.setColor(on ? DEEP_ROSE : c.isEnabled() ? DIM : NIGHT4);
+            g2.setStroke(new java.awt.BasicStroke(1.3f));
+            g2.draw(s);
+            if (on) {
+                g2.setColor(ON_ACCENT);
+                if (round) {
+                    float d = size * 0.36f;
+                    g2.fill(new java.awt.geom.Ellipse2D.Float((size - d) / 2, (size - d) / 2, d, d));
+                } else {
+                    g2.setStroke(new java.awt.BasicStroke(size / 8f, java.awt.BasicStroke.CAP_ROUND, java.awt.BasicStroke.JOIN_ROUND));
+                    java.awt.geom.Path2D tick = new java.awt.geom.Path2D.Float();
+                    tick.moveTo(size * 0.28f, size * 0.52f);
+                    tick.lineTo(size * 0.44f, size * 0.68f);
+                    tick.lineTo(size * 0.73f, size * 0.34f);
+                    g2.draw(tick);
+                }
+            }
+            g2.dispose();
+        }
+
+        @Override
+        public int getIconWidth() {
+            return size;
+        }
+
+        @Override
+        public int getIconHeight() {
+            return size;
+        }
     }
 
     /** Metal, coloured Rose, with the UI font everywhere. */

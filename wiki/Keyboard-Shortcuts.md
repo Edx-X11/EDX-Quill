@@ -28,6 +28,16 @@ On a Mac, use `Cmd` where this page says `Ctrl` (so `Cmd+S` saves and `Cmd+click
 | Replace | `Ctrl+H` |
 | Next / previous match | `F3` / `Shift+F3` |
 | Today's date | `Ctrl+Shift+D` |
+| Picture | `Ctrl+Shift+I` |
+| Footnote | `Ctrl+Alt+F` |
+| Comment | `Ctrl+Alt+M` |
+| Next spelling mistake | `F7` |
+| Superscript / subscript | `Ctrl+.` / `Ctrl+,` |
+| Highlight | `Ctrl+Alt+H` |
+| Copy / paste formatting | `Ctrl+Alt+C` / `Ctrl+Alt+V` |
+| Checklist | `Ctrl+Shift+9` |
+| Indent more / less | `Ctrl+M` / `Ctrl+Shift+M` |
+| Single, 1.5, double line spacing | `Ctrl+1`, `Ctrl+5`, `Ctrl+2` |
 | Open a link | `Ctrl`+click |
 
 ## Formatting
