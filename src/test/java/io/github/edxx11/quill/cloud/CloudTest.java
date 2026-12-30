@@ -370,4 +370,91 @@ class CloudTest {
         assertNull(Backups.when("notes.docx"));
         assertEquals(LocalDateTime.of(2026, 1, 2, 3, 4, 5), Backups.when("a 2026-01-02 03.04.05.quill.json"));
     }
+
+    @Test
+    void ownDrive() throws Exception {
+        TreeMap<String, byte[]> files = new TreeMap<>();
+        java.util.TreeSet<String> dirs = new java.util.TreeSet<>(List.of("/dav", "/dav/My files"));
+        HttpServer s = serve((x, base) -> {
+            String p = x.getRequestURI().getPath().replaceAll("/+$", "");
+            byte[] body = x.getRequestBody().readAllBytes();
+            String auth = "Basic " + java.util.Base64.getEncoder().encodeToString("maddie:p\u00e4ss".getBytes(StandardCharsets.UTF_8));
+            if (!auth.equals(x.getRequestHeaders().getFirst("Authorization"))) {
+                reply(x, 401, new byte[0]);
+                return;
+            }
+            String up = p.substring(0, p.lastIndexOf('/'));
+            switch (x.getRequestMethod()) {
+                case "MKCOL" -> reply(x, dirs.contains(p) ? 405 : !dirs.contains(up) ? 409 : dirs.add(p) ? 201 : 500, new byte[0]);
+                case "PUT" -> {
+                    if (dirs.contains(up)) files.put(p, body);
+                    reply(x, dirs.contains(up) ? 201 : 409, new byte[0]);
+                }
+                case "GET" -> reply(x, files.containsKey(p) ? 200 : 404, files.getOrDefault(p, new byte[0]));
+                case "DELETE" -> reply(x, files.remove(p) != null ? 204 : 404, new byte[0]);
+                case "PROPFIND" -> {
+                    if (!dirs.contains(p)) {
+                        reply(x, 404, new byte[0]);
+                        return;
+                    }
+                    StringBuilder b = new StringBuilder("<?xml version=\"1.0\"?><D:multistatus xmlns:D=\"DAV:\">");
+                    List<String> all = new ArrayList<>(dirs);
+                    all.addAll(files.keySet());
+                    all.add("/elsewhere/secret.txt");
+                    for (String f : all) {
+                        if (!f.equals(p) && !f.startsWith(p + "/") && !f.startsWith("/else")) continue;
+                        b.append("<D:response><D:href>").append(WebDavStore.segment(f).replace("%2F", "/")).append(dirs.contains(f) ? "/" : "").append("</D:href><D:propstat><D:prop><D:resourcetype>")
+                                .append(dirs.contains(f) ? "<D:collection/>" : "").append("</D:resourcetype><D:getcontentlength>").append(files.getOrDefault(f, new byte[0]).length)
+                                .append("</D:getcontentlength><D:getlastmodified>Tue, 29 Dec 2026 10:00:00 GMT</D:getlastmodified></D:prop></D:propstat></D:response>");
+                    }
+                    reply(x, 207, b.append("</D:multistatus>").toString().getBytes(StandardCharsets.UTF_8));
+                }
+                default -> reply(x, 500, new byte[0]);
+            }
+        });
+        try {
+            String url = "http://127.0.0.1:" + s.getAddress().getPort() + "/dav/";
+            assertTrue(assertThrows(IOException.class, () -> WebDavStore.connect(new WebDavStore.Account(url, "maddie", "wrong", ""))).getMessage().contains("app password"));
+            WebDavStore.Account a = WebDavStore.connect(new WebDavStore.Account(url, "maddie", "p\u00e4ss", ""));
+            assertEquals(url + "My%20files/", a.url());
+            WebDavStore.save(tmp, a);
+            assertEquals(a, WebDavStore.load(tmp));
+            WebDavStore d = new WebDavStore(a);
+            assertEquals(List.of(), d.list("Caf\u00e9 #1"));
+            byte[] data = {1, 2, 3};
+            d.put("Caf\u00e9 #1", "2026-12-29 100% done.docx", data);
+            List<CloudStore.Item> l = d.list("Caf\u00e9 #1");
+            assertEquals(1, l.size());
+            assertEquals("2026-12-29 100% done.docx", l.getFirst().name());
+            assertEquals(3, l.getFirst().size());
+            assertArrayEquals(data, d.get(l.getFirst()));
+            d.delete(l.getFirst());
+            assertEquals(List.of(), d.list("Caf\u00e9 #1"));
+            assertThrows(IOException.class, () -> d.put("..", "x", data));
+            assertThrows(IOException.class, () -> new WebDavStore(new WebDavStore.Account("http://nas.local/dav/", "a", "b", "")));
+            WebDavStore.save(tmp, null);
+            assertNull(WebDavStore.load(tmp));
+        } finally {
+            s.stop(0);
+        }
+    }
+
+    /** Against a real EDX Drive, when one is running: -Dedx.drive=address,name,password. */
+    @Test
+    void realEdxDrive() throws Exception {
+        String at = System.getProperty("edx.drive");
+        if (at == null) return;
+        String[] p = at.split(",");
+        WebDavStore.Stranger who = assertThrows(WebDavStore.Stranger.class, () -> WebDavStore.connect(new WebDavStore.Account(p[0], p[1], p[2], "")));
+        System.out.println("fingerprint " + who.fingerprint);
+        assertThrows(WebDavStore.Stranger.class, () -> WebDavStore.connect(new WebDavStore.Account(p[0], p[1], p[2], "AA:BB")));
+        WebDavStore d = new WebDavStore(WebDavStore.connect(new WebDavStore.Account(p[0], p[1], p[2], who.fingerprint)));
+        System.out.println(d.label());
+        d.put("Notes & caf\u00e9", "one.docx", new byte[]{7, 8});
+        List<CloudStore.Item> l = d.list("Notes & caf\u00e9");
+        assertEquals(1, l.size());
+        assertArrayEquals(new byte[]{7, 8}, d.get(l.getFirst()));
+        d.delete(l.getFirst());
+        assertEquals(0, d.list("Notes & caf\u00e9").size());
+    }
 }

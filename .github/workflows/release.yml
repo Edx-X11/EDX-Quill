@@ -15,6 +15,7 @@ on:
 
 permissions:
   contents: write
+  actions: read
 
 concurrency:
   group: release
@@ -41,16 +42,27 @@ jobs:
 
   publish:
     needs: [version, package]
+    # A Mac that GitHub never found a machine for doesn't hold up everybody else: "Try again" builds it later, and this
+    # runs again to add it.
+    if: ${{ always() && needs.version.result == 'success' && needs.package.result != 'skipped' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           path: artifacts
+      - name: See what went wrong, if anything did
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # a job that ran and failed means something is broken: no release
+          bad=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" --jq '[.jobs[] | select(.conclusion == "failure" and (.runner_name // "") != "" and (.name | test("snap|flatpak"; "i") | not))] | map(.name) | join(", ")')
+          [ -z "$bad" ] || { echo "Not releasing: $bad failed"; exit 1; }
       - name: Gather the files
         run: |
           mkdir -p release
-          cp artifacts/packages-linux/* artifacts/packages-windows/* artifacts/packages-mac-apple-silicon/* artifacts/packages-mac-intel/* release/
+          cp artifacts/packages-linux/* artifacts/packages-windows/* release/
+          for k in mac-apple-silicon mac-intel; do cp artifacts/packages-$k/* release/ 2>/dev/null || echo "::warning::no $k yet"; done
           cp artifacts/jar/edx-quill.jar "release/edx-quill-${{ needs.version.outputs.version }}.jar"
           # the snap and Flatpak can't hold up a release: added when they built
           for k in snap flatpak; do cp artifacts/packages-$k/* release/ 2>/dev/null || echo "no $k this time"; done
@@ -79,4 +91,8 @@ jobs:
           The [wiki](https://github.com/${GITHUB_REPOSITORY}/wiki) explains everything else.
 
           NOTES
+          if gh release view "v$v" >/dev/null 2>&1; then
+            gh release upload "v$v" release/* --clobber   # a Mac download that came late
+            exit 0
+          fi
           gh release create "v$v" release/* --title "EDX Quill $v" --notes-file notes.md --generate-notes --latest

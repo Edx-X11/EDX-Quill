@@ -7,6 +7,9 @@ Every change to `main` becomes a release: the full list, with downloads, is on t
 - **Pictures**: insert, paste or drop them, drag to resize, and give them descriptions. Kept in Word, OpenDocument, JSON, PDF, web page and Markdown files.
 - **OpenDocument**: opens and saves `.odt`, the format LibreOffice uses.
 - **Backup and cloud**: a dated copy in your Google Drive, OneDrive, Dropbox or iCloud Drive folder each time you save, and direct sign-in for the first three with an app key. **Version history** brings back any earlier version.
+- **Your own drive**: backups can go to an EDX Drive, a NAS or Nextcloud over WebDAV.
+- **Your original is safe**: EDX Quill says when a Word or OpenDocument file holds something it can't keep, and offers to keep the original before the first save.
+- **Tracked changes** can be shown as accepted, as it was before, or marked in colour.
 - **Footnotes, comments, a table of contents, headers and footers**, all kept in Word files both ways.
 - **Text colour, highlight, superscript, subscript, line spacing, indents, checklists**, a format painter and changing case.
 - **Tables** hold formatted text and pictures in every cell, with heading rows, cell colours, sorting and columns you drag to size. Undo now covers tables.

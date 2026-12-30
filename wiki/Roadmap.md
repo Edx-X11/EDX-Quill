@@ -4,7 +4,7 @@ Ideas for EDX Quill, roughly in order. None are promised; [open an issue](https:
 
 ## Next
 
-- **Tracked changes**: keeping and showing them, rather than opening documents as if they were accepted.
+- **Tracked changes**: accepting and rejecting them one at a time, and tracking your own.
 - **Merged table cells**.
 - **Saving to Google Docs** directly (today: save a `.docx` to your Google Drive folder, and Google Docs opens it).
 - **Signed installers**, so Windows and macOS stop asking before the first start.

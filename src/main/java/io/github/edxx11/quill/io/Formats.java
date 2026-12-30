@@ -67,7 +67,10 @@ public final class Formats {
     }
 
     /** A file that was opened, and the type it turned out to be. */
-    public record Opened(Doc doc, Kind kind) {
+    public record Opened(Doc doc, Kind kind, WordExtras extras) {
+        public Opened(Doc doc, Kind kind) {
+            this(doc, kind, WordExtras.NONE);
+        }
     }
 
     private Formats() {
@@ -79,7 +82,29 @@ public final class Formats {
         byte[] data = Files.readAllBytes(file);
         String name = file.getFileName().toString();
         Kind kind = sniff(data, name);
-        return new Opened(read(data, kind), kind);
+        return new Opened(read(data, kind), kind, WordExtras.of(data, kind));
+    }
+
+    /** Opens a Word document again with its tracked changes shown another way. */
+    public static Doc openWith(Path file, WordExtras.Changes changes) throws IOException {
+        if (Files.size(file) > MAX_FILE) throw new IOException("This file is too big to open.");
+        return DocxReader.read(new ByteArrayInputStream(Files.readAllBytes(file)), changes);
+    }
+
+    /** Copies a file beside itself as "Report (original).docx", or "(original 2)" if that's taken. */
+    public static Path keepOriginal(Path file) throws IOException {
+        String n = file.getFileName().toString();
+        int dot = n.lastIndexOf('.');
+        String stem = dot > 0 ? n.substring(0, dot) : n;
+        String ext = dot > 0 ? n.substring(dot) : "";
+        for (int i = 1; ; i++) {
+            Path to = file.resolveSibling(stem + " (original" + (i == 1 ? "" : " " + i) + ")" + ext);
+            try {
+                return Files.copy(file, to, StandardCopyOption.COPY_ATTRIBUTES);
+            } catch (java.nio.file.FileAlreadyExistsException e) {
+                if (i > 999) throw e;
+            }
+        }
     }
 
     /** What a file really is: the contents win over the name (a .doc that is really a .docx still opens). */

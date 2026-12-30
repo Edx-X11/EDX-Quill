@@ -62,10 +62,20 @@ public final class DocxReader {
     /** Pictures read so far by part, so one used twice is held once. */
     private final Map<String, byte[]> media = new HashMap<>();
 
-    private DocxReader() {
+    private final WordExtras.Changes changes;
+    private static final String INSERTED = "2E9E5B";
+    private static final String DELETED = "D0453A";
+
+    private DocxReader(WordExtras.Changes changes) {
+        this.changes = changes;
     }
 
     public static Doc read(InputStream in) throws IOException {
+        return read(in, WordExtras.Changes.ACCEPTED);
+    }
+
+    /** Reads a document, showing its tracked changes one of three ways. */
+    public static Doc read(InputStream in, WordExtras.Changes changes) throws IOException {
         Map<String, byte[]> parts = new HashMap<>();
         long total = 0;
         try (ZipInputStream zip = new ZipInputStream(in)) {
@@ -84,7 +94,7 @@ public final class DocxReader {
         }
         byte[] main = parts.get("word/document.xml");
         if (main == null) throw new IOException("This isn't a Word document: there's no word/document.xml inside.");
-        DocxReader r = new DocxReader();
+        DocxReader r = new DocxReader(changes);
         r.parts = parts;
         try {
             if (parts.containsKey("word/styles.xml")) r.readStyles(parts.get("word/styles.xml"));
@@ -483,6 +493,8 @@ public final class DocxReader {
         String numId;
         boolean pageBreakBefore;
         boolean ruled;
+        /** The paragraph's own mark was inserted or deleted: with nothing left in it, it goes. */
+        boolean gone;
         float line;
         float before = -1;
         float after = -1;
@@ -510,6 +522,8 @@ public final class DocxReader {
         float size;
         String color;
         String highlight;
+        /** Tracked: 1 inserted, -1 deleted. */
+        int change;
 
         /** A new run carrying on with the same formatting (after a line break inside a run). */
         Rn next() {
@@ -519,6 +533,7 @@ public final class DocxReader {
             n.size = size;
             n.color = color;
             n.highlight = highlight;
+            n.change = change;
             return n;
         }
     }
@@ -529,6 +544,8 @@ public final class DocxReader {
         final List<List<String>> fills = new ArrayList<>();
         final List<Float> widths = new ArrayList<>();
         boolean header;
+        /** The row being read was inserted or deleted, and isn't shown. */
+        boolean rowGone;
         /** The cell being read: columns it covers, its colour. */
         int span = 1;
         String fill = "";
@@ -546,12 +563,15 @@ public final class DocxReader {
         String link = null;
         boolean inRunProps = false;
         boolean inParaProps = false;
+        int inserted = 0;    // inside tracked insertions and deletions that are being shown
+        int deleted = 0;
         int skipDepth = 0;   // inside deleted text, field codes, fallback content...
         // fields: true while reading a field's instructions (hidden), false once its result starts (shown)
         Deque<Boolean> fields = new ArrayDeque<>();
         // comments open here; Word lets them overlap, EDX Quill keeps the newest
         Deque<String> remarks = new ArrayDeque<>();
         boolean inCellProps = false;
+        boolean inRowProps = false;
         int sdt = 0;             // depth of content controls, and the one that holds the table of contents
         int tocSdt = 0;
         String headerRel = null;
@@ -572,7 +592,29 @@ public final class DocxReader {
                     skipDepth++;
                     continue;
                 }
-                if ("Fallback".equals(n) || (W.equals(ns) && (n.equals("del") || n.equals("delText") || n.equals("instrText")
+                boolean change = W.equals(ns) && (n.equals("ins") || n.equals("del") || n.equals("moveFrom") || n.equals("moveTo"));
+                if (change) {
+                    boolean out = n.equals("del") || n.equals("moveFrom");
+                    if (inParaProps || inRunProps) {   // about the paragraph's end, not about words
+                        if (p != null && inParaProps && changes == (out ? WordExtras.Changes.ACCEPTED : WordExtras.Changes.ORIGINAL)) p.gone = true;
+                        skipDepth = 1;
+                        continue;
+                    }
+                    if (inRowProps) {
+                        if (!tables.isEmpty() && changes == (out ? WordExtras.Changes.ACCEPTED : WordExtras.Changes.ORIGINAL)) tables.peek().rowGone = true;
+                        skipDepth = 1;
+                        continue;
+                    }
+                    if (changes == (out ? WordExtras.Changes.ACCEPTED : WordExtras.Changes.ORIGINAL)) {
+                        skipDepth = 1;
+                        continue;
+                    }
+                    if (out) deleted++;
+                    else inserted++;
+                    continue;
+                }
+                if ("Fallback".equals(n) || (W.equals(ns) && (n.equals("instrText") || n.equals("delInstrText")
+                        || n.endsWith("PrChange") || n.equals("tblGridChange")
                         || n.equals("commentReference")))) {
                     skipDepth = 1;
                     continue;
@@ -606,6 +648,7 @@ public final class DocxReader {
                         if (!tables.isEmpty()) {
                             rows.push(new ArrayList<>());
                             tables.peek().fills.add(new ArrayList<>());
+                            tables.peek().rowGone = false;
                         }
                     }
                     case "gridCol" -> {
@@ -614,6 +657,7 @@ public final class DocxReader {
                     case "tblHeader" -> {
                         if (!tables.isEmpty() && tables.peek().rows.isEmpty() && on(x)) tables.peek().header = true;
                     }
+                    case "trPr" -> inRowProps = true;
                     case "tcPr" -> inCellProps = true;
                     case "gridSpan" -> {
                         if (!tables.isEmpty()) tables.peek().span = Math.max(1, Math.min(63, parseInt(val(x), 1)));
@@ -719,6 +763,7 @@ public final class DocxReader {
                     }
                     case "r" -> {
                         r = new Rn();
+                        if (changes == WordExtras.Changes.MARKED) r.change = deleted > 0 ? -1 : inserted > 0 ? 1 : 0;
                         inRunProps = false;
                     }
                     case "rPr" -> inRunProps = !inParaProps;
@@ -744,7 +789,7 @@ public final class DocxReader {
                         String v = String.valueOf(val(x)).toLowerCase(Locale.ROOT);
                         if (r != null && inRunProps && (v.contains("code") || v.contains("verbatim"))) r.marks.add(Mark.CODE);
                     }
-                    case "t" -> {
+                    case "t", "delText" -> {
                         String t = x.getElementText();
                         if (r != null && !fields.contains(Boolean.TRUE)) r.text.append(t);
                     }
@@ -801,6 +846,12 @@ public final class DocxReader {
                     continue;
                 }
                 if (!W.equals(x.getNamespaceURI())) continue;
+                switch (x.getLocalName()) {
+                    case "del", "moveFrom" -> deleted--;
+                    case "ins", "moveTo" -> inserted--;
+                    default -> {
+                    }
+                }
                 if (x.getLocalName().equals("sdt")) {
                     if (tocSdt == sdt) tocSdt = 0;
                     sdt--;
@@ -808,6 +859,7 @@ public final class DocxReader {
                 if (tocSdt > 0) continue;
                 switch (x.getLocalName()) {
                     case "pPr" -> inParaProps = false;
+                    case "trPr" -> inRowProps = false;
                     case "tcPr" -> inCellProps = false;
                     case "rPr" -> inRunProps = false;
                     case "r" -> {
@@ -820,6 +872,10 @@ public final class DocxReader {
                         List<Block> made = new ArrayList<>();
                         if (p.ruled && p.runs.isEmpty() && p.done.isEmpty() && cells.isEmpty()) {
                             body.add(new Block.Rule());
+                            p = null;
+                            break;
+                        }
+                        if (p.gone && p.runs.isEmpty() && p.done.isEmpty() && (cells.isEmpty() || !cells.peek().isEmpty())) {
                             p = null;
                             break;
                         }
@@ -847,7 +903,11 @@ public final class DocxReader {
                         t.span = 1;
                     }
                     case "tr" -> {
-                        if (!rows.isEmpty() && !tables.isEmpty()) tables.peek().rows.add(rows.pop());
+                        if (rows.isEmpty() || tables.isEmpty()) break;
+                        T t = tables.peek();
+                        List<List<Block.Para>> row = rows.pop();
+                        if (t.rowGone) t.fills.removeLast();
+                        else t.rows.add(row);
                     }
                     case "tbl" -> {
                         if (tables.isEmpty()) break;
@@ -913,6 +973,10 @@ public final class DocxReader {
     }
 
     private static void flushRun(P p, Rn r, String link, Comment remark) {
+        if (r.change != 0) {
+            r.marks.add(r.change > 0 ? Mark.UNDERLINE : Mark.STRIKE);
+            r.color = r.change > 0 ? INSERTED : DELETED;
+        }
         if (!r.text.isEmpty()) p.runs.add(new Run(r.text.toString(), r.marks, link, r.font, r.size, r.color, r.highlight, null, remark));
         r.text.setLength(0);
     }
