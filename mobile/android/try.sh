@@ -5,6 +5,7 @@ real=$1 try=$2 id=xyz.etworks.edxquill; mkdir -p screens
 shot() { adb exec-out screencap -p > "screens/$1.png"; set +x; echo "PICTURE $1"; base64 -w 4000 "screens/$1.png"; echo ENDPICTURE; set -x; }
 trouble() { adb logcat -d | grep -iE 'EDXQuill|AndroidRuntime|chromium' | tail -60; shot trouble; exit 1; }
 words() { adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true; adb shell cat /sdcard/ui.xml; }
+sees() { local w; w=$(words); case $w in *"$1"*) return 0 ;; esac; return 1; }
 tap() { local b; b=$(words | grep -oE "(text|content-desc)=\"[^\"]*$1[^\"]*\"[^>]*bounds=\"[^\"]*\"" | grep -v 'bounds="\[0,0\]\[0,0\]"' | grep -oE '[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+' | head -1 || true); [ -n "$b" ] || { echo "no '$1' to tap"; words | grep -oE 'text="[^"]+"' | head -40; trouble; }; IFS=',][' read -r x y _ X Y <<< "$b"; adb shell input tap $(( (x + X) / 2 )) $(( (y + Y) / 2 )); sleep 3; }
 
 # everything inside the app
@@ -21,13 +22,13 @@ adb uninstall $id
 # the real one, by hand
 adb install "$real"; adb logcat -c
 adb shell am start -W -n $id/.MainActivity; sleep 6; shot home
-words | grep -q "New document" || trouble
+sees "New document" || trouble
 tap Notes; tap "Meeting notes"; adb shell input text "Hello%sfrom%san%semulator"; sleep 4; shot typed
 tap Share; shot share; tap "Send as a Word document"; sleep 3; shot chooser
-adb shell dumpsys activity activities | grep -iE 'topResumedActivity|mResumedActivity' | grep -iE 'chooser|resolver' || trouble
+[ -n "$(adb shell dumpsys activity activities | grep -iE 'ResumedActivity.*(chooser|resolver)')" ] || trouble
 adb shell input keyevent BACK; sleep 2
 tap Share; tap "Send as a PDF"; sleep 5; shot pdf-chooser
-adb shell dumpsys activity activities | grep -iE 'topResumedActivity|mResumedActivity' | grep -iE 'chooser|resolver' || trouble
+[ -n "$(adb shell dumpsys activity activities | grep -iE 'ResumedActivity.*(chooser|resolver)')" ] || trouble
 adb shell input keyevent BACK; sleep 2
 tap Share; tap "Save to your files"; tap "Word document"; sleep 3; shot save-as
 adb shell input keyevent BACK; sleep 2; adb shell input keyevent BACK; sleep 3; shot back-home
@@ -37,8 +38,8 @@ adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:
 mid=$(adb shell "content query --uri content://media/external/file --projection _id --where \"_display_name='Shared.docx'\"" | grep -oE '_id=[0-9]+' | head -1 | cut -d= -f2)
 if [ -n "$mid" ]; then
   adb shell am start -W -a android.intent.action.VIEW -t application/vnd.openxmlformats-officedocument.wordprocessingml.document -d "content://media/external/file/$mid" --grant-read-uri-permission -n $id/.MainActivity; sleep 5; shot opened
-  words | grep -q "Meeting notes" || echo "::warning::the shared file's words weren't seen: look at the picture"
+  sees "Meeting notes" || echo "::warning::the shared file's words weren't seen: look at the picture"
 fi
 # stopped and started, what was written is still there
-adb shell am force-stop $id; adb shell am start -W -n $id/.MainActivity; sleep 5; shot again; words | grep -q "Notes" || trouble
+adb shell am force-stop $id; adb shell am start -W -n $id/.MainActivity; sleep 5; shot again; sees "Notes" || trouble
 if adb logcat -d | grep -A12 'FATAL EXCEPTION'; then exit 1; fi

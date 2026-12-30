@@ -10,7 +10,7 @@ button.main{background:var(--rose);color:var(--on);font-weight:600;padding:0 18p
 i[data-i]{display:block;width:24px;height:24px;margin:auto} i svg{width:24px;height:24px;display:block;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
 .view{position:fixed;inset:0;height:var(--high,100%);top:var(--from,0);display:flex;flex-direction:column;padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);background:var(--n1)}
 
-#home{overflow:auto;padding-bottom:calc(env(safe-area-inset-bottom) + 24px)} #home>*{width:100%;max-width:760px;margin:0 auto;padding:0 18px}
+#home{overflow:auto;padding-bottom:calc(env(safe-area-inset-bottom) + 24px)} #home>*{flex:none;width:100%;max-width:760px;margin:0 auto;padding:0 18px}
 .brand{display:flex;align-items:center;gap:12px;padding:18px 18px 10px!important} .brand img{width:44px;height:44px;border-radius:12px} .brand h1{font:600 1.5rem Georgia,'Noto Serif',serif;margin:0;flex:1;color:var(--bright)}
 #home h2{font-size:.95rem;font-weight:600;color:var(--dim);margin:22px auto 8px}
 .starts{display:flex;gap:10px;overflow-x:auto;scrollbar-width:none;padding-bottom:4px!important} .starts button{flex:none;width:104px;padding:0;text-align:left} .starts .sheet{height:132px;border-radius:10px;background:#fffbfa;padding:12px 10px;display:flex;flex-direction:column;gap:6px;border:1px solid var(--n4)} .starts .sheet u{height:4px;border-radius:2px;background:#d9c4ca;display:block} .starts .sheet u.t{height:8px;background:#c46b78;width:62%} .starts .sheet.blank{align-items:center;justify-content:center;color:#a8475b} .starts small{display:block;padding:7px 2px;font-size:.85rem}
