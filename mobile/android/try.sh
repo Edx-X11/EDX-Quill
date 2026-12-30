@@ -5,7 +5,7 @@ real=$1 try=$2 id=xyz.etworks.edxquill; mkdir -p screens
 shot() { adb exec-out screencap -p > "screens/$1.png"; set +x; echo "PICTURE $1"; base64 -w 4000 "screens/$1.png"; echo ENDPICTURE; set -x; }
 trouble() { adb logcat -d | grep -iE 'EDXQuill|AndroidRuntime|chromium' | tail -60; shot trouble; exit 1; }
 words() { adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true; adb shell cat /sdcard/ui.xml; }
-tap() { local b; b=$(words | grep -oE "(text|content-desc)=\"[^\"]*$1[^\"]*\"[^>]*bounds=\"[^\"]*\"" | grep -v 'bounds="\[0,0\]\[0,0\]"' | grep -oE '[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+' | head -1 || true); [ -n "$b" ] || { echo "no '$1' to tap"; words | grep -oE 'text="[^"]+"' | head -40; trouble; }; IFS=',][' read -r x y _ _ X Y <<< "$b"; adb shell input tap $(( (x + X) / 2 )) $(( (y + Y) / 2 )); sleep 3; }
+tap() { local b; b=$(words | grep -oE "(text|content-desc)=\"[^\"]*$1[^\"]*\"[^>]*bounds=\"[^\"]*\"" | grep -v 'bounds="\[0,0\]\[0,0\]"' | grep -oE '[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+' | head -1 || true); [ -n "$b" ] || { echo "no '$1' to tap"; words | grep -oE 'text="[^"]+"' | head -40; trouble; }; IFS=',][' read -r x y _ X Y <<< "$b"; adb shell input tap $(( (x + X) / 2 )) $(( (y + Y) / 2 )); sleep 3; }
 
 # everything inside the app
 adb install -r "$try"; adb logcat -c
@@ -15,6 +15,7 @@ echo "$r"; [ -n "$r" ] || trouble
 case $r in *NOT*) trouble ;; esac
 shot tried
 adb exec-out run-as $id cat files/docs/Try.pdf.txt > screens/try.pdf; adb exec-out run-as $id cat files/docs/Renamed.docx > screens/try.docx; adb exec-out run-as $id cat files/docs/Try.odt > screens/try.odt
+set +x; echo 'PICTURE pdf'; base64 -w 4000 screens/try.pdf; echo ENDPICTURE; set -x
 adb uninstall $id
 
 # the real one, by hand

@@ -13,5 +13,6 @@ r=; for i in $(seq 40); do sleep 3; r=$(cat "$docs/result.txt" 2>/dev/null || tr
 echo "$r"; shot tried
 [ -n "$r" ] || { xcrun simctl spawn "$id" log show --last 3m --predicate 'process == "EDXQuill"' | grep -v "^Filter" | tail -60; ls -la "$docs"; exit 1; }
 cp "$docs/Try.pdf.txt" screens/try-ios.pdf || true; cp "$docs/Renamed.docx" screens/try-ios.docx || true
+set +x; echo "PICTURE pdf"; base64 -b 4000 -i screens/try-ios.pdf; echo ENDPICTURE; set -x
 case $r in *NOT*) exit 1 ;; esac
 xcrun simctl terminate "$id" $bid; xcrun simctl launch "$id" $bid; sleep 7; shot home
