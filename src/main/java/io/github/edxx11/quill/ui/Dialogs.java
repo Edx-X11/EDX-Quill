@@ -93,55 +93,196 @@ public final class Dialogs {
         return c;
     }
 
-    /** Title, author, page size and margins. Returns the new settings, or null if cancelled. */
+    private static JSpinner cm(double twips) {
+        JSpinner s = new JSpinner(new SpinnerNumberModel(Math.round(twips / 1440.0 * 2.54 * 100) / 100.0, 0.0, 10.0, 0.1));
+        ((JSpinner.DefaultEditor) s.getEditor()).getTextField().setColumns(4);
+        return s;
+    }
+
+    private static int twips(JSpinner s) {
+        return (int) Math.round(((Number) s.getValue()).doubleValue() / 2.54 * 1440);
+    }
+
+    private static JPanel row(Component... parts) {
+        JPanel p = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
+        p.setOpaque(false);
+        for (Component c : parts) p.add(c);
+        return p;
+    }
+
+    /** Three boxes for the left, centre and right of a header or footer. */
+    private static JTextField[] edge(String line) {
+        String[] parts = line.split("\t", 3);
+        JTextField[] f = new JTextField[3];
+        for (int i = 0; i < 3; i++) f[i] = new JTextField(i < parts.length ? parts[i] : "", 11);
+        return f;
+    }
+
+    private static String edge(JTextField[] f) {
+        return f[0].getText().strip() + "\t" + f[1].getText().strip() + "\t" + f[2].getText().strip();
+    }
+
+    /** Title, author, paper, margins, header and footer. Returns the new settings, or null if cancelled. */
     public static Doc.Meta documentSettings(Component parent, Doc.Meta meta) {
         JPanel p = new JPanel(new GridBagLayout());
         JTextField title = new JTextField(meta.title(), 26);
         JTextField author = new JTextField(meta.author(), 26);
-        JRadioButton a4 = new JRadioButton("A4 (210 × 297 mm)", meta.pageSize() == Doc.PageSize.A4);
-        JRadioButton letter = new JRadioButton("Letter (8.5 × 11 in)", meta.pageSize() == Doc.PageSize.LETTER);
+        javax.swing.JComboBox<String> size = new javax.swing.JComboBox<>();
+        for (Doc.PageSize s : Doc.PageSize.values()) size.addItem(s.label);
+        size.setSelectedIndex(meta.pageSize().ordinal());
+        JRadioButton tall = new JRadioButton("Portrait", !meta.page().landscape());
+        JRadioButton wide = new JRadioButton("Landscape", meta.page().landscape());
         ButtonGroup g = new ButtonGroup();
-        g.add(a4);
-        g.add(letter);
-        a4.setOpaque(false);
-        letter.setOpaque(false);
-        JPanel sizes = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
-        sizes.setOpaque(false);
-        sizes.add(a4);
-        sizes.add(letter);
-        double cm = Math.round(meta.marginTwips() / 1440.0 * 2.54 * 100) / 100.0;
-        JSpinner margin = new JSpinner(new SpinnerNumberModel(cm, 0.0, 10.0, 0.1));
-        p.add(label("Title"), at(0, 0));
-        p.add(title, at(1, 0));
-        p.add(label("Author"), at(0, 1));
-        p.add(author, at(1, 1));
-        p.add(label("Page size"), at(0, 2));
-        p.add(sizes, at(1, 2));
-        p.add(label("Margins (cm)"), at(0, 3));
-        p.add(margin, at(1, 3));
-        JLabel note = label("Title and author are saved in the file's properties.");
+        g.add(tall);
+        g.add(wide);
+        tall.setOpaque(false);
+        wide.setOpaque(false);
+        JSpinner left = cm(meta.marginTwips());
+        JSpinner right = cm(meta.right());
+        JSpinner top = cm(meta.top());
+        JSpinner bottom = cm(meta.bottom());
+        JTextField[] header = edge(meta.page().header());
+        JTextField[] footer = edge(meta.page().footer());
+        String[] where = {"left", "centre", "right"};
+        for (int i = 0; i < 3; i++) {
+            header[i].getAccessibleContext().setAccessibleName("Header, " + where[i]);
+            footer[i].getAccessibleContext().setAccessibleName("Footer, " + where[i]);
+        }
+        int y = 0;
+        p.add(label("Title"), at(0, y));
+        p.add(title, at(1, y++));
+        p.add(label("Author"), at(0, y));
+        p.add(author, at(1, y++));
+        p.add(label("Paper"), at(0, y));
+        p.add(size, at(1, y++));
+        p.add(label("Direction"), at(0, y));
+        p.add(row(tall, wide), at(1, y++));
+        p.add(label("Margins (cm)"), at(0, y));
+        p.add(row(label("Left"), left, label("Right"), right, label("Top"), top, label("Bottom"), bottom), at(1, y++));
+        p.add(label("Header"), at(0, y));
+        p.add(row(header), at(1, y++));
+        p.add(label("Footer"), at(0, y));
+        p.add(row(footer), at(1, y++));
+        JButton numbers = new JButton("Page numbers");
+        numbers.addActionListener(e -> footer[1].setText("{page}"));
+        JButton of = new JButton("Page 1 of 9");
+        of.addActionListener(e -> footer[1].setText("Page {page} of {pages}"));
+        JButton none = new JButton("Clear both");
+        none.addActionListener(e -> {
+            for (JTextField f : header) f.setText("");
+            for (JTextField f : footer) f.setText("");
+        });
+        p.add(row(numbers, of, none), at(1, y++));
+        JLabel note = label("The three boxes are left, centre and right. {page}, {pages}, {title} and {date} fill themselves in.");
         note.setFont(Theme.ui(Font.PLAIN, 11));
-        GridBagConstraints c = at(1, 4);
-        p.add(note, c);
-        if (!ask(parent, "Document settings", p, "Save settings")) return null;
-        int twips = (int) Math.round(((Number) margin.getValue()).doubleValue() / 2.54 * 1440);
-        return new Doc.Meta(title.getText().strip(), author.getText().strip(), letter.isSelected() ? Doc.PageSize.LETTER : Doc.PageSize.A4, twips);
+        p.add(note, at(1, y));
+        if (!ask(parent, "Page setup", p, "Save settings")) return null;
+        return new Doc.Meta(title.getText().strip(), author.getText().strip(), Doc.PageSize.values()[size.getSelectedIndex()], twips(left),
+                new Doc.Page(wide.isSelected(), twips(top), twips(right), twips(bottom), edge(header), edge(footer)));
     }
 
-    /** Asks for a table size: {rows, columns}, or null. */
+    /** A picture's size and description. Returns the changed picture, or null if cancelled. */
+    static io.github.edxx11.quill.model.Picture picture(Component parent, io.github.edxx11.quill.model.Picture pic) {
+        JPanel p = new JPanel(new GridBagLayout());
+        double k = 2.54 / 72;
+        JSpinner w = new JSpinner(new SpinnerNumberModel(Math.round(pic.width() * k * 100) / 100.0, 0.2, 55.0, 0.1));
+        JSpinner h = new JSpinner(new SpinnerNumberModel(Math.round(pic.height() * k * 100) / 100.0, 0.2, 55.0, 0.1));
+        javax.swing.JCheckBox keep = new javax.swing.JCheckBox("Keep its shape", true);
+        keep.setOpaque(false);
+        boolean[] busy = {false};
+        double shape = pic.height() / (double) pic.width();
+        javax.swing.event.ChangeListener link = e -> {
+            if (busy[0] || !keep.isSelected()) return;
+            busy[0] = true;
+            if (e.getSource() == w) h.setValue(Math.min(55, Math.max(0.2, Math.round((Double) w.getValue() * shape * 100) / 100.0)));
+            else w.setValue(Math.min(55, Math.max(0.2, Math.round((Double) h.getValue() / shape * 100) / 100.0)));
+            busy[0] = false;
+        };
+        w.addChangeListener(link);
+        h.addChangeListener(link);
+        JTextField alt = new JTextField(pic.alt(), 30);
+        p.add(label("Width (cm)"), at(0, 0));
+        p.add(row(w, label("Height (cm)"), h, keep), at(1, 0));
+        p.add(label("Description"), at(0, 1));
+        p.add(alt, at(1, 1));
+        JLabel tip = label("Read aloud by screen readers, and shown where the picture can't be.");
+        tip.setFont(Theme.ui(Font.PLAIN, 11));
+        p.add(tip, at(1, 2));
+        if (!ask(parent, "Picture", p, "Save picture")) return null;
+        return pic.sized((float) ((Double) w.getValue() / k), (float) ((Double) h.getValue() / k)).described(alt.getText());
+    }
+
+    /** Spacing and indents. Returns the new format, or null if cancelled. */
+    static io.github.edxx11.quill.model.ParaFormat spacing(Component parent, io.github.edxx11.quill.model.ParaFormat f) {
+        JPanel p = new JPanel(new GridBagLayout());
+        String[] lines = {"The style's own", "Single", "1.15", "1.5", "Double", "2.5", "Triple"};
+        float[] values = {0, 1, 1.15f, 1.5f, 2, 2.5f, 3};
+        javax.swing.JComboBox<String> line = new javax.swing.JComboBox<>(lines);
+        for (int i = 0; i < values.length; i++) if (Math.abs(values[i] - f.line()) < 0.02f) line.setSelectedIndex(i);
+        JSpinner before = new JSpinner(new SpinnerNumberModel(Math.max(0, f.before()), 0.0, 200.0, 2.0));
+        JSpinner after = new JSpinner(new SpinnerNumberModel(Math.max(0, f.after()), 0.0, 200.0, 2.0));
+        javax.swing.JCheckBox own = new javax.swing.JCheckBox("As the style has it", f.before() < 0 && f.after() < 0);
+        own.setOpaque(false);
+        Runnable sync = () -> {
+            before.setEnabled(!own.isSelected());
+            after.setEnabled(!own.isSelected());
+        };
+        own.addActionListener(e -> sync.run());
+        sync.run();
+        double k = 2.54 / 72;
+        JSpinner indent = new JSpinner(new SpinnerNumberModel(Math.round(f.indent() * k * 100) / 100.0, 0.0, 15.0, 0.25));
+        JSpinner first = new JSpinner(new SpinnerNumberModel(Math.round(f.firstLine() * k * 100) / 100.0, -10.0, 10.0, 0.25));
+        p.add(label("Line spacing"), at(0, 0));
+        p.add(line, at(1, 0));
+        p.add(label("Space (points)"), at(0, 1));
+        p.add(row(label("Before"), before, label("After"), after, own), at(1, 1));
+        p.add(label("Indent (cm)"), at(0, 2));
+        p.add(row(label("Left"), indent, label("First line"), first), at(1, 2));
+        JLabel tip = label("A first line below zero hangs out to the left, as in a bibliography.");
+        tip.setFont(Theme.ui(Font.PLAIN, 11));
+        p.add(tip, at(1, 3));
+        if (!ask(parent, "Paragraph spacing", p, "Save spacing")) return null;
+        double b = own.isSelected() ? -1 : ((Number) before.getValue()).doubleValue();
+        double a = own.isSelected() ? -1 : ((Number) after.getValue()).doubleValue();
+        return new io.github.edxx11.quill.model.ParaFormat(values[line.getSelectedIndex()], (float) b, (float) a,
+                (float) (((Number) indent.getValue()).doubleValue() / k), (float) (((Number) first.getValue()).doubleValue() / k), f.checked());
+    }
+
+    /** Asks for a few lines of text. Returns null if cancelled. */
+    static String words(Component parent, String title, String help, String now, String ok) {
+        JPanel p = new JPanel(new BorderLayout(0, 8));
+        javax.swing.JTextArea t = new javax.swing.JTextArea(now, 5, 38);
+        t.setLineWrap(true);
+        t.setWrapStyleWord(true);
+        t.setFont(Theme.ui(Font.PLAIN, 14));
+        t.setBorder(BorderFactory.createEmptyBorder(6, 8, 6, 8));
+        t.getAccessibleContext().setAccessibleName(title);
+        // Tab moves on rather than typing a tab
+        t.setFocusTraversalKeys(java.awt.KeyboardFocusManager.FORWARD_TRAVERSAL_KEYS, null);
+        t.setFocusTraversalKeys(java.awt.KeyboardFocusManager.BACKWARD_TRAVERSAL_KEYS, null);
+        p.add(label(help), BorderLayout.NORTH);
+        p.add(new JScrollPane(t), BorderLayout.CENTER);
+        javax.swing.SwingUtilities.invokeLater(t::requestFocusInWindow);
+        return ask(parent, title, p, ok) ? t.getText().strip() : null;
+    }
+
+    /** Asks for a table size: {rows, columns, 1 for a heading row}, or null. */
     public static int[] tableSize(Component parent) {
         JPanel p = new JPanel(new GridBagLayout());
         JSpinner rows = new JSpinner(new SpinnerNumberModel(3, 1, 200, 1));
         JSpinner cols = new JSpinner(new SpinnerNumberModel(3, 1, 20, 1));
+        javax.swing.JCheckBox header = new javax.swing.JCheckBox("First row is a heading row", true);
         p.add(label("Rows"), at(0, 0));
         p.add(rows, at(1, 0));
         p.add(label("Columns"), at(0, 1));
         p.add(cols, at(1, 1));
-        JLabel tip = label("Right-click the table later to add or remove rows and columns.");
+        header.setOpaque(false);
+        p.add(header, at(1, 3));
+        JLabel tip = label("Right-click the table later to add rows, colour cells or sort it. Drag a column's edge to resize it.");
         tip.setFont(Theme.ui(Font.PLAIN, 11));
         p.add(tip, at(1, 2));
         if (!ask(parent, "Insert table", p, "Insert table")) return null;
-        return new int[]{(Integer) rows.getValue(), (Integer) cols.getValue()};
+        return new int[]{(Integer) rows.getValue(), (Integer) cols.getValue(), header.isSelected() ? 1 : 0};
     }
 
     /** Asks for a web address. Returns "" to remove the link, null if cancelled. */
@@ -199,9 +340,9 @@ public final class Dialogs {
         JLabel text = new JLabel("<html><div style='font-family:" + Theme.UI_FONT + ";color:#f1dfe3;width:300px'>"
                 + "<div style='font-size:20px;color:#e7a3ad'><b>" + Main.NAME + "</b></div>"
                 + "<div style='color:#b9a0a7'>Version " + Main.VERSION + "</div><br>"
-                + "A document editor by EDX. Opens Word (.docx and .doc), text and JSON files, "
-                + "saves Word, text and JSON, and packs documents into RBI crates.<br><br>"
-                + "Themed with E_DX Rose. Free and open source under the MIT licence.<br><br>"
+                + "A document editor by EDX. Opens and saves Word and OpenDocument files, exports PDF and web pages, "
+                + "and backs up to Google Drive, OneDrive, Dropbox and iCloud Drive.<br><br>"
+                + "Themed with E_DX Rose. Free and open source under the MIT licence. English spelling from SCOWL, copyright 2000–2011 Kevin Atkinson.<br><br>"
                 + "<span style='color:#b9a0a7'>Java " + Runtime.version().feature() + " · " + System.getProperty("os.name") + "</span>"
                 + "</div></html>");
         p.add(text, BorderLayout.CENTER);

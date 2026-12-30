@@ -1,0 +1,416 @@
+package io.github.edxx11.quill.io;
+
+import io.github.edxx11.quill.model.Align;
+import io.github.edxx11.quill.model.Block;
+import io.github.edxx11.quill.model.Comment;
+import io.github.edxx11.quill.model.Doc;
+import io.github.edxx11.quill.model.Mark;
+import io.github.edxx11.quill.model.Note;
+import io.github.edxx11.quill.model.ParaFormat;
+import io.github.edxx11.quill.model.Picture;
+import io.github.edxx11.quill.model.Run;
+import io.github.edxx11.quill.model.Style;
+
+import java.io.IOException;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.zip.CRC32;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
+
+/** Writes a {@link Doc} as an OpenDocument text (.odt), the format LibreOffice and OpenOffice use as their own. */
+public final class OdtWriter {
+
+    private static final String NS = " xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\""
+            + " xmlns:style=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\" xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\""
+            + " xmlns:table=\"urn:oasis:names:tc:opendocument:xmlns:table:1.0\" xmlns:draw=\"urn:oasis:names:tc:opendocument:xmlns:drawing:1.0\""
+            + " xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" xmlns:xlink=\"http://www.w3.org/1999/xlink\""
+            + " xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:meta=\"urn:oasis:names:tc:opendocument:xmlns:meta:1.0\""
+            + " xmlns:svg=\"urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0\" office:version=\"1.3\"";
+    private static final String XML = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n";
+
+    /** Automatic styles by what they say, so equal ones are shared. */
+    private final Map<String, String> textStyles = new LinkedHashMap<>();
+    private final Map<String, String> paraStyles = new LinkedHashMap<>();
+    private final Map<String, String> cellStyles = new LinkedHashMap<>();
+    private final Map<String, String> columnStyles = new LinkedHashMap<>();
+    private final Map<String, Picture> media = new LinkedHashMap<>();
+    private final Doc doc;
+    private int tables;
+    private int notes;
+    private int comments;
+    private int frames;
+    private int headings;
+    private boolean inCell;
+
+    private OdtWriter(Doc doc) {
+        this.doc = doc;
+    }
+
+    public static void write(Doc doc, OutputStream out) throws IOException {
+        new OdtWriter(doc).writePackage(out);
+    }
+
+    private void writePackage(OutputStream out) throws IOException {
+        StringBuilder body = new StringBuilder();
+        blocks(body, doc.body());
+        try (ZipOutputStream zip = new ZipOutputStream(out)) {
+            // the type comes first and uncompressed, so a file's kind shows in its first bytes
+            byte[] type = "application/vnd.oasis.opendocument.text".getBytes(StandardCharsets.US_ASCII);
+            ZipEntry first = new ZipEntry("mimetype");
+            CRC32 crc = new CRC32();
+            crc.update(type);
+            first.setMethod(ZipEntry.STORED);
+            first.setSize(type.length);
+            first.setCrc(crc.getValue());
+            zip.putNextEntry(first);
+            zip.write(type);
+            zip.closeEntry();
+            put(zip, "content.xml", content(body));
+            put(zip, "styles.xml", styles());
+            put(zip, "meta.xml", XML + "<office:document-meta" + NS + "><office:meta><meta:generator>EDX Quill</meta:generator><dc:title>" + t(doc.meta().title())
+                    + "</dc:title><meta:initial-creator>" + t(doc.meta().author()) + "</meta:initial-creator><dc:creator>" + t(doc.meta().author()) + "</dc:creator><dc:date>"
+                    + LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS) + "</dc:date></office:meta></office:document-meta>\n");
+            StringBuilder manifest = new StringBuilder(XML + "<manifest:manifest xmlns:manifest=\"urn:oasis:names:tc:opendocument:xmlns:manifest:1.0\" manifest:version=\"1.3\">\n");
+            manifest.append(file("/", "application/vnd.oasis.opendocument.text"));
+            for (String n : List.of("content.xml", "styles.xml", "meta.xml")) manifest.append(file(n, "text/xml"));
+            for (var e : media.entrySet()) {
+                zip.putNextEntry(new ZipEntry(e.getKey()));
+                zip.write(e.getValue().data());
+                zip.closeEntry();
+                manifest.append(file(e.getKey(), e.getValue().type()));
+            }
+            put(zip, "META-INF/manifest.xml", manifest + "</manifest:manifest>\n");
+        }
+    }
+
+    private static String file(String path, String type) {
+        return "<manifest:file-entry manifest:full-path=\"" + a(path) + "\" manifest:media-type=\"" + a(type) + "\"/>\n";
+    }
+
+    private static void put(ZipOutputStream zip, String name, String xml) throws IOException {
+        zip.putNextEntry(new ZipEntry(name));
+        zip.write(xml.getBytes(StandardCharsets.UTF_8));
+        zip.closeEntry();
+    }
+
+    private static String t(String s) {
+        return DocxWriter.text(s);
+    }
+
+    private static String a(String s) {
+        return DocxWriter.attr(s);
+    }
+
+    private static String pt(float f) {
+        return (f == Math.rint(f) ? String.valueOf((int) f) : String.format(Locale.ROOT, "%.2f", f)) + "pt";
+    }
+
+    private static String tw(int twips) {
+        return pt(twips / 20f);
+    }
+
+    private static String name(Map<String, String> styles, String prefix, String props) {
+        return styles.computeIfAbsent(props, k -> prefix + (styles.size() + 1));
+    }
+
+    // ------------------------------------------------------------------------------------------- body
+
+    private void blocks(StringBuilder b, List<Block> body) {
+        for (int i = 0; i < body.size(); ) {
+            Block blk = body.get(i);
+            if (blk instanceof Block.Para p && p.style().isList()) {
+                i = list(b, body, i, p.level(), true);
+                continue;
+            }
+            switch (blk) {
+                case Block.Para p -> para(b, p);
+                case Block.Table table -> table(b, table);
+                case Block.PageBreak pb -> b.append("<text:p text:style-name=\"Quill_20_Break\"/>\n");
+                case Block.Rule r -> b.append("<text:p text:style-name=\"Horizontal_20_Line\"/>\n");
+                case Block.Contents c -> contents(b);
+            }
+            i++;
+        }
+    }
+
+    /** Neighbouring list paragraphs from {@code i} as one list; deeper ones nest inside the item before them. */
+    private int list(StringBuilder b, List<Block> body, int i, int level, boolean outer) {
+        Style kind = ((Block.Para) body.get(i)).style();
+        String style = switch (kind) {
+            case NUMBERED -> "Quill_20_Numbers";
+            case CHECKLIST -> ((Block.Para) body.get(i)).format().checked() ? "Quill_20_Checked" : "Quill_20_Unchecked";
+            default -> "Quill_20_Bullets";
+        };
+        // a list that starts deeper than the first level still has to go through the levels above it
+        int extra = outer ? level : 0;
+        b.append("<text:list text:style-name=\"").append(style).append("\">").append("<text:list-item><text:list>".repeat(extra));
+        boolean open = false;
+        while (i < body.size() && body.get(i) instanceof Block.Para p && p.style().isList() && p.level() >= level) {
+            if (p.level() > level) {
+                if (!open) b.append("<text:list-item>");
+                open = true;
+                b.append("<text:list>".repeat(p.level() - level - 1).replace("<text:list>", "<text:list><text:list-item>"));
+                int skipped = p.level() - level - 1;
+                i = list(b, body, i, p.level(), false);
+                b.append("</text:list-item></text:list>".repeat(skipped));
+                continue;
+            }
+            if (p.style() != kind || kind == Style.CHECKLIST && (p.format().checked() != style.equals("Quill_20_Checked"))) break;
+            if (open) b.append("</text:list-item>");
+            b.append("<text:list-item>");
+            para(b, p);
+            open = true;
+            i++;
+        }
+        if (open) b.append("</text:list-item>");
+        b.append("</text:list></text:list-item>".repeat(extra)).append("</text:list>\n");
+        return i;
+    }
+
+    private String parent(Style s) {
+        return switch (s) {
+            case TITLE -> "Title";
+            case HEADING1 -> "Heading_20_1";
+            case HEADING2 -> "Heading_20_2";
+            case HEADING3 -> "Heading_20_3";
+            case QUOTE -> "Quotations";
+            case CODE -> "Preformatted_20_Text";
+            case BULLET, NUMBERED, CHECKLIST -> "List";
+            default -> inCell ? "Table_20_Contents" : "Standard";
+        };
+    }
+
+    private void para(StringBuilder b, Block.Para p) {
+        ParaFormat f = p.format();
+        StringBuilder props = new StringBuilder();
+        if (p.align() != Align.LEFT) props.append(" fo:text-align=\"").append(switch (p.align()) {
+            case CENTER -> "center";
+            case RIGHT -> "end";
+            default -> "justify";
+        }).append('"');
+        if (f.line() > 0) props.append(" fo:line-height=\"").append(Math.round(f.line() * 100)).append("%\"");
+        if (f.before() >= 0) props.append(" fo:margin-top=\"").append(pt(f.before())).append('"');
+        if (f.after() >= 0) props.append(" fo:margin-bottom=\"").append(pt(f.after())).append('"');
+        if (!p.style().isList() && f.indent() != 0) props.append(" fo:margin-left=\"").append(pt(f.indent() + (p.style() == Style.QUOTE ? DocxWriter.QUOTE_INDENT : 0))).append('"');
+        if (!p.style().isList() && f.firstLine() != 0) props.append(" fo:text-indent=\"").append(pt(f.firstLine())).append('"');
+        String style = props.isEmpty() ? parent(p.style()) : name(paraStyles, "P", parent(p.style()) + "|" + props);
+        int level = p.style().outlineLevel();
+        boolean head = level > 0;
+        b.append(head ? "<text:h text:outline-level=\"" + level + "\" text:style-name=\"" : "<text:p text:style-name=\"").append(style).append("\">");
+        if (head && !p.text().isBlank()) b.append("<text:bookmark text:name=\"_Toc").append(++headings).append("\"/>");
+        Comment open = null;
+        for (Run r : p.runs()) {
+            if (!Objects.equals(open, r.comment())) {
+                if (open != null) b.append("<office:annotation-end office:name=\"c").append(comments).append("\"/>");
+                open = r.comment();
+                if (open != null) {
+                    b.append("<office:annotation office:name=\"c").append(++comments).append("\"><dc:creator>").append(t(open.author())).append("</dc:creator><dc:date>")
+                            .append(LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS)).append("</dc:date>");
+                    for (String line : open.text().split("\n", -1)) b.append("<text:p>").append(t(line)).append("</text:p>");
+                    b.append("</office:annotation>");
+                }
+            }
+            run(b, r);
+        }
+        if (open != null) b.append("<office:annotation-end office:name=\"c").append(comments).append("\"/>");
+        b.append(head ? "</text:h>\n" : "</text:p>\n");
+    }
+
+    private void run(StringBuilder b, Run r) {
+        StringBuilder props = new StringBuilder();
+        if (r.has(Mark.CODE)) props.append(" fo:font-family=\"Consolas\"");
+        else if (r.font() != null) props.append(" fo:font-family=\"").append(a(r.font())).append('"');
+        if (r.size() > 0) props.append(" fo:font-size=\"").append(pt(r.size())).append('"');
+        if (r.has(Mark.BOLD)) props.append(" fo:font-weight=\"bold\"");
+        if (r.has(Mark.ITALIC)) props.append(" fo:font-style=\"italic\"");
+        if (r.has(Mark.UNDERLINE)) props.append(" style:text-underline-style=\"solid\" style:text-underline-width=\"auto\" style:text-underline-color=\"font-color\"");
+        if (r.has(Mark.STRIKE)) props.append(" style:text-line-through-style=\"solid\"");
+        if (r.has(Mark.SUPERSCRIPT)) props.append(" style:text-position=\"super 58%\"");
+        if (r.has(Mark.SUBSCRIPT)) props.append(" style:text-position=\"sub 58%\"");
+        if (r.color() != null) props.append(" fo:color=\"#").append(r.color().toLowerCase(Locale.ROOT)).append('"');
+        if (r.highlight() != null) props.append(" fo:background-color=\"#").append(r.highlight().toLowerCase(Locale.ROOT)).append('"');
+        if (r.link() != null) b.append("<text:a xlink:type=\"simple\" xlink:href=\"").append(a(r.link())).append("\">");
+        if (!props.isEmpty()) b.append("<text:span text:style-name=\"").append(name(textStyles, "T", props.toString())).append("\">");
+        switch (r.inline()) {
+            case null -> text(b, r.text());
+            case Picture p -> picture(b, p);
+            case Note n -> b.append("<text:note text:id=\"ftn").append(++notes).append("\" text:note-class=\"footnote\"><text:note-citation>").append(notes)
+                    .append("</text:note-citation><text:note-body><text:p text:style-name=\"Footnote\"><text:s/>").append(t(n.text())).append("</text:p></text:note-body></text:note>");
+        }
+        if (!props.isEmpty()) b.append("</text:span>");
+        if (r.link() != null) b.append("</text:a>");
+    }
+
+    /** Text with tabs and runs of spaces spelled out: XML readers may squash them. */
+    private static void text(StringBuilder b, String s) {
+        StringBuilder plain = new StringBuilder();
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            boolean edge = i == 0 || i == s.length() - 1 || s.charAt(i - 1) == ' ' || s.charAt(i - 1) == '\t';
+            if (c == '\t' || c == ' ' && edge) {
+                b.append(t(plain.toString()));
+                plain.setLength(0);
+                b.append(c == '\t' ? "<text:tab/>" : "<text:s/>");
+            } else plain.append(c);
+        }
+        b.append(t(plain.toString()));
+    }
+
+    private void picture(StringBuilder b, Picture p) {
+        String name = null;
+        for (var e : media.entrySet()) if (java.util.Arrays.equals(e.getValue().data(), p.data())) name = e.getKey();
+        if (name == null) {
+            name = "Pictures/image" + (media.size() + 1) + "." + p.extension();
+            media.put(name, p);
+        }
+        b.append("<draw:frame draw:name=\"Picture ").append(++frames).append("\" text:anchor-type=\"as-char\" svg:width=\"").append(pt(p.width())).append("\" svg:height=\"").append(pt(p.height()))
+                .append("\"><draw:image xlink:href=\"").append(name).append("\" xlink:type=\"simple\" xlink:show=\"embed\" xlink:actuate=\"onLoad\"/>");
+        if (!p.alt().isEmpty()) b.append("<svg:desc>").append(t(p.alt())).append("</svg:desc>");
+        b.append("</draw:frame>");
+    }
+
+    private void table(StringBuilder b, Block.Table t) {
+        int cols = Math.max(1, t.columns());
+        b.append("<table:table table:name=\"Table").append(++tables).append("\" table:style-name=\"QuillTable\">\n");
+        for (int c = 0; c < cols; c++) {
+            String w = " style:column-width=\"" + pt(contentPoints() * t.share(c)) + "\"";
+            b.append("<table:table-column table:style-name=\"").append(name(columnStyles, "Co", w)).append("\"/>");
+        }
+        for (int r = 0; r < t.rows().size(); r++) {
+            boolean head = r == 0 && t.header();
+            b.append(head ? "<table:table-header-rows>" : "").append("<table:table-row>");
+            for (int c = 0; c < cols; c++) {
+                String fill = t.fill(r, c);
+                if (fill == null && head) fill = DocxWriter.HEADER_FILL;
+                String props = fill == null ? "" : " fo:background-color=\"#" + fill.toLowerCase(Locale.ROOT) + "\"";
+                b.append("<table:table-cell table:style-name=\"").append(name(cellStyles, "Ce", props)).append("\" office:value-type=\"string\">");
+                List<Block.Para> cell = c < t.rows().get(r).size() ? t.rows().get(r).get(c) : List.of(Block.Para.of(""));
+                inCell = true;
+                blocks(b, List.copyOf(cell));
+                inCell = false;
+                b.append("</table:table-cell>");
+            }
+            b.append("</table:table-row>").append(head ? "</table:table-header-rows>" : "").append('\n');
+        }
+        b.append("</table:table>\n");
+    }
+
+    private float contentPoints() {
+        return Math.max(36f, (doc.meta().widthTwips() - doc.meta().marginTwips() - doc.meta().right()) / 20f);
+    }
+
+    private void contents(StringBuilder b) {
+        b.append("<text:table-of-content text:name=\"Contents\" text:protected=\"true\"><text:table-of-content-source text:outline-level=\"3\"><text:index-title-template>Contents</text:index-title-template>");
+        for (int l = 1; l <= 3; l++) {
+            b.append("<text:table-of-content-entry-template text:outline-level=\"").append(l).append("\" text:style-name=\"Contents_20_").append(l)
+                    .append("\"><text:index-entry-text/><text:index-entry-tab-stop style:type=\"right\" style:leader-char=\".\"/><text:index-entry-page-number/></text:table-of-content-entry-template>");
+        }
+        b.append("</text:table-of-content-source><text:index-body><text:index-title text:name=\"Contents_Head\"><text:p text:style-name=\"Contents_20_Heading\">Contents</text:p></text:index-title>\n");
+        List<Integer> pages = io.github.edxx11.quill.ui.PageLayout.headingPages(doc);
+        int i = 0;
+        for (Block.Para h : doc.headings()) {
+            b.append("<text:p text:style-name=\"Contents_20_").append(h.style().outlineLevel()).append("\"><text:a xlink:type=\"simple\" text:style-name=\"Index_20_Link\" text:visited-style-name=\"Index_20_Link\" xlink:href=\"#_Toc").append(i + 1).append("\">").append(t(h.text()))
+                    .append("<text:tab/>").append(i < pages.size() ? pages.get(i) : 1).append("</text:a></text:p>\n");
+            i++;
+        }
+        b.append("</text:index-body></text:table-of-content>\n");
+    }
+
+    // ----------------------------------------------------------------------------------------- styles
+
+    private String content(StringBuilder body) {
+        StringBuilder b = new StringBuilder(XML).append("<office:document-content").append(NS).append("><office:automatic-styles>\n");
+        paraStyles.forEach((k, n) -> {
+            int bar = k.indexOf('|');
+            b.append("<style:style style:name=\"").append(n).append("\" style:family=\"paragraph\" style:parent-style-name=\"").append(k, 0, bar)
+                    .append("\"><style:paragraph-properties").append(k.substring(bar + 1)).append("/></style:style>\n");
+        });
+        textStyles.forEach((k, n) -> b.append("<style:style style:name=\"").append(n).append("\" style:family=\"text\"><style:text-properties").append(k).append("/></style:style>\n"));
+        columnStyles.forEach((k, n) -> b.append("<style:style style:name=\"").append(n).append("\" style:family=\"table-column\"><style:table-column-properties").append(k).append("/></style:style>\n"));
+        cellStyles.forEach((k, n) -> b.append("<style:style style:name=\"").append(n).append("\" style:family=\"table-cell\"><style:table-cell-properties fo:padding=\"3pt\" fo:border=\"0.5pt solid #8c7480\"")
+                .append(k).append("/></style:style>\n"));
+        b.append("<style:style style:name=\"QuillTable\" style:family=\"table\"><style:table-properties style:width=\"").append(pt(contentPoints())).append("\" table:align=\"left\"/></style:style>\n");
+        return b.append("</office:automatic-styles><office:body><office:text>\n").append(body).append("</office:text></office:body></office:document-content>\n").toString();
+    }
+
+    private static String style(String name, String parent, String next, String para, String text) {
+        return "<style:style style:name=\"" + name + "\" style:display-name=\"" + name.replace("_20_", " ") + "\" style:family=\"paragraph\""
+                + (parent.isEmpty() ? "" : " style:parent-style-name=\"" + parent + "\"") + (next.isEmpty() ? "" : " style:next-style-name=\"" + next + "\"")
+                + (name.startsWith("Heading_20_") ? " style:default-outline-level=\"" + name.charAt(name.length() - 1) + "\"" : "")
+                + "><style:paragraph-properties " + para + "/>" + (text.isEmpty() ? "" : "<style:text-properties " + text + "/>") + "</style:style>\n";
+    }
+
+    private String styles() {
+        Doc.Meta m = doc.meta();
+        StringBuilder b = new StringBuilder(XML).append("<office:document-styles").append(NS).append("><office:styles>\n");
+        String serif = "fo:font-family=\"Cambria\" fo:font-weight=\"bold\" ";
+        b.append(style("Standard", "", "", "fo:margin-top=\"0pt\" fo:margin-bottom=\"8pt\" fo:line-height=\"115%\"", "fo:font-family=\"Calibri\" fo:font-size=\"11pt\" fo:language=\"en\" fo:country=\"GB\""))
+                .append(style("Title", "Standard", "Standard", "fo:margin-bottom=\"12pt\"", serif + "fo:font-size=\"26pt\""))
+                .append(style("Heading_20_1", "Standard", "Standard", "fo:margin-top=\"18pt\" fo:margin-bottom=\"6pt\" fo:keep-with-next=\"always\"", serif + "fo:color=\"#c46b78\" fo:font-size=\"18pt\""))
+                .append(style("Heading_20_2", "Standard", "Standard", "fo:margin-top=\"12pt\" fo:margin-bottom=\"4pt\" fo:keep-with-next=\"always\"", serif + "fo:color=\"#c46b78\" fo:font-size=\"15pt\""))
+                .append(style("Heading_20_3", "Standard", "Standard", "fo:margin-top=\"10pt\" fo:margin-bottom=\"3pt\" fo:keep-with-next=\"always\"", "fo:font-weight=\"bold\" fo:font-size=\"13pt\""))
+                .append(style("Quotations", "Standard", "Standard", "fo:margin-left=\"28.35pt\" fo:border-left=\"2.25pt solid #e7a3ad\" fo:padding-left=\"8pt\"", "fo:font-style=\"italic\""))
+                .append(style("Preformatted_20_Text", "Standard", "", "fo:margin-bottom=\"0pt\" fo:background-color=\"#f3edef\"", "fo:font-family=\"Consolas\" fo:font-size=\"10pt\""))
+                .append(style("List", "Standard", "", "fo:margin-bottom=\"2pt\"", ""))
+                .append(style("Quill_20_Break", "Standard", "", "fo:break-after=\"page\" fo:margin-bottom=\"0pt\"", ""))
+                .append(style("Horizontal_20_Line", "Standard", "Standard", "fo:border-bottom=\"0.75pt solid #8c7480\" fo:margin-bottom=\"8pt\"", "fo:font-size=\"6pt\""))
+                .append(style("Footnote", "Standard", "", "fo:margin-bottom=\"0pt\"", "fo:font-size=\"9pt\""))
+                .append(style("Contents_20_Heading", "Standard", "", "fo:margin-bottom=\"6pt\"", serif + "fo:color=\"#c46b78\" fo:font-size=\"13pt\""));
+        for (String n : new String[]{"Header", "Footer", "Contents_20_1", "Contents_20_2", "Contents_20_3"}) {
+            boolean toc = n.startsWith("C");
+            float in = toc ? 14f * (n.charAt(n.length() - 1) - '1') : 0;
+            b.append("<style:style style:name=\"").append(n).append("\" style:display-name=\"").append(n.replace("_20_", " ")).append("\" style:family=\"paragraph\" style:parent-style-name=\"Standard\"><style:paragraph-properties fo:margin-bottom=\"")
+                    .append(toc ? "3pt" : "0pt").append("\" fo:margin-left=\"").append(pt(in)).append("\"><style:tab-stops>")
+                    .append(toc ? "" : "<style:tab-stop style:position=\"" + pt(contentPoints() / 2) + "\" style:type=\"center\"/>")
+                    .append("<style:tab-stop style:position=\"").append(pt(contentPoints() - in)).append("\" style:type=\"right\"").append(toc ? " style:leader-style=\"dotted\" style:leader-text=\".\"" : "")
+                    .append("/></style:tab-stops></style:paragraph-properties>").append(toc ? "" : "<style:text-properties fo:font-size=\"9pt\"/>").append("</style:style>\n");
+        }
+        b.append(style("Table_20_Contents", "Standard", "", "fo:margin-bottom=\"0pt\"", ""));
+        b.append("<style:style style:name=\"Index_20_Link\" style:display-name=\"Index Link\" style:family=\"text\"/>\n");
+        listStyle(b, "Quill_20_Bullets", "•", "◦", "▪");
+        listStyle(b, "Quill_20_Unchecked", "\u2610", "\u2610", "\u2610");
+        listStyle(b, "Quill_20_Checked", "\u2612", "\u2612", "\u2612");
+        b.append("<text:list-style style:name=\"Quill_20_Numbers\" style:display-name=\"Quill Numbers\">");
+        String[] formats = {"1", "a", "i"};
+        for (int l = 0; l < 9; l++) b.append("<text:list-level-style-number text:level=\"").append(l + 1).append("\" style:num-suffix=\".\" style:num-format=\"").append(formats[l % 3]).append("\">").append(indent(l)).append("</text:list-level-style-number>");
+        b.append("</text:list-style>\n</office:styles>\n<office:automatic-styles><style:page-layout style:name=\"Page\"><style:page-layout-properties fo:page-width=\"").append(tw(m.widthTwips())).append("\" fo:page-height=\"").append(tw(m.heightTwips()))
+                .append("\" style:print-orientation=\"").append(m.page().landscape() ? "landscape" : "portrait");
+        // OpenDocument puts the header inside the margin's place: margin plus header make up the top margin
+        boolean head = !m.page().header().isEmpty();
+        boolean foot = !m.page().footer().isEmpty();
+        b.append("\" fo:margin-top=\"").append(tw(head ? m.top() / 2 : m.top())).append("\" fo:margin-bottom=\"").append(tw(foot ? m.bottom() / 2 : m.bottom()))
+                .append("\" fo:margin-left=\"").append(tw(m.marginTwips())).append("\" fo:margin-right=\"").append(tw(m.right())).append("\"/>");
+        if (head) b.append("<style:header-style><style:header-footer-properties svg:height=\"").append(tw(m.top() - m.top() / 2)).append("\" fo:margin-bottom=\"0pt\"/></style:header-style>");
+        if (foot) b.append("<style:footer-style><style:header-footer-properties svg:height=\"").append(tw(m.bottom() - m.bottom() / 2)).append("\" fo:margin-top=\"0pt\"/></style:footer-style>");
+        b.append("</style:page-layout></office:automatic-styles>\n<office:master-styles><style:master-page style:name=\"Standard\" style:page-layout-name=\"Page\">");
+        if (head) b.append("<style:header>").append(pageLine("Header", m.page().header())).append("</style:header>");
+        if (foot) b.append("<style:footer>").append(pageLine("Footer", m.page().footer())).append("</style:footer>");
+        return b.append("</style:master-page></office:master-styles></office:document-styles>\n").toString();
+    }
+
+    private static String indent(int level) {
+        return "<style:list-level-properties text:list-level-position-and-space-mode=\"label-alignment\"><style:list-level-label-alignment text:label-followed-by=\"listtab\" text:list-tab-stop-position=\""
+                + 36 * (level + 1) + "pt\" fo:text-indent=\"-18pt\" fo:margin-left=\"" + 36 * (level + 1) + "pt\"/></style:list-level-properties>";
+    }
+
+    private static void listStyle(StringBuilder b, String name, String... bullets) {
+        b.append("<text:list-style style:name=\"").append(name).append("\" style:display-name=\"").append(name.replace("_20_", " ")).append("\">");
+        for (int l = 0; l < 9; l++) b.append("<text:list-level-style-bullet text:level=\"").append(l + 1).append("\" text:bullet-char=\"").append(bullets[l % 3]).append("\">").append(indent(l)).append("</text:list-level-style-bullet>");
+        b.append("</text:list-style>\n");
+    }
+
+    private String pageLine(String style, String line) {
+        String out = t(line).replace("\t", "<text:tab/>").replace("{page}", "<text:page-number text:select-page=\"current\">1</text:page-number>")
+                .replace("{pages}", "<text:page-count>1</text:page-count>").replace("{title}", "<text:title>" + t(doc.meta().title()) + "</text:title>")
+                .replace("{date}", "<text:date>" + t(Doc.pageLine("{date}", doc.meta(), "", "")[0]) + "</text:date>");
+        return "<text:p text:style-name=\"" + style + "\">" + out + "</text:p>";
+    }
+}

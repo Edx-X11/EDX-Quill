@@ -4,19 +4,17 @@ Ideas for EDX Quill, roughly in order. None are promised; [open an issue](https:
 
 ## Next
 
-- **Pictures**: show and keep images from `.docx` files, and insert your own.
-- **Spell checking**, with dictionaries you can add.
-- **Headers and footers**, with page numbers.
-- **Saving to Google Docs** directly (today: upload the `.docx` to Google Drive).
+- **Tracked changes**: keeping and showing them, rather than opening documents as if they were accepted.
+- **Merged table cells**.
+- **Saving to Google Docs** directly (today: save a `.docx` to your Google Drive folder, and Google Docs opens it).
 - **Signed installers**, so Windows and macOS stop asking before the first start.
 
 ## Later
 
-- Text colour and highlight.
-- Footnotes.
-- Keeping comments and tracked changes from Word files.
-- `.odt` (LibreOffice) files.
+- Equations.
+- Columns.
 - Tabs for several documents in one window.
+- Text in PDFs as real type rather than a picture with text over it.
 
 ## Done
 

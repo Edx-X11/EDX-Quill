@@ -201,6 +201,67 @@ public final class Icons {
         g.fillArc(3, 3, 12, 12, 90, 180);
     });
 
+    public static final Icon IMAGE = new Drawn(g -> {
+        g.drawRoundRect(2, 3, 14, 12, 2, 2);
+        g.fillOval(5, 6, 3, 3);
+        g.drawPolyline(new int[]{3, 7, 10, 12, 15}, new int[]{14, 10, 13, 9, 13}, 5);
+    });
+
+    public static final Icon CHECKS = new Drawn(g -> {
+        g.drawRect(2, 3, 5, 5);
+        g.drawPolyline(new int[]{3, 5, 8}, new int[]{5, 7, 2}, 3);
+        g.drawRect(2, 11, 5, 5);
+        g.drawLine(10, 6, 16, 6);
+        g.drawLine(10, 14, 16, 14);
+    });
+
+    public static final Icon SUPERSCRIPT = script(true);
+    public static final Icon SUBSCRIPT = script(false);
+
+    private static Icon script(boolean up) {
+        return new Drawn(g -> {
+            g.setFont(new Font(Theme.UI_FONT, Font.PLAIN, 13));
+            g.drawString("x", 3, 13);
+            g.setFont(new Font(Theme.UI_FONT, Font.BOLD, 8));
+            g.drawString("2", 11, up ? 8 : 16);
+        });
+    }
+
+    public static final Icon TEXT_COLOR = new Drawn(g -> {
+        g.setFont(new Font(Theme.UI_FONT, Font.BOLD, 12));
+        g.drawString("A", 5, 11);
+        g.setColor(Theme.SUNSET);
+        g.fillRect(3, 14, 12, 3);
+    });
+
+    public static final Icon HIGHLIGHT = new Drawn(g -> {
+        g.drawPolygon(new int[]{6, 12, 15, 9}, new int[]{8, 2, 5, 11}, 4);
+        g.drawLine(6, 8, 5, 12);
+        g.drawLine(9, 11, 5, 12);
+        g.setColor(new Color(0xFFD966));
+        g.fillRect(3, 14, 12, 3);
+    });
+
+    public static final Icon COMMENT = new Drawn(g -> {
+        g.drawRoundRect(2, 3, 14, 9, 3, 3);
+        g.drawPolyline(new int[]{5, 5, 9}, new int[]{12, 16, 12}, 3);
+        g.drawLine(5, 7, 13, 7);
+    });
+
+    public static final Icon CLOUD = new Drawn(g -> {
+        g.drawArc(2, 8, 6, 6, 90, 180);
+        g.drawArc(4, 3, 8, 9, 20, 160);
+        g.drawArc(10, 7, 6, 7, -90, 200);
+        g.drawLine(5, 14, 13, 14);
+    });
+
+    public static final Icon SPACING = new Drawn(g -> {
+        for (int y : new int[]{4, 9, 14}) g.drawLine(8, y, 16, y);
+        g.drawLine(3, 4, 3, 14);
+        g.drawPolyline(new int[]{1, 3, 5}, new int[]{6, 4, 6}, 3);
+        g.drawPolyline(new int[]{1, 3, 5}, new int[]{12, 14, 12}, 3);
+    });
+
     /** The EDX Quill mark: a rose quill feather on a night tile, in the dark colours whatever the theme. Drawn at any size for window and installer icons. */
     public static BufferedImage appIcon(int size) {
         BufferedImage img = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);

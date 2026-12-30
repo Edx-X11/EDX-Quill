@@ -38,6 +38,22 @@ public final class Settings {
     public Updates.Mode updateMode = Updates.Mode.ASK;
     /** A version the person said "Not now" to, so it isn't offered again until a newer one comes out. */
     public String skippedVersion = "";
+    /** Whether mistakes get a wavy line, and which dictionary says so. */
+    public boolean spelling = true;
+    public String dictionary = io.github.edxx11.quill.spell.Spelling.ENGLISH;
+    /** Curly quotes, dashes and © while typing. */
+    public boolean smartTyping = true;
+    /** Saves changed documents that already have a file, twice a minute. */
+    public boolean autoSave;
+    /** The name on comments. */
+    public String author = "";
+    /** Which backup places are on, by {@link io.github.edxx11.quill.cloud.CloudStore#id}. */
+    public final List<String> backupTo = new ArrayList<>();
+    /** A backup folder chosen by hand, or "". */
+    public String backupFolder = "";
+    public int backupKeep = 30;
+    /** The person's own app keys for signing in to cloud services directly. */
+    public final Map<String, String> cloudKeys = new LinkedHashMap<>();
 
     public static synchronized Settings get() {
         if (current == null) current = load();
@@ -87,6 +103,15 @@ public final class Settings {
                 if (m.get("updateMode") instanceof String um) s.updateMode = Updates.Mode.parse(um);
                 else if (!s.autoUpdateCheck) s.updateMode = Updates.Mode.OFF;
                 if (m.get("skippedVersion") instanceof String sv) s.skippedVersion = sv;
+                if (m.get("spelling") instanceof Boolean b) s.spelling = b;
+                s.dictionary = Json.str(m, "dictionary", s.dictionary);
+                if (m.get("smartTyping") instanceof Boolean b) s.smartTyping = b;
+                if (m.get("autoSave") instanceof Boolean b) s.autoSave = b;
+                s.author = Json.str(m, "author", "");
+                s.backupTo.addAll(Json.strings(m, "backupTo"));
+                s.backupFolder = Json.str(m, "backupFolder", "");
+                if (m.get("backupKeep") instanceof Number n) s.backupKeep = Math.max(1, Math.min(500, n.intValue()));
+                if (m.get("cloudKeys") instanceof Map<?, ?> k) k.forEach((a, v) -> s.cloudKeys.put(String.valueOf(a), String.valueOf(v)));
             }
         } catch (IOException | RuntimeException e) {
             // unreadable settings: start fresh
@@ -113,6 +138,15 @@ public final class Settings {
         m.put("autoUpdateCheck", updateMode != Updates.Mode.OFF);
         m.put("updateMode", updateMode.name());
         m.put("skippedVersion", skippedVersion);
+        m.put("spelling", spelling);
+        m.put("dictionary", dictionary);
+        m.put("smartTyping", smartTyping);
+        m.put("autoSave", autoSave);
+        m.put("author", author);
+        m.put("backupTo", backupTo);
+        m.put("backupFolder", backupFolder);
+        m.put("backupKeep", backupKeep);
+        m.put("cloudKeys", cloudKeys);
         try {
             Files.createDirectories(folder());
             Path tmp = folder().resolve("settings.json.tmp");

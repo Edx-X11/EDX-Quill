@@ -2,6 +2,20 @@
 
 Every change to `main` becomes a release: the full list, with downloads, is on the [releases page](https://github.com/Edx-X11/EDX-Quill/releases). These are the highlights.
 
+## 1.1
+
+- **Pictures**: insert, paste or drop them, drag to resize, and give them descriptions. Kept in Word, OpenDocument, JSON, PDF, web page and Markdown files.
+- **OpenDocument**: opens and saves `.odt`, the format LibreOffice uses.
+- **Backup and cloud**: a dated copy in your Google Drive, OneDrive, Dropbox or iCloud Drive folder each time you save, and direct sign-in for the first three with an app key. **Version history** brings back any earlier version.
+- **Footnotes, comments, a table of contents, headers and footers**, all kept in Word files both ways.
+- **Text colour, highlight, superscript, subscript, line spacing, indents, checklists**, a format painter and changing case.
+- **Tables** hold formatted text and pictures in every cell, with heading rows, cell colours, sorting and columns you drag to size. Undo now covers tables.
+- **Spelling** checked as you type, British and American.
+- **Page setup**: eight paper sizes, portrait or landscape, and each margin on its own.
+- **Pasting** from the web, Word and Google Docs keeps the formatting, and copying to them does too.
+- **Templates**, special characters, word count, tidy typing and saving by itself.
+- Page numbers are now a footer you can change or remove. Word documents made elsewhere print with their own header and footer instead of EDX Quill's page number.
+
 ## 1.0.2 and later
 
 - **Flatpak and snap**: every release has a `.flatpak` and a `.snap` file, built and tested before the release goes out. Installed from those files, EDX Quill tells you when there's a new version.

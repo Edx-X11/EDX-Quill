@@ -55,6 +55,13 @@ public final class TextIO {
     public static byte[] write(Doc doc) {
         String text = doc.plainText();
         if (text.endsWith("\n")) text = text.substring(0, text.length() - 1);
+        // footnotes keep their words: [1] in the text would need a place, so they're listed at the end
+        int n = 0;
+        StringBuilder notes = new StringBuilder();
+        for (var p : doc.paragraphs()) for (var r : p.runs()) {
+            if (r.inline() instanceof io.github.edxx11.quill.model.Note note) notes.append("\n[").append(++n).append("] ").append(note.text());
+        }
+        if (n > 0) text += "\n\nFootnotes" + notes;
         String nl = System.lineSeparator();
         return text.replace("\n", nl).getBytes(StandardCharsets.UTF_8);
     }

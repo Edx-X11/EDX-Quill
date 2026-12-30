@@ -45,10 +45,22 @@ public final class PageLayout {
     private final int pageW;
     private final int pageH;
     private final int margin;
+    private final int top;
+    private final int bottom;
     private final int contentW;
     private final int contentH;
     /** Each page's {top, bottom} in the laid-out text. */
     private final List<int[]> pages = new ArrayList<>();
+    /** Footnotes in order: where each one's number is in the laid-out text, and its lines at the foot of the page. */
+    private final List<Foot> feet = new ArrayList<>();
+
+    private record Foot(int number, double y, List<String> lines) {
+    }
+
+    private static final java.awt.Font NOTE_FONT = new java.awt.Font(Theme.BODY_FONT, java.awt.Font.PLAIN, 12);
+    private static final int NOTE_LINE = 16;
+    /** The gap and line between the text and the footnotes. */
+    private static final int NOTE_GAP = 14;
 
     /** Lays out {@code doc} on pages. Safe from any thread: Swing's own work happens on its event thread. */
     public static PageLayout of(Doc doc) {
@@ -73,6 +85,25 @@ public final class PageLayout {
         return out[0];
     }
 
+    /** The page each heading that a table of contents lists is on, from 1. */
+    public static List<Integer> headingPages(Doc doc) {
+        PageLayout l = of(doc);
+        List<Integer> out = new ArrayList<>();
+        onSwing(() -> {
+            for (Element h : l.pane.quillDocument().headings()) out.add(l.pageOfOffset(h.getStartOffset()));
+        });
+        return out;
+    }
+
+    private int pageOfOffset(int offset) {
+        try {
+            Rectangle2D r = pane.modelToView2D(offset);
+            return r == null ? 1 : pageOf(r.getY()) + 1;
+        } catch (BadLocationException e) {
+            return 1;
+        }
+    }
+
     /** Runs {@code r} on Swing's event thread and waits for it. */
     public static void onSwing(Runnable r) {
         if (javax.swing.SwingUtilities.isEventDispatchThread()) {
@@ -92,11 +123,13 @@ public final class PageLayout {
     private PageLayout(Doc doc) {
         this.doc = doc;
         Doc.Meta meta = doc.meta();
-        pageW = Math.round(meta.pageSize().widthTwips / 1440f * 96f);
-        pageH = Math.round(meta.pageSize().heightTwips / 1440f * 96f);
-        margin = Math.round(meta.marginTwips() / 1440f * 96f);
-        contentW = Math.max(100, pageW - 2 * margin);
-        contentH = Math.max(100, pageH - 2 * margin);
+        pageW = px(meta.widthTwips());
+        pageH = px(meta.heightTwips());
+        margin = px(meta.marginTwips());
+        top = px(meta.top());
+        bottom = px(meta.bottom());
+        contentW = Math.max(100, pageW - margin - px(meta.right()));
+        contentH = Math.max(100, pageH - top - bottom);
         QuillDocument qd = new QuillDocument(Theme.Paper.WHITE, 1f, contentW);
         pane = new EditorPane(qd);
         pane.setCaret(new DefaultCaret() {
@@ -124,9 +157,15 @@ public final class PageLayout {
             g.dispose();
         }
         layoutChildren(pane);
+        findNotes();
+        qd.pageFinder(this::pageOfOffset);
         int h2 = Math.max(h, pane.getPreferredSize().height);
         if (h2 != h) pane.setSize(contentW, h2);
         paginate(h2);
+    }
+
+    private static int px(int twips) {
+        return Math.round(twips / 1440f * 96f);
     }
 
     /** Lays out the tables and other blocks inside the text, which Swing only does by itself on screen. */
@@ -154,6 +193,55 @@ public final class PageLayout {
         return doc;
     }
 
+    // ------------------------------------------------------------------------------------------ footnotes
+
+    private void findNotes() {
+        QuillDocument qd = pane.quillDocument();
+        java.awt.font.FontRenderContext frc = new java.awt.font.FontRenderContext(null, true, true);
+        Element root = qd.getDefaultRootElement();
+        for (int i = 0; i < root.getElementCount(); i++) {
+            Element para = root.getElement(i);
+            for (int j = 0; j < para.getElementCount(); j++) {
+                Element leaf = para.getElement(j);
+                if (Inlines.of(leaf.getAttributes()) instanceof io.github.edxx11.quill.model.Note n) {
+                    try {
+                        Rectangle2D r = pane.modelToView2D(leaf.getStartOffset());
+                        int number = qd.noteNumber(javax.swing.text.StyleConstants.getIcon(leaf.getAttributes()));
+                        if (r != null) feet.add(new Foot(number, r.getY(), wrap(n.text(), contentW - 20, frc)));
+                    } catch (BadLocationException e) {
+                        // it was there a moment ago
+                    }
+                }
+            }
+        }
+    }
+
+    private static List<String> wrap(String text, int width, java.awt.font.FontRenderContext frc) {
+        List<String> out = new ArrayList<>();
+        StringBuilder line = new StringBuilder();
+        for (String word : text.split(" ")) {
+            String longer = line.isEmpty() ? word : line + " " + word;
+            if (!line.isEmpty() && NOTE_FONT.getStringBounds(longer, frc).getWidth() > width) {
+                out.add(line.toString());
+                line.setLength(0);
+                line.append(word);
+            } else {
+                line.setLength(0);
+                line.append(longer);
+            }
+        }
+        out.add(line.toString());
+        return out;
+    }
+
+    /** How much room the footnotes of the text from {@code from} to {@code to} need at the foot of its page. */
+    private int notesHeight(int from, int to) {
+        int h = 0;
+        for (Foot f : feet) if (f.y() >= from - 1 && f.y() < to - 1) h += f.lines().size() * NOTE_LINE;
+        // never so much that no text fits
+        return h == 0 ? 0 : Math.min(contentH * 3 / 4, h + NOTE_GAP);
+    }
+
     // ------------------------------------------------------------------------------------------ pagination
 
     private void paginate(int height) {
@@ -174,6 +262,7 @@ public final class PageLayout {
                     // a table: it may be cut between its rows
                     Rectangle b = javax.swing.SwingUtilities.convertRectangle(comp.getParent(), comp.getBounds(), pane);
                     cuts.add(b.y + b.height);
+                    if (comp instanceof Blocks.Contents c) for (int y : c.cuts()) cuts.add(b.y + y);
                     JTable t = findTable(comp);
                     if (t != null) {
                         int top = javax.swing.SwingUtilities.convertPoint(t, 0, 0, pane).y;
@@ -201,24 +290,32 @@ public final class PageLayout {
             // keep what was measured: pages then simply split at the page height
         }
         cuts.add(height);
-        int top = 0;
-        while (top < height && pages.size() < 100_000) {
-            int limit = top + contentH;
-            Integer brk = forced.higher(top);
-            int bottom;
+        int from = 0;
+        while (from < height && pages.size() < 100_000) {
+            int limit = from + contentH;
+            Integer brk = forced.higher(from);
+            int to;
             if (brk != null && brk <= limit) {
-                bottom = brk;
+                to = brk;
             } else {
                 Integer c = cuts.floor(limit);
-                bottom = c != null && c > top ? c : limit;   // a single line taller than a page gets cut
+                to = c != null && c > from ? c : limit;   // a single line taller than a page gets cut
             }
-            pages.add(new int[]{top, Math.min(bottom, height)});
+            // footnotes take room from the page their numbers are on: end the text higher until both fit
+            for (int tries = 0; tries < 400 && !feet.isEmpty(); tries++) {
+                int room = contentH - notesHeight(from, to);
+                if (to - from <= room) break;
+                Integer c = cuts.floor(Math.min(to - 1, from + room));
+                if (c == null || c <= from) break;
+                to = c;
+            }
+            pages.add(new int[]{from, Math.min(to, height)});
             // after a page break, the next page starts below the break's own (invisible) line
-            if (brk != null && bottom == brk) {
+            if (brk != null && to == brk) {
                 Integer after = cuts.higher(brk);
-                top = after != null && after - brk < 40 ? after : bottom;
+                from = after != null && after - brk < 40 ? after : to;
             } else {
-                top = bottom;
+                from = to;
             }
         }
         if (pages.isEmpty()) pages.add(new int[]{0, Math.max(1, height)});
@@ -255,7 +352,7 @@ public final class PageLayout {
             g2.setRenderingHint(RenderingHints.KEY_FRACTIONALMETRICS, RenderingHints.VALUE_FRACTIONALMETRICS_ON);
             g2.setColor(java.awt.Color.WHITE);
             g2.fillRect(0, 0, pageW, pageH);
-            g2.translate(margin, margin);
+            g2.translate(margin, top);
             g2.clipRect(0, 0, contentW, p[1] - p[0]);
             g2.translate(0, -p[0]);
             Blocks.printing = true;
@@ -264,20 +361,70 @@ public final class PageLayout {
             Blocks.printing = false;
             g2.dispose();
         }
-        // the page number, small, at the foot of the page
-        if (pages.size() > 1) {
-            Graphics2D f = (Graphics2D) g.create();
-            try {
-                f.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
-                f.setFont(new java.awt.Font(Theme.BODY_FONT, java.awt.Font.PLAIN, 12));
-                f.setColor(new java.awt.Color(0x80, 0x70, 0x76));
-                String n = String.valueOf(index + 1);
-                int w = f.getFontMetrics().stringWidth(n);
-                f.drawString(n, (pageW - w) / 2, pageH - Math.max(18, margin / 2));
-            } finally {
-                f.dispose();
+        Graphics2D f = (Graphics2D) g.create();
+        try {
+            f.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+            f.setRenderingHint(RenderingHints.KEY_FRACTIONALMETRICS, RenderingHints.VALUE_FRACTIONALMETRICS_ON);
+            List<Placed> notes = footLines(index);
+            if (!notes.isEmpty()) {
+                f.setColor(new java.awt.Color(0xB0, 0xA0, 0xA6));
+                f.fillRect(margin, (int) notes.getFirst().y() - NOTE_LINE - 2, Math.min(192, contentW / 3), 1);
+                f.setColor(Theme.Paper.WHITE.text);
+                for (Placed l : notes) {
+                    f.setFont(l.small() ? NOTE_FONT.deriveFont(8.5f) : NOTE_FONT);
+                    f.drawString(l.text(), (float) l.x(), (float) l.y() - (l.small() ? 4 : 0));
+                }
+            }
+            f.setFont(NOTE_FONT);
+            f.setColor(new java.awt.Color(0x70, 0x60, 0x66));
+            for (Placed l : edges(index)) f.drawString(l.text(), (float) l.x(), (float) l.y());
+        } finally {
+            f.dispose();
+        }
+    }
+
+    /** A line of text outside the main text: its left end and baseline on the page. */
+    private record Placed(String text, double x, double y, boolean small) {
+    }
+
+    /** The footnotes at the foot of a page. */
+    private List<Placed> footLines(int index) {
+        int[] p = pages.get(index);
+        List<Placed> out = new ArrayList<>();
+        int h = notesHeight(p[0], p[1]);
+        if (h == 0) return out;
+        double y = pageH - bottom - (h - NOTE_GAP) + 12;
+        for (Foot n : feet) {
+            if (n.y() < p[0] - 1 || n.y() >= p[1] - 1) continue;
+            out.add(new Placed(String.valueOf(n.number()), margin, y, true));
+            for (String line : n.lines()) {
+                out.add(new Placed(line, margin + 16, y, false));
+                y += NOTE_LINE;
             }
         }
+        return out;
+    }
+
+    /** The header and footer of a page, in their left, centre and right parts. */
+    private List<Placed> edges(int index) {
+        List<Placed> out = new ArrayList<>();
+        java.awt.font.FontRenderContext frc = new java.awt.font.FontRenderContext(null, true, true);
+        Doc.Meta meta = doc.meta();
+        Doc.Page page = meta.page();
+        String[] lines = {page.header(), page.footer()};
+        double[] ys = {Math.max(16, top / 2.0 + 4), pageH - Math.max(12, bottom / 2.0 - 4)};
+        for (int k = 0; k < 2; k++) {
+            // a lone page number says nothing on a one-page document
+            if (lines[k].isEmpty() || lines[k].equals(Doc.Page.PAGE_NUMBERS) && pages.size() < 2) continue;
+            String[] parts = Doc.pageLine(lines[k], meta, String.valueOf(index + 1), String.valueOf(pages.size()));
+            for (int i = 0; i < 3; i++) {
+                if (parts[i].isBlank()) continue;
+                double w = NOTE_FONT.getStringBounds(parts[i], frc).getWidth();
+                double x = i == 0 ? margin : i == 1 ? margin + (contentW - w) / 2 : margin + contentW - w;
+                out.add(new Placed(parts[i], x, ys[k], false));
+            }
+        }
+        return out;
     }
 
     /** A Printable that prints these pages on the PageFormat's paper, scaled from pixels to points. */
@@ -306,7 +453,7 @@ public final class PageLayout {
         paper.setSize(w, h);
         paper.setImageableArea(0, 0, w, h);
         pf.setPaper(paper);
-        pf.setOrientation(PageFormat.PORTRAIT);
+        pf.setOrientation(PageFormat.PORTRAIT);   // a landscape page is simply a wide sheet here
         return pf;
     }
 
@@ -323,22 +470,29 @@ public final class PageLayout {
                 Element para = root.getElement(i);
                 Object block = QuillDocument.blockOf(para);
                 if (block instanceof Blocks.PageBreak) continue;
+                if (block instanceof Blocks.Contents c) {
+                    java.awt.Point at = javax.swing.SwingUtilities.convertPoint(c, 0, 0, pane);
+                    for (Line l : c.lines()) {
+                        double y = at.y + l.box().getY();
+                        if (y >= p[0] && y < p[1]) out.add(new Line(l.text(), new Rectangle2D.Double(margin + at.x, top + y - p[0], l.box().getWidth(), l.box().getHeight())));
+                    }
+                    continue;
+                }
                 if (block instanceof Component comp) {
                     JTable t = findTable(comp);
-                    if (t == null) continue;
+                    if (t == null || !(comp instanceof Blocks.Table cells)) continue;
                     java.awt.Point at = javax.swing.SwingUtilities.convertPoint(t, 0, 0, pane);
-                    int top = at.y;
+                    int tableTop = at.y;
                     int left = at.x;
                     for (int row = 0; row < t.getRowCount(); row++) {
                         for (int col = 0; col < t.getColumnCount(); col++) {
                             Rectangle cell = t.getCellRect(row, col, false);
-                            double y = top + cell.y;
+                            double y = tableTop + cell.y;
                             if (y < p[0] || y >= p[1]) continue;
-                            Object v = t.getValueAt(row, col);
-                            String text = v == null ? "" : String.valueOf(v).replace('\n', ' ').strip();
+                            String text = cells.cellText(row, col).strip();
                             if (text.isEmpty()) continue;
                             double lineH = Math.min(cell.height, 22);
-                            out.add(new Line(text, new Rectangle2D.Double(margin + left + cell.x + 6, margin + y - p[0] + 4, cell.width - 12, lineH)));
+                            out.add(new Line(text, new Rectangle2D.Double(margin + left + cell.x + 6, top + y - p[0] + 4, cell.width - 12, lineH)));
                         }
                     }
                     continue;
@@ -352,10 +506,10 @@ public final class PageLayout {
                     Rectangle2D z = pane.modelToView2D(rowEnd);
                     if (a == null || z == null) break;
                     if (a.getY() >= p[0] && a.getY() < p[1]) {
-                        String text = qd.getText(pos, rowEnd - pos).replace('\n', ' ').replace('\t', ' ');
+                        String text = qd.getText(pos, rowEnd - pos).replace('\n', ' ').replace('\t', ' ').replace("\uFFFC", "");
                         if (!text.isBlank()) {
                             double h = Math.max(a.getHeight(), z.getHeight());
-                            out.add(new Line(text, new Rectangle2D.Double(margin + a.getX(), margin + a.getY() - p[0], Math.max(1, z.getX() - a.getX()), h)));
+                            out.add(new Line(text, new Rectangle2D.Double(margin + a.getX(), top + a.getY() - p[0], Math.max(1, z.getX() - a.getX()), h)));
                         }
                     }
                     pos = rowEnd + 1;
@@ -364,6 +518,12 @@ public final class PageLayout {
             }
         } catch (BadLocationException | RuntimeException e) {
             // a page without its text layer still shows everything
+        }
+        java.awt.font.FontRenderContext frc = new java.awt.font.FontRenderContext(null, true, true);
+        List<Placed> extra = new ArrayList<>(footLines(index));
+        extra.addAll(edges(index));
+        for (Placed l : extra) {
+            out.add(new Line(l.text(), new Rectangle2D.Double(l.x(), l.y() - 12, NOTE_FONT.getStringBounds(l.text(), frc).getWidth(), 16)));
         }
         return out;
     }
@@ -389,7 +549,7 @@ public final class PageLayout {
                         if (a.getY() >= p[0] && a.getY() < p[1]) {
                             double right = z.getMaxX() + (rowEnd == end ? 0 : 0);
                             double w = Math.max(4, (rowEnd - 1 > from ? pane.modelToView2D(rowEnd - 1).getX() + charWidth(rowEnd - 1) : right) - a.getX());
-                            out.add(new Link(url, new Rectangle2D.Double(margin + a.getX(), margin + a.getY() - p[0], w, a.getHeight())));
+                            out.add(new Link(url, new Rectangle2D.Double(margin + a.getX(), top + a.getY() - p[0], w, a.getHeight())));
                         }
                         if (rowEnd <= from) break;
                         from = rowEnd;
@@ -429,7 +589,7 @@ public final class PageLayout {
                 Rectangle2D r = pane.modelToView2D(para.getStartOffset());
                 if (text.isEmpty() || r == null) continue;
                 int page = pageOf(r.getY());
-                out.add(new Heading(text, level, page, margin + r.getY() - pages.get(page)[0]));
+                out.add(new Heading(text, level, page, top + r.getY() - pages.get(page)[0]));
             } catch (BadLocationException e) {
                 // skip it
             }

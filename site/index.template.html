@@ -111,7 +111,7 @@
     <p class="intro">The page is the real size of A4 or Letter, with your margins, and the outline down the side follows your headings as you write. Everything you need sits in one row of buttons.</p>
     <figure class="shot">
       <picture class="shot-swap">
-        <img class="night" src="static/img/night.jpg" width="1280" height="800" loading="lazy" alt="EDX Quill on Night paper: a document with a title, headings, a numbered list, a quote and a table">
+        <img class="night" src="static/img/night.jpg" width="1280" height="800" loading="lazy" alt="EDX Quill on Night paper: a document with a title, a picture, highlighted and commented text, a checklist and a table">
         <img class="white" src="static/img/white.jpg" width="1280" height="800" loading="lazy" alt="The same document on White paper">
       </picture>
       <figcaption>Night paper, and White paper when you point at it. In the app, <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>T</kbd> switches between them; printing always uses white.</figcaption>
@@ -127,7 +127,15 @@
       </div>
       <div>
         <h3>Tables you type in</h3>
-        <p>Click a cell and type. <kbd>Tab</kbd> moves along and adds a row at the end. Right-click to insert or delete rows and columns.</p>
+        <p>Click a cell and type, with all the formatting and pictures the page has. <kbd>Tab</kbd> moves along and adds a row at the end. Drag a column's edge to size it, and right-click to add rows, colour cells or sort.</p>
+      </div>
+      <div>
+        <h3>Pictures, notes and the paperwork</h3>
+        <p>Paste or drop pictures and drag a corner to size them. Footnotes number themselves, comments travel to Word and back, and the table of contents, headers and page numbers keep up with you.</p>
+      </div>
+      <div>
+        <h3>Spelling, British or American</h3>
+        <p>Mistakes get a wavy line as you type. Right-click for corrections, or press <kbd>F7</kbd> to go through them.</p>
       </div>
       <div>
         <h3>Markdown habits welcome</h3>
@@ -156,7 +164,8 @@
       <li><strong>Saving never half-writes a file.</strong> The new version is written in full first; your old file is only replaced once it's complete.</li>
       <li><strong>A copy every 30 seconds.</strong> If EDX Quill or the computer stops, the next start offers back what you hadn't saved.</li>
       <li><strong>Old files are never touched.</strong> Open a .doc and Save makes a .docx next to it. Saving to plain text asks first if formatting would be lost.</li>
-      <li><strong>No account, no cloud, no tracking.</strong> The only time EDX Quill goes online is a once-a-day check for a new version, which you can switch off in the Help menu.</li>
+      <li><strong>Backed up where you choose.</strong> Tick your Google Drive, OneDrive, Dropbox or iCloud Drive folder and each save puts a dated copy there. Version history brings back any earlier one.</li>
+      <li><strong>No account needed, no tracking.</strong> Without a cloud ticked, EDX Quill only goes online to check for a new version once a day, and you can switch that off in the Help menu.</li>
     </ul>
   </section>
 
@@ -182,9 +191,9 @@
         </tbody>
       </table>
     </div>
-    <p class="note">Not kept yet: pictures (they show as [image]), headers and footers, footnotes, comments and text colours. Any other JSON file opens as tidy, editable text and is checked before it's saved. The <a href="{{WIKI}}/File-Formats">File formats</a> page has the details.</p>
+    <p class="note">Word files also keep pictures, footnotes, comments, colours, headers and footers, and so do OpenDocument (.odt) files. Not kept yet: tracked changes, columns, equations and merged table cells. Any other JSON file opens as tidy, editable text and is checked before it's saved. The <a href="{{WIKI}}/File-Formats">File formats</a> page has the details.</p>
     <h3>Also opens</h3>
-    <p><strong>Google Docs</strong> from a shared link (<em>File → Open Google Doc</em>) or a .gdoc file from Google Drive, plus .rtf, .html and .md files.</p>
+    <p><strong>Google Docs</strong> from a shared link (<em>File → Open Google Doc</em>) or a .gdoc file from Google Drive, <strong>OpenDocument</strong> (.odt) from LibreOffice, which it saves too, plus .rtf, .html and .md files.</p>
     <h3>Also exports</h3>
     <ul class="exports">
       <li><strong>PDF</strong>, laid out exactly as it prints, with searchable text, clickable links and bookmarks for every heading.</li>
@@ -263,7 +272,7 @@
     </details>
     <details>
       <summary>Will my Word document look exactly the same?</summary>
-      <p>The words, headings, lists, tables and character formatting come through. Line and page breaks can land in slightly different places, the same as moving between Word and LibreOffice, and some things (pictures, headers, footnotes) aren't kept yet. Save under a new name the first time if you want to be sure.</p>
+      <p>The words, styles, lists, tables, pictures, footnotes, comments, colours, headers and footers come through. Line and page breaks can land in slightly different places, the same as moving between Word and LibreOffice, and tracked changes, columns and equations aren't kept yet.</p>
     </details>
     <details>
       <summary>Can it open Google Docs?</summary>

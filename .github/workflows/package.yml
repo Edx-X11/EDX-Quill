@@ -76,7 +76,7 @@ jobs:
           # the bundled Java must be able to reach GitHub over HTTPS (update checks and downloads)
           build/edx-quill/bin/edx-quill --check-updates
           # PDF, web page, Markdown and archives, made by the bundled Java without a screen
-          for t in pdf html md zip tar.gz; do build/edx-quill/bin/edx-quill --convert src/test/resources/samples/corpus.docx "/tmp/check.$t"; done
+          for t in odt pdf html md zip tar.gz; do build/edx-quill/bin/edx-quill --convert src/test/resources/samples/corpus.docx "/tmp/check.$t"; done
           head -c 8 /tmp/check.pdf | grep -q '%PDF-1.4' && tar -tzf /tmp/check.tar.gz && build/edx-quill/bin/edx-quill --text /tmp/check.zip > /dev/null
           # Google Docs: a link to a document that doesn't exist must get Google's answer, explained, not a crash
           if build/edx-quill/bin/edx-quill --convert "https://docs.google.com/document/d/1EDXquillCheckThisDocumentDoesNotExist00/edit" /tmp/g.docx 2> /tmp/g.err; then

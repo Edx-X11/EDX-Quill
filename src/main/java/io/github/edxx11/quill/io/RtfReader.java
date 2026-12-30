@@ -298,7 +298,7 @@ final class RtfReader {
         if (s != Style.NORMAL) {
             // a styled paragraph's size comes from RTF's stylesheet, not a choice: let the style size it
             List<Run> plain = new ArrayList<>();
-            for (Run r : runs) plain.add(new Run(r.text(), r.marks(), r.link(), r.font(), 0f));
+            for (Run r : runs) plain.add(r.withSize(0f));
             runs = plain;
         }
         Block.Para p = new Block.Para(s, align, 0, runs);

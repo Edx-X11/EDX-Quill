@@ -3,20 +3,26 @@ package io.github.edxx11.quill.model;
 import java.util.ArrayList;
 import java.util.List;
 
-/** One item in a document's body: a paragraph, a table or a page break. */
-public sealed interface Block permits Block.Para, Block.Table, Block.PageBreak {
+/** One item in a document's body: a paragraph, a table, a page break, a line across the page or a table of contents. */
+public sealed interface Block permits Block.Para, Block.Table, Block.PageBreak, Block.Rule, Block.Contents {
 
     /**
      * A paragraph.
      *
-     * @param level list nesting, 0 for the outermost (used only by list styles)
+     * @param level  list nesting, 0 for the outermost (used only by list styles)
+     * @param format spacing and indents chosen by hand
      */
-    record Para(Style style, Align align, int level, List<Run> runs) implements Block {
+    record Para(Style style, Align align, int level, List<Run> runs, ParaFormat format) implements Block {
         public Para {
             style = style == null ? Style.NORMAL : style;
             align = align == null ? Align.LEFT : align;
             level = Math.max(0, Math.min(8, level));
             runs = merge(runs, style);
+            format = format == null ? ParaFormat.DEFAULT : style == Style.CHECKLIST ? format : format.withChecked(false);
+        }
+
+        public Para(Style style, Align align, int level, List<Run> runs) {
+            this(style, align, level, runs, ParaFormat.DEFAULT);
         }
 
         public static Para of(Style style, String text) {
@@ -29,12 +35,12 @@ public sealed interface Block permits Block.Para, Block.Table, Block.PageBreak {
 
         public String text() {
             StringBuilder sb = new StringBuilder();
-            for (Run r : runs) sb.append(r.text());
+            for (Run r : runs) sb.append(r.plainText());
             return sb.toString();
         }
 
         public Para withStyle(Style s) {
-            return new Para(s, align, level, runs);
+            return new Para(s, align, level, runs, format);
         }
 
         /** Joins neighbouring runs with the same formatting and drops empty ones. */
@@ -44,7 +50,7 @@ public sealed interface Block permits Block.Para, Block.Table, Block.PageBreak {
             for (Run r : in) {
                 if (r.text().isEmpty()) continue;
                 // a size the same as the style's own is no choice at all: keep it unset, so changing style resizes it
-                if (r.size() > 0 && Math.abs(r.size() - style.points()) < 0.01f) r = new Run(r.text(), r.marks(), r.link(), r.font(), 0f);
+                if (r.size() > 0 && Math.abs(r.size() - style.points()) < 0.01f) r = r.withSize(0f);
                 if (!out.isEmpty() && out.getLast().sameFormat(r)) {
                     Run last = out.removeLast();
                     out.add(last.withText(last.text() + r.text()));
@@ -56,17 +62,77 @@ public sealed interface Block permits Block.Para, Block.Table, Block.PageBreak {
         }
     }
 
-    /** A table: rows of cells, each cell its own list of paragraphs. The first row is not treated specially. */
-    record Table(List<List<List<Para>>> rows) implements Block {
+    /**
+     * A table: rows of cells, each cell its own list of paragraphs.
+     *
+     * @param header whether the first row is a heading row (shaded, and repeated on each page by Word)
+     * @param widths each column's share of the width, adding up to 1; empty for equal columns
+     * @param fills  each cell's background colour as six hex digits, or "" for none; empty for no fills at all
+     */
+    record Table(List<List<List<Para>>> rows, boolean header, List<Float> widths, List<List<String>> fills) implements Block {
         public Table {
             List<List<List<Para>>> copy = new ArrayList<>();
+            int cols = 0;
             for (List<List<Para>> row : rows) {
                 List<List<Para>> r = new ArrayList<>();
                 // every cell holds at least one paragraph, as in Word
                 for (List<Para> cell : row) r.add(cell.isEmpty() ? List.of(Para.of("")) : List.copyOf(cell));
                 copy.add(List.copyOf(r));
+                cols = Math.max(cols, r.size());
             }
             rows = List.copyOf(copy);
+            widths = shares(widths, cols);
+            fills = tidy(fills);
+        }
+
+        public Table(List<List<List<Para>>> rows) {
+            this(rows, false, List.of(), List.of());
+        }
+
+        /** Widths as shares of 1, rounded; none if they don't fit the table or are all the same anyway. */
+        private static List<Float> shares(List<Float> w, int cols) {
+            if (w == null || cols == 0 || w.size() != cols) return List.of();
+            float sum = 0;
+            for (Float f : w) {
+                if (f == null || !(f > 0) || f.isInfinite()) return List.of();
+                sum += f;
+            }
+            List<Float> out = new ArrayList<>();
+            boolean equal = true;
+            for (Float f : w) {
+                float share = Math.round(Math.max(0.02f, f / sum) * 1000f) / 1000f;
+                if (Math.abs(share - 1f / cols) > 0.006f) equal = false;
+                out.add(share);
+            }
+            return equal ? List.of() : List.copyOf(out);
+        }
+
+        private static List<List<String>> tidy(List<List<String>> in) {
+            if (in == null) return List.of();
+            boolean any = false;
+            List<List<String>> out = new ArrayList<>();
+            for (List<String> row : in) {
+                List<String> r = new ArrayList<>();
+                for (String c : row) {
+                    String h = Run.hex(c);
+                    any |= h != null;
+                    r.add(h == null ? "" : h);
+                }
+                out.add(List.copyOf(r));
+            }
+            return any ? List.copyOf(out) : List.of();
+        }
+
+        /** A cell's background colour, or null. */
+        public String fill(int row, int col) {
+            if (row >= fills.size() || col >= fills.get(row).size()) return null;
+            String f = fills.get(row).get(col);
+            return f.isEmpty() ? null : f;
+        }
+
+        /** A column's share of the table's width. */
+        public float share(int col) {
+            return widths.isEmpty() ? 1f / Math.max(1, columns()) : widths.get(col);
         }
 
         public int columns() {
@@ -87,5 +153,13 @@ public sealed interface Block permits Block.Para, Block.Table, Block.PageBreak {
     }
 
     record PageBreak() implements Block {
+    }
+
+    /** A line across the page. */
+    record Rule() implements Block {
+    }
+
+    /** A table of contents, made from the document's headings wherever it's shown. */
+    record Contents() implements Block {
     }
 }

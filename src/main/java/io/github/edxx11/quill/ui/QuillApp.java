@@ -29,6 +29,7 @@ public final class QuillApp {
         Theme.use(Settings.get().theme.isLight());
         Theme.install();
         ToolTipManager.sharedInstance().setInitialDelay(500);
+        EditorPane.smartTyping = Settings.get().smartTyping;
         try {
             if (Taskbar.isTaskbarSupported() && Taskbar.getTaskbar().isSupported(Taskbar.Feature.ICON_IMAGE)) {
                 Taskbar.getTaskbar().setIconImage(Icons.appIcon(256));
@@ -111,7 +112,14 @@ public final class QuillApp {
 
     static void lastWindowClosed() {
         Settings.get().save();
-        UpdateManager.atExit();
-        System.exit(0);
+        // away from the event thread: making a last backup needs it free
+        Thread t = new Thread(() -> {
+            Cloud.get().finish();
+            SwingUtilities.invokeLater(() -> {
+                UpdateManager.atExit();
+                System.exit(0);
+            });
+        }, "EDX Quill closing");
+        t.start();
     }
 }

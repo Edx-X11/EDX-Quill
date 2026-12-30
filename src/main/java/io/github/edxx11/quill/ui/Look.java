@@ -1,6 +1,9 @@
 package io.github.edxx11.quill.ui;
 
 import io.github.edxx11.quill.model.Align;
+import io.github.edxx11.quill.model.Comment;
+import io.github.edxx11.quill.model.Mark;
+import io.github.edxx11.quill.model.ParaFormat;
 import io.github.edxx11.quill.model.Style;
 
 import javax.swing.text.AttributeSet;
@@ -20,7 +23,11 @@ public final class Look {
     /** Paragraph keys. */
     public static final Object STYLE = new Key("quill.style");
     public static final Object LEVEL = new Key("quill.level");
+    public static final Object FORMAT = new Key("quill.format");
     /** Character keys. */
+    public static final Object COLOR = new Key("quill.color");
+    public static final Object HIGHLIGHT = new Key("quill.highlight");
+    public static final Object COMMENT = new Key("quill.comment");
     public static final Object CODE = new Key("quill.code");
     public static final Object LINK = new Key("quill.link");
     /** A font family and a size in points chosen by hand (sizes are kept in points and drawn at the zoom). */
@@ -53,6 +60,11 @@ public final class Look {
         return l instanceof Integer i ? i : 0;
     }
 
+    public static ParaFormat formatOf(AttributeSet a) {
+        Object f = a == null ? null : a.getAttribute(FORMAT);
+        return f instanceof ParaFormat pf ? pf : ParaFormat.DEFAULT;
+    }
+
     public static Align alignOf(AttributeSet a) {
         return switch (StyleConstants.getAlignment(a)) {
             case StyleConstants.ALIGN_CENTER -> Align.CENTER;
@@ -83,8 +95,10 @@ public final class Look {
     /**
      * The full paragraph attributes for a paragraph: what it is plus how that looks.
      */
-    public static MutableAttributeSet paragraph(Style style, Align align, int level, Theme.Paper paper, float zoom) {
+    public static MutableAttributeSet paragraph(Style style, Align align, int level, ParaFormat format, Theme.Paper paper, float zoom) {
         SimpleAttributeSet a = new SimpleAttributeSet();
+        ParaFormat f = style == Style.CHECKLIST ? format : format.withChecked(false);
+        a.addAttribute(FORMAT, f);
         a.addAttribute(STYLE, style);
         a.addAttribute(LEVEL, style.isList() ? Math.max(0, Math.min(8, level)) : 0);
         StyleConstants.setAlignment(a, swingAlign(align));
@@ -108,28 +122,31 @@ public final class Look {
             case HEADING1, HEADING2 -> 6f;
             case HEADING3 -> 3f;
             case CODE -> 0f;
-            case BULLET, NUMBERED -> 2f;
+            case BULLET, NUMBERED, CHECKLIST -> 2f;
             default -> 8f;
         };
+        if (f.before() >= 0) before = f.before();
+        if (f.after() >= 0) after = f.after();
         StyleConstants.setSpaceAbove(a, px(before, zoom));
         StyleConstants.setSpaceBelow(a, px(after, zoom));
-        StyleConstants.setLineSpacing(a, style == Style.CODE ? 0.05f : 0.15f);
+        // Swing adds this much of a line's height below it; it can't squeeze lines closer than single
+        StyleConstants.setLineSpacing(a, f.line() > 0 ? Math.max(0f, f.line() - 1f) : style == Style.CODE ? 0.05f : 0.15f);
         float indent = switch (style) {
-            case BULLET, NUMBERED -> 18f * (level + 1);
+            case BULLET, NUMBERED, CHECKLIST -> 18f * (level + 1);
             case QUOTE -> 22f;
             case CODE -> 8f;
             default -> 0f;
         };
-        StyleConstants.setLeftIndent(a, px(indent, zoom));
+        StyleConstants.setLeftIndent(a, px(Math.max(0f, indent + f.indent()), zoom));
         StyleConstants.setRightIndent(a, style == Style.CODE ? px(8f, zoom) : 0f);
-        StyleConstants.setFirstLineIndent(a, 0f);
+        StyleConstants.setFirstLineIndent(a, style.isList() ? 0f : px(f.firstLine(), zoom));
         return a;
     }
 
     /** Re-applies the look of one paragraph element, keeping what it is. */
     public static MutableAttributeSet refresh(Element para, Theme.Paper paper, float zoom) {
         AttributeSet a = para.getAttributes();
-        return paragraph(styleOf(a), alignOf(a), levelOf(a), paper, zoom);
+        return paragraph(styleOf(a), alignOf(a), levelOf(a), formatOf(a), paper, zoom);
     }
 
     /** Character attributes for code and links (bold and the rest are plain StyleConstants). */
@@ -185,14 +202,87 @@ public final class Look {
 
     public static void link(MutableAttributeSet a, String url, Theme.Paper paper) {
         if (url == null || url.isBlank()) {
+            if (a.isDefined(LINK)) a.removeAttribute(StyleConstants.Underline);
             a.removeAttribute(LINK);
-            a.removeAttribute(StyleConstants.Foreground);
-            a.removeAttribute(StyleConstants.Underline);
+            color(a, colorOf(a), paper);
         } else {
             a.addAttribute(LINK, url);
             StyleConstants.setForeground(a, paper.link);
             StyleConstants.setUnderline(a, true);
         }
+    }
+
+    /** Sets or clears a text colour. Links keep the link colour. */
+    public static void color(MutableAttributeSet a, String hex, Theme.Paper paper) {
+        if (hex == null) a.removeAttribute(COLOR);
+        else a.addAttribute(COLOR, hex);
+        tint(a, paper);
+    }
+
+    /**
+     * The colours as they show on this paper. Text and highlight chosen together show exactly as chosen: they were
+     * picked to be read against each other, not against the page.
+     */
+    private static void tint(MutableAttributeSet a, Theme.Paper paper) {
+        String text = colorOf(a);
+        String back = highlightOf(a);
+        if (a.isDefined(LINK)) StyleConstants.setForeground(a, paper.link);
+        else if (text == null) a.removeAttribute(StyleConstants.Foreground);
+        else StyleConstants.setForeground(a, back != null ? rgb(text) : readable(rgb(text), paper));
+        if (back == null) a.removeAttribute(StyleConstants.Background);
+        else StyleConstants.setBackground(a, text != null && !a.isDefined(LINK) ? rgb(back) : behind(rgb(back), paper));
+    }
+
+    public static void highlight(MutableAttributeSet a, String hex, Theme.Paper paper) {
+        if (hex == null) a.removeAttribute(HIGHLIGHT);
+        else a.addAttribute(HIGHLIGHT, hex);
+        tint(a, paper);
+    }
+
+    public static String colorOf(AttributeSet a) {
+        return a != null && a.isDefined(COLOR) ? String.valueOf(a.getAttribute(COLOR)) : null;
+    }
+
+    public static String highlightOf(AttributeSet a) {
+        return a != null && a.isDefined(HIGHLIGHT) ? String.valueOf(a.getAttribute(HIGHLIGHT)) : null;
+    }
+
+    public static Comment commentOf(AttributeSet a) {
+        return a != null && a.isDefined(COMMENT) && a.getAttribute(COMMENT) instanceof Comment c ? c : null;
+    }
+
+    public static void script(MutableAttributeSet a, Mark which) {
+        a.removeAttribute(StyleConstants.Superscript);
+        a.removeAttribute(StyleConstants.Subscript);
+        if (which == Mark.SUPERSCRIPT) StyleConstants.setSuperscript(a, true);
+        if (which == Mark.SUBSCRIPT) StyleConstants.setSubscript(a, true);
+    }
+
+    static Color rgb(String hex) {
+        return new Color(Integer.parseInt(hex, 16));
+    }
+
+    private static double light(Color c) {
+        return (0.2126 * c.getRed() + 0.7152 * c.getGreen() + 0.0722 * c.getBlue()) / 255.0;
+    }
+
+    /** A text colour as it shows on this paper: on dark paper, dark colours are lightened so they can be read. */
+    static Color readable(Color c, Theme.Paper paper) {
+        if (light(paper.page) > 0.5) return c;
+        double l = light(c);
+        if (l >= 0.45) return c;
+        return mix(c, paper.text, (float) Math.min(0.85, (0.55 - l) / Math.max(0.1, light(paper.text) - l)));
+    }
+
+    /** A highlight or cell colour as it shows on this paper: toned down on dark paper, so light text still reads. */
+    static Color behind(Color c, Theme.Paper paper) {
+        if (light(paper.page) > 0.5 || light(c) < 0.25) return c;
+        return mix(c, paper.page, 0.62f);
+    }
+
+    static Color mix(Color a, Color b, float t) {
+        return new Color(Math.round(a.getRed() + (b.getRed() - a.getRed()) * t), Math.round(a.getGreen() + (b.getGreen() - a.getGreen()) * t),
+                Math.round(a.getBlue() + (b.getBlue() - a.getBlue()) * t));
     }
 
     /** Whether a character element itself (not its paragraph) has a boolean attribute switched on. */

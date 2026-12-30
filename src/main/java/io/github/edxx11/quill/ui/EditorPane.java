@@ -2,9 +2,17 @@ package io.github.edxx11.quill.ui;
 
 import io.github.edxx11.quill.io.QuillJson;
 import io.github.edxx11.quill.model.Align;
+import io.github.edxx11.quill.io.HtmlReader;
+import io.github.edxx11.quill.io.Pictures;
+import io.github.edxx11.quill.io.WebExport;
 import io.github.edxx11.quill.model.Block;
+import io.github.edxx11.quill.model.Comment;
 import io.github.edxx11.quill.model.Doc;
+import io.github.edxx11.quill.model.Inline;
 import io.github.edxx11.quill.model.Mark;
+import io.github.edxx11.quill.model.Note;
+import io.github.edxx11.quill.model.ParaFormat;
+import io.github.edxx11.quill.model.Picture;
 import io.github.edxx11.quill.model.Run;
 import io.github.edxx11.quill.model.Style;
 
@@ -120,7 +128,12 @@ public final class EditorPane extends JTextPane {
         addKeyListener(new KeyAdapter() {
             @Override
             public void keyTyped(KeyEvent e) {
-                if (e.getKeyChar() == ' ') javax.swing.SwingUtilities.invokeLater(EditorPane.this::markdownShortcut);
+                char c = e.getKeyChar();
+                if (c != ' ' && c != '"' && c != '\'') return;
+                javax.swing.SwingUtilities.invokeLater(() -> {
+                    if (c == ' ') markdownShortcut();
+                    autocorrect(c);
+                });
             }
         });
     }
@@ -151,10 +164,21 @@ public final class EditorPane extends JTextPane {
 
     @Override
     public String getToolTipText(java.awt.event.MouseEvent e) {
+        int at = viewToModel2D(e.getPoint());
+        for (int p = Math.max(0, at - 1); p <= at; p++) {
+            if (inline(p) instanceof Note n) return tip("Footnote: " + n.text(), "Double-click to edit");
+        }
+        Comment c = at >= 0 && at < doc.getLength() ? Look.commentOf(doc.getCharacterElement(at).getAttributes()) : null;
+        if (c != null) return tip((c.author().isEmpty() ? "" : c.author() + ": ") + c.text(), "Comment");
         String url = linkAt(e.getPoint());
         if (url == null) return null;
         String key = modKey();
         return "<html>" + url.replace("&", "&amp;").replace("<", "&lt;") + "<br><span style='color:#b9a0a7'>" + key + "+click to open</span></html>";
+    }
+
+    private static String tip(String text, String under) {
+        return "<html><div style='width:240px'>" + text.replace("&", "&amp;").replace("<", "&lt;").replace("\n", "<br>")
+                + "<br><span style='color:#b9a0a7'>" + under + "</span></div></html>";
     }
 
     public void onEdit(Runnable r) {
@@ -264,8 +288,44 @@ public final class EditorPane extends JTextPane {
         } catch (CannotUndoException ignored) {
             Toolkit.getDefaultToolkit().beep();
         }
+        afterUndo();
+    }
+
+    /** Undo puts back text as it looked then: match it to the paper and zoom of now. */
+    private void afterUndo() {
+        if (doc.restyled()) quietly(() -> doc.restyle(doc.paper(), doc.zoom(), doc.contentWidth()));
         ((QuillEditorKit) getEditorKit()).refreshInputAttributes(this);
         onUndoChange.run();
+    }
+
+    /** Remembers a change inside a table, so undo takes it back like any other. */
+    void recordTableEdit(Blocks.Table table, Block.Table before, Block.Table after) {
+        if (silent) return;
+        recordEdit(new UndoableEditEvent(table, new javax.swing.undo.AbstractUndoableEdit() {
+            @Override
+            public void undo() {
+                super.undo();
+                table.restore(before);
+            }
+
+            @Override
+            public void redo() {
+                super.redo();
+                table.restore(after);
+            }
+        }));
+    }
+
+    /** Deletes a table or other block. */
+    void removeBlock(Component block) {
+        Element root = doc.getDefaultRootElement();
+        for (int i = 0; i < root.getElementCount(); i++) {
+            if (QuillDocument.blockOf(root.getElement(i)) == block) {
+                requestFocusInWindow();
+                removeParagraph(root.getElement(i));
+                return;
+            }
+        }
     }
 
     public void redo() {
@@ -275,8 +335,7 @@ public final class EditorPane extends JTextPane {
         } catch (CannotRedoException ignored) {
             Toolkit.getDefaultToolkit().beep();
         }
-        ((QuillEditorKit) getEditorKit()).refreshInputAttributes(this);
-        onUndoChange.run();
+        afterUndo();
     }
 
     // ------------------------------------------------------------------------------------- formatting
@@ -348,6 +407,7 @@ public final class EditorPane extends JTextPane {
             case UNDERLINE -> StyleConstants.setUnderline(a, on);
             case STRIKE -> StyleConstants.setStrikeThrough(a, on);
             case CODE -> Look.code(a, on);
+            case SUPERSCRIPT, SUBSCRIPT -> Look.script(a, on ? m : null);
         }
     }
 
@@ -478,7 +538,165 @@ public final class EditorPane extends JTextPane {
             a.removeAttribute(StyleConstants.StrikeThrough);
             Look.font(a, null);
             Look.size(a, 0f, doc.zoom());
+            Look.script(a, null);
+            Look.color(a, null, doc.paper());
+            Look.highlight(a, null, doc.paper());
         });
+    }
+
+    /** Sets the text colour of the selection (or of what's typed next); null goes back to the style's colour. */
+    public void setTextColor(String hex) {
+        paint(a -> Look.color(a, hex, doc.paper()));
+    }
+
+    /** Sets or removes (null) the highlight behind the selection (or what's typed next). */
+    public void setHighlight(String hex) {
+        paint(a -> Look.highlight(a, hex, doc.paper()));
+    }
+
+    private void paint(Consumer<MutableAttributeSet> change) {
+        if (getSelectionStart() == getSelectionEnd()) change.accept(getInputAttributes());
+        else editLeaves(getSelectionStart(), getSelectionEnd(), change);
+    }
+
+    public String currentTextColor() {
+        return Look.colorOf(caretAttributes());
+    }
+
+    public String currentHighlight() {
+        return Look.highlightOf(caretAttributes());
+    }
+
+    /** UPPER, lower or Title Case for the selection (or the word at the caret), keeping its formatting. */
+    public void changeCase(java.util.function.UnaryOperator<String> how) {
+        int start = getSelectionStart();
+        int end = getSelectionEnd();
+        if (start == end) {
+            int[] w = wordAt(start);
+            start = w[0];
+            end = w[1];
+        }
+        if (end <= start) return;
+        int s = start;
+        beginGroup();
+        try {
+            String now = doc.getText(start, end - start);
+            String then = how.apply(now);
+            if (then.length() != now.length()) return;   // a few letters change length (ß): leave them all alone
+            int pos = start;
+            while (pos < end) {
+                Element leaf = doc.getCharacterElement(pos);
+                int e = Math.min(end, leaf.getEndOffset());
+                String part = then.substring(pos - start, e - start);
+                if (!part.equals(now.substring(pos - start, e - start)) && Inlines.of(leaf.getAttributes()) == null) {
+                    AttributeSet a = leaf.getAttributes().copyAttributes();
+                    doc.insertString(e, part, a);
+                    doc.remove(pos, e - pos);
+                }
+                pos = e;
+            }
+            select(s, end);
+        } catch (BadLocationException e) {
+            Toolkit.getDefaultToolkit().beep();
+        } finally {
+            endGroup();
+        }
+    }
+
+    // ------------------------------------------------------------------------------ copying formatting
+
+    /** Formatting picked up from one place to put on another. */
+    public record Brush(Run run, Block.Para para) {
+    }
+
+    public Brush pickFormatting() {
+        AttributeSet pa = currentParagraph().getAttributes();
+        Run r = QuillDocument.runOf(new SimpleAttributeSet(caretAttributes()), "x");
+        return new Brush(r, new Block.Para(Look.styleOf(pa), Look.alignOf(pa), Look.levelOf(pa), List.of(), Look.formatOf(pa)));
+    }
+
+    /** Puts picked-up formatting on the selection; whole paragraphs take the paragraph style too. */
+    public void applyFormatting(Brush b) {
+        int start = getSelectionStart();
+        int end = getSelectionEnd();
+        if (end <= start) return;
+        beginGroup();
+        try {
+            Element first = doc.getParagraphElement(start);
+            if (start == first.getStartOffset() && end >= first.getEndOffset() - 1) {
+                doc.setParagraph(start, end - start, b.para().style(), b.para().align(), b.para().level(), f -> b.para().format());
+            }
+            Run r = b.run();
+            editLeaves(start, end, a -> {
+                for (Mark m : Mark.values()) if (m != Mark.SUPERSCRIPT && m != Mark.SUBSCRIPT) apply(a, m, r.has(m));
+                Look.script(a, r.has(Mark.SUPERSCRIPT) ? Mark.SUPERSCRIPT : r.has(Mark.SUBSCRIPT) ? Mark.SUBSCRIPT : null);
+                Look.font(a, r.font());
+                Look.size(a, r.size(), doc.zoom());
+                Look.color(a, r.color(), doc.paper());
+                Look.highlight(a, r.highlight(), doc.paper());
+            });
+        } finally {
+            endGroup();
+        }
+    }
+
+    // ----------------------------------------------------------------------------------------- comments
+
+    public Comment currentComment() {
+        int pos = getSelectionStart();
+        return pos >= doc.getLength() ? null : Look.commentOf(doc.getCharacterElement(pos).getAttributes());
+    }
+
+    /** Puts a comment on the selection, or changes (null: removes) the one at the caret. */
+    public void setComment(Comment c) {
+        int start = getSelectionStart();
+        int end = getSelectionEnd();
+        Comment here = currentComment();
+        if (start == end) {
+            if (here != null) {
+                int[] r = commentRange(start, here);
+                start = r[0];
+                end = r[1];
+            } else {
+                int[] w = wordAt(start);
+                start = w[0];
+                end = w[1];
+            }
+        }
+        if (end <= start) {
+            Toolkit.getDefaultToolkit().beep();
+            return;
+        }
+        editLeaves(start, end, a -> {
+            if (c == null || c.text().isEmpty()) a.removeAttribute(Look.COMMENT);
+            else a.addAttribute(Look.COMMENT, c);
+        });
+    }
+
+    private int[] commentRange(int pos, Comment c) {
+        int s = pos;
+        int e = pos;
+        while (s > 0 && c.equals(Look.commentOf(doc.getCharacterElement(s - 1).getAttributes()))) s = doc.getCharacterElement(s - 1).getStartOffset();
+        while (e < doc.getLength() && c.equals(Look.commentOf(doc.getCharacterElement(e).getAttributes()))) e = doc.getCharacterElement(e).getEndOffset();
+        return new int[]{s, Math.min(e, doc.getLength())};
+    }
+
+    /** Selects the next commented text after the caret, going round to the start. False if there's none. */
+    public boolean nextComment() {
+        int from = getSelectionEnd();
+        for (int pass = 0; pass < 2; pass++) {
+            for (int pos = pass == 0 ? from : 0; pos < doc.getLength(); ) {
+                Element leaf = doc.getCharacterElement(pos);
+                Comment c = Look.commentOf(leaf.getAttributes());
+                if (c != null && (pass == 1 || leaf.getStartOffset() >= from)) {
+                    int[] r = commentRange(leaf.getStartOffset(), c);
+                    select(r[0], r[1]);
+                    return true;
+                }
+                pos = Math.max(pos + 1, leaf.getEndOffset());
+            }
+        }
+        return false;
     }
 
     public void setLink(String url) {
@@ -544,6 +762,26 @@ public final class EditorPane extends JTextPane {
         }
     }
 
+    public ParaFormat currentFormat() {
+        return Look.formatOf(currentParagraph().getAttributes());
+    }
+
+    /** Changes the spacing or indents of the selected paragraphs. */
+    public void setFormat(java.util.function.UnaryOperator<ParaFormat> change) {
+        beginGroup();
+        try {
+            int start = getSelectionStart();
+            doc.setParagraph(start, getSelectionEnd() - start, null, null, null, change);
+        } finally {
+            endGroup();
+        }
+    }
+
+    /** Word's indent buttons: lists change level, other paragraphs move by half an inch. */
+    public void indentAny(int direction) {
+        if (!indent(direction)) setFormat(f -> f.withIndent(Math.max(0f, f.indent() + 36f * direction), f.firstLine()));
+    }
+
     /** Moves list paragraphs in (+1) or out (-1). Returns false if the caret isn't in a list. */
     public boolean indent(int delta) {
         Element para = currentParagraph();
@@ -604,6 +842,67 @@ public final class EditorPane extends JTextPane {
         }
     }
 
+    /** Inserts a table, page break, line or table of contents at the caret. */
+    public void insertBlock(Block block) {
+        if (doc.isCell()) {
+            Toolkit.getDefaultToolkit().beep();   // Quill's table cells hold text and pictures
+            return;
+        }
+        insertBlock(doc.component(block));
+        doc.refreshContents();
+    }
+
+    /** Inserts a picture or footnote as one character at the caret, replacing any selection. */
+    public void insertInline(Inline object) {
+        beginGroup();
+        try {
+            int pos = getSelectionStart();
+            if (getSelectionEnd() > pos) {
+                if (object instanceof Note) pos = getSelectionEnd();   // a footnote goes after the words it's about
+                else doc.remove(pos, getSelectionEnd() - pos);
+            }
+            int before = doc.getLength();
+            doc.insertString(pos, Run.OBJECT, doc.runAttributes(Run.of(object)));
+            setCaretPosition(Math.min(doc.getLength(), pos + doc.getLength() - before));
+        } catch (BadLocationException e) {
+            Toolkit.getDefaultToolkit().beep();
+        } finally {
+            endGroup();
+        }
+    }
+
+    /** The biggest a new picture may be, in points: the width between the margins, and most of a page tall. */
+    public float[] pictureRoom() {
+        float w = doc.contentWidth() / Look.PX_PER_PT / doc.zoom();
+        return new float[]{Math.max(24f, w - 4f), 620f};
+    }
+
+    /** The picture or footnote selected (or just before the caret), as {position}, or -1. */
+    int inlineAt(Class<? extends Inline> kind) {
+        int s = getSelectionStart();
+        int e = getSelectionEnd();
+        if (e - s == 1 && kind.isInstance(inline(s))) return s;
+        if (e == s && s > 0 && kind.isInstance(inline(s - 1))) return s - 1;
+        return e == s && kind.isInstance(inline(s)) ? s : -1;
+    }
+
+    Inline inline(int pos) {
+        return pos < 0 || pos >= doc.getLength() ? null : Inlines.of(doc.getCharacterElement(pos).getAttributes());
+    }
+
+    /** Swaps the picture or footnote at {@code pos} for another (a new size, new text). */
+    void replaceInline(int pos, Inline with) {
+        beginGroup();
+        try {
+            SimpleAttributeSet a = new SimpleAttributeSet(doc.getCharacterElement(pos).getAttributes().copyAttributes());
+            StyleConstants.setIcon(a, Inlines.icon(with, doc));
+            doc.setCharacterAttributes(pos, 1, a, true);
+        } finally {
+            endGroup();
+        }
+        if (with instanceof Picture) select(pos, pos + 1);
+    }
+
     /** Inserts document content (from paste or a template) at the caret, keeping its formatting. */
     public void insertBlocks(List<Block> blocks) {
         if (blocks.isEmpty()) return;
@@ -626,13 +925,11 @@ public final class EditorPane extends JTextPane {
                         pos += r.text().length();
                     }
                     // a single pasted line takes on the paragraph it lands in; whole paragraphs bring their style
-                    if (blocks.size() > 1) doc.setParagraph(paraStart, 0, p.style(), p.align(), p.level());
+                    if (blocks.size() > 1) doc.setParagraph(paraStart, 0, p.style(), p.align(), p.level(), f -> p.format());
                     firstPara = false;
                 } else {
                     setCaretPosition(pos);
-                    insertBlock(b instanceof Block.Table t
-                            ? new Blocks.Table(t, doc.paper(), doc.zoom(), doc.contentWidth(), () -> onEdit.run())
-                            : new Blocks.PageBreak(doc.paper(), doc.zoom(), doc.contentWidth()));
+                    insertBlock(doc.component(b));
                     pos = getCaretPosition();
                     firstPara = !lastBlock;
                     if (!lastBlock && blocks.get(i + 1) instanceof Block.Para) firstPara = true;
@@ -714,6 +1011,7 @@ public final class EditorPane extends JTextPane {
             int caret = getSelectionStart();
             boolean atEnd = caret == para.getEndOffset() - 1;
             replaceSelection("\n");
+            if (s == Style.CHECKLIST) doc.setParagraph(getCaretPosition(), 0, null, null, null, f -> f.withChecked(false));
             if ((s.isHeading() || s == Style.QUOTE) && atEnd) {
                 doc.setParagraph(getCaretPosition(), 0, Style.NORMAL, Align.LEFT, 0);
                 // drop marks from the heading so body text starts plain
@@ -805,6 +1103,7 @@ public final class EditorPane extends JTextPane {
             case "- ", "* " -> Style.BULLET;
             case "1. ", "1) " -> Style.NUMBERED;
             case "> " -> Style.QUOTE;
+            case "[] ", "[ ] " -> Style.CHECKLIST;
             default -> null;
         };
         if (s == null) return;
@@ -814,6 +1113,59 @@ public final class EditorPane extends JTextPane {
             doc.setParagraph(start, 0, s, null, 0);
         } catch (BadLocationException ignored) {
             // the paragraph changed under us: leave it
+        } finally {
+            endGroup();
+        }
+    }
+
+    /** Whether typing tidies itself: curly quotes, dashes, © and the like. */
+    static boolean smartTyping = true;
+
+    private static final java.util.Map<String, String> SMART = java.util.Map.of("(c)", "©", "(r)", "®", "(tm)", "™",
+            "...", "…", "->", "→", "<-", "←", "=>", "⇒", "1/2", "½", "1/4", "¼");
+
+    /** Tidies what was just typed: "quotes" turn curly, two hyphens make a dash, (c) makes ©. One undo takes it back. */
+    void autocorrect(char typed) {
+        int caret = getCaretPosition();
+        if (!smartTyping || caret < 1 || currentStyle() == Style.CODE || hasMark(Mark.CODE)) return;
+        try {
+            int line = currentParagraph().getStartOffset();
+            String before = doc.getText(line, caret - line);
+            if (before.isEmpty() || before.charAt(before.length() - 1) != typed) return;
+            String prior = before.substring(0, before.length() - 1);
+            char prev = prior.isEmpty() ? ' ' : prior.charAt(prior.length() - 1);
+            boolean opens = Character.isWhitespace(prev) || "([{\u2018\u201C\u2014\u2013/".indexOf(prev) >= 0;
+            if (typed == '"') swap(caret - 1, 1, opens ? "\u201C" : "\u201D");
+            else if (typed == '\'') swap(caret - 1, 1, opens ? "\u2018" : "\u2019");
+            else if (typed == ' ') {
+                if (prior.endsWith(" --") || prior.endsWith(" -") && prior.strip().length() > 1) {
+                    int n = prior.endsWith("--") ? 2 : 1;
+                    swap(caret - 1 - n, n, "\u2013");
+                    return;
+                }
+                for (var e : SMART.entrySet()) {
+                    int n = e.getKey().length();
+                    if (!prior.toLowerCase(java.util.Locale.ROOT).endsWith(e.getKey())) continue;
+                    char edge = prior.length() > n ? prior.charAt(prior.length() - n - 1) : ' ';
+                    // a fraction only stands alone (not 11/2), and -> only outside a longer arrow
+                    if (Character.isDigit(e.getKey().charAt(0)) && !Character.isWhitespace(edge) || edge == e.getKey().charAt(0)) continue;
+                    swap(caret - 1 - n, n, e.getValue());
+                    return;
+                }
+            }
+        } catch (BadLocationException ignored) {
+            // the text moved on
+        }
+    }
+
+    private void swap(int at, int length, String with) throws BadLocationException {
+        int caret = getCaretPosition();
+        AttributeSet a = doc.getCharacterElement(at).getAttributes().copyAttributes();
+        beginGroup();
+        try {
+            doc.insertString(at + length, with, a);
+            doc.remove(at, length);
+            setCaretPosition(Math.min(doc.getLength(), caret - length + with.length()));
         } finally {
             endGroup();
         }
@@ -857,6 +1209,189 @@ public final class EditorPane extends JTextPane {
         return sb.toString();
     }
 
+    static boolean isPicture(String name) {
+        return name.toLowerCase(java.util.Locale.ROOT).matches(".*\\.(png|jpe?g|gif|bmp|tiff?|webp|svg)$");
+    }
+
+    private static java.awt.image.BufferedImage buffered(java.awt.Image img) {
+        if (img instanceof java.awt.image.BufferedImage b) return b;
+        java.awt.Image full = new javax.swing.ImageIcon(img).getImage();   // waits until it's loaded
+        java.awt.image.BufferedImage b = new java.awt.image.BufferedImage(Math.max(1, full.getWidth(null)), Math.max(1, full.getHeight(null)),
+                java.awt.image.BufferedImage.TYPE_INT_ARGB);
+        java.awt.Graphics2D g = b.createGraphics();
+        g.drawImage(full, 0, 0, null);
+        g.dispose();
+        return b;
+    }
+
+    /** Inserts an image file at the caret, or says why it can't. */
+    public boolean insertPicture(java.nio.file.Path file) {
+        try {
+            if (java.nio.file.Files.size(file) > Pictures.MAX_BYTES) throw new IOException("This picture is over 64 MB. Make it smaller first.");
+            float[] room = pictureRoom();
+            insertInline(Pictures.of(java.nio.file.Files.readAllBytes(file), "", room[0], room[1]));
+            return true;
+        } catch (IOException e) {
+            javax.swing.JOptionPane.showMessageDialog(this, "Couldn't add " + file.getFileName() + ".\n\n" + e.getMessage(),
+                    "Picture", javax.swing.JOptionPane.WARNING_MESSAGE);
+            return false;
+        }
+    }
+
+    // --------------------------------------------------------------------- pictures under the mouse
+
+    /** Where the character at {@code pos} is drawn, if it's a picture. */
+    java.awt.Rectangle pictureBox(int pos) {
+        if (!(inline(pos) instanceof Picture)) return null;
+        try {
+            java.awt.geom.Rectangle2D a = modelToView2D(pos);
+            java.awt.geom.Rectangle2D b = modelToView2D(pos + 1);
+            var icon = StyleConstants.getIcon(doc.getCharacterElement(pos).getAttributes());
+            if (a == null || b == null || icon == null) return null;
+            // the caret there is as tall as the line; pictures stand on its baseline, which the tallest thing in it sets
+            int h = icon.getIconHeight();
+            float ascent = Look.px(currentSizeAt(pos), doc.zoom());
+            Element para = doc.getParagraphElement(pos);
+            for (int i = 0; i < para.getElementCount(); i++) {
+                Element leaf = para.getElement(i);
+                if (!(Inlines.of(leaf.getAttributes()) instanceof Picture)) continue;
+                java.awt.geom.Rectangle2D r = modelToView2D(leaf.getStartOffset());
+                if (r != null && r.getY() == a.getY()) ascent = Math.max(ascent, StyleConstants.getIcon(leaf.getAttributes()).getIconHeight());
+            }
+            return new java.awt.Rectangle((int) a.getX(), (int) Math.round(a.getY() + ascent - h), icon.getIconWidth(), h);
+        } catch (BadLocationException e) {
+            return null;
+        }
+    }
+
+    private float currentSizeAt(int pos) {
+        return Look.sizeOf(Look.styleOf(doc.getParagraphElement(pos).getAttributes()));
+    }
+
+    private int pictureUnder(java.awt.Point p) {
+        int hit = viewToModel2D(p);
+        for (int pos = Math.max(0, hit - 1); pos <= hit; pos++) {
+            java.awt.Rectangle r = pictureBox(pos);
+            if (r != null && r.contains(p)) return pos;
+        }
+        return -1;
+    }
+
+    private int[] grabbed;
+    private int grabbedAt = -1;
+    private java.awt.Rectangle ghost;
+
+    /** The handle of the selected picture under a point, or null. */
+    private int[] handleUnder(java.awt.Point p) {
+        int pos = getSelectionEnd() - getSelectionStart() == 1 ? getSelectionStart() : -1;
+        java.awt.Rectangle r = pos < 0 ? null : pictureBox(pos);
+        if (r == null) return null;
+        for (int[] h : Inlines.HANDLES) {
+            java.awt.Rectangle k = Inlines.handle(r, h);
+            k.grow(3, 3);
+            if (k.contains(p)) return h;
+        }
+        return null;
+    }
+
+    @Override
+    protected void processMouseEvent(java.awt.event.MouseEvent e) {
+        if (e.getID() == java.awt.event.MouseEvent.MOUSE_PRESSED && javax.swing.SwingUtilities.isLeftMouseButton(e)) {
+            grabbed = handleUnder(e.getPoint());
+            if (grabbed != null) {
+                grabbedAt = getSelectionStart();
+                ghost = pictureBox(grabbedAt);
+                e.consume();
+                return;
+            }
+            Element box = checkboxUnder(e.getPoint());
+            if (box != null) {
+                beginGroup();
+                doc.setParagraph(box.getStartOffset(), 0, null, null, null, f -> f.withChecked(!f.checked()));
+                endGroup();
+                e.consume();
+                return;
+            }
+            int pic = pictureUnder(e.getPoint());
+            if (pic >= 0) {
+                requestFocusInWindow();
+                select(pic, pic + 1);
+                e.consume();
+                return;
+            }
+        }
+        if (e.getID() == java.awt.event.MouseEvent.MOUSE_RELEASED && grabbed != null) {
+            if (ghost != null && inline(grabbedAt) instanceof Picture p) {
+                float unit = Look.PX_PER_PT * doc.zoom();
+                replaceInline(grabbedAt, p.sized(ghost.width / unit, ghost.height / unit));
+            }
+            grabbed = null;
+            ghost = null;
+            repaint();
+            return;
+        }
+        super.processMouseEvent(e);
+    }
+
+    @Override
+    protected void processMouseMotionEvent(java.awt.event.MouseEvent e) {
+        if (grabbed != null && e.getID() == java.awt.event.MouseEvent.MOUSE_DRAGGED) {
+            java.awt.Rectangle r = pictureBox(grabbedAt);
+            if (r == null) return;
+            // the top left corner stays put, so dragging a left or top handle grows the other way
+            double w = grabbed[0] == 0 ? r.width : grabbed[0] > 0 ? e.getX() - r.x : r.width + r.x - e.getX();
+            double h = grabbed[1] == 0 ? r.height : grabbed[1] > 0 ? e.getY() - r.y : r.height + r.y - e.getY();
+            if (grabbed[0] != 0 && grabbed[1] != 0) {   // corners keep the shape
+                double k = Math.max(w / r.width, h / r.height);
+                w = r.width * k;
+                h = r.height * k;
+            }
+            double most = doc.contentWidth() - 4;
+            if (w > most) {
+                if (grabbed[0] != 0 && grabbed[1] != 0) h *= most / w;
+                w = most;
+            }
+            ghost = new java.awt.Rectangle(r.x, r.y, (int) Math.max(8, w), (int) Math.max(8, h));
+            repaint();
+            return;
+        }
+        int[] h = e.getID() == java.awt.event.MouseEvent.MOUSE_MOVED ? handleUnder(e.getPoint()) : null;
+        super.processMouseMotionEvent(e);
+        if (h != null) {
+            int slant = h[0] * h[1];
+            setCursor(java.awt.Cursor.getPredefinedCursor(slant > 0 ? java.awt.Cursor.SE_RESIZE_CURSOR : slant < 0 ? java.awt.Cursor.NE_RESIZE_CURSOR
+                    : h[0] != 0 ? java.awt.Cursor.E_RESIZE_CURSOR : java.awt.Cursor.S_RESIZE_CURSOR));
+        }
+    }
+
+    /** The checklist paragraph whose checkbox is under a point, or null. */
+    private Element checkboxUnder(java.awt.Point p) {
+        int pos = viewToModel2D(p);
+        if (pos < 0) return null;
+        Element para = doc.getParagraphElement(pos);
+        if (Look.styleOf(para.getAttributes()) != Style.CHECKLIST) return null;
+        try {
+            java.awt.geom.Rectangle2D r = modelToView2D(para.getStartOffset());
+            if (r == null) return null;
+            java.awt.Insets in = getInsets();
+            int above = Math.round(StyleConstants.getSpaceAbove(para.getAttributes()));
+            java.awt.Rectangle box = QuillEditorKit.checkbox(para, doc, new java.awt.Rectangle(in.left, (int) r.getY() - above, 10, 10));
+            box.grow(4, 4);
+            return box.contains(p) ? para : null;
+        } catch (BadLocationException e) {
+            return null;
+        }
+    }
+
+    @Override
+    protected void paintComponent(java.awt.Graphics g) {
+        super.paintComponent(g);
+        if (Blocks.printing) return;
+        java.awt.Rectangle r = ghost;
+        if (r == null && getSelectionEnd() - getSelectionStart() == 1) r = pictureBox(getSelectionStart());
+        if (r != null) Inlines.paintFrame(g, r);
+    }
+
     /** Copies and pastes with formatting between EDX Quill windows, and as plain text everywhere else. */
     private final class RichTransfer extends TransferHandler {
         @Override
@@ -869,21 +1404,37 @@ public final class EditorPane extends JTextPane {
             String json = selectionJson();
             String text = selectionText();
             if (json == null) return null;
+            List<Block> blocks = doc.blocks(getSelectionStart(), getSelectionEnd());
+            // web formatting too, so Word, mail and Google Docs keep the look
+            String html = WebExport.fragment(new Doc(Doc.Meta.DEFAULT, blocks));
+            Picture only = blocks.size() == 1 && blocks.getFirst() instanceof Block.Para p && p.runs().size() == 1
+                    && p.runs().getFirst().inline() instanceof Picture pic ? pic : null;
+            DataFlavor[] flavors = only == null
+                    ? new DataFlavor[]{QUILL_FLAVOR, DataFlavor.allHtmlFlavor, DataFlavor.stringFlavor}
+                    : new DataFlavor[]{QUILL_FLAVOR, DataFlavor.imageFlavor, DataFlavor.allHtmlFlavor, DataFlavor.stringFlavor};
             return new Transferable() {
                 @Override
                 public DataFlavor[] getTransferDataFlavors() {
-                    return new DataFlavor[]{QUILL_FLAVOR, DataFlavor.stringFlavor};
+                    return flavors.clone();
                 }
 
                 @Override
                 public boolean isDataFlavorSupported(DataFlavor f) {
-                    return f.equals(QUILL_FLAVOR) || f.equals(DataFlavor.stringFlavor);
+                    return List.of(flavors).contains(f);
                 }
 
                 @Override
                 public Object getTransferData(DataFlavor f) throws UnsupportedFlavorException {
                     if (f.equals(QUILL_FLAVOR)) return json;
+                    if (f.equals(DataFlavor.allHtmlFlavor)) return html;
                     if (f.equals(DataFlavor.stringFlavor)) return text;
+                    if (only != null && f.equals(DataFlavor.imageFlavor)) {
+                        try {
+                            return Pictures.decode(only.data(), 6000);
+                        } catch (IOException e) {
+                            throw new UnsupportedFlavorException(f);
+                        }
+                    }
                     throw new UnsupportedFlavorException(f);
                 }
             };
@@ -907,7 +1458,7 @@ public final class EditorPane extends JTextPane {
         @Override
         public boolean canImport(TransferSupport support) {
             return support.isDataFlavorSupported(QUILL_FLAVOR) || support.isDataFlavorSupported(DataFlavor.stringFlavor)
-                    || support.isDataFlavorSupported(DataFlavor.javaFileListFlavor);
+                    || support.isDataFlavorSupported(DataFlavor.javaFileListFlavor) || support.isDataFlavorSupported(DataFlavor.imageFlavor);
         }
 
         @Override
@@ -915,7 +1466,14 @@ public final class EditorPane extends JTextPane {
         public boolean importData(TransferSupport support) {
             if (support.isDataFlavorSupported(DataFlavor.javaFileListFlavor)) {
                 try {
-                    onFilesDropped.accept((List<java.io.File>) support.getTransferable().getTransferData(DataFlavor.javaFileListFlavor));
+                    List<java.io.File> pictures = new ArrayList<>();
+                    List<java.io.File> others = new ArrayList<>();
+                    for (java.io.File f : (List<java.io.File>) support.getTransferable().getTransferData(DataFlavor.javaFileListFlavor)) {
+                        (isPicture(f.getName()) ? pictures : others).add(f);
+                    }
+                    if (support.isDrop()) setCaretPosition(((javax.swing.text.JTextComponent.DropLocation) support.getDropLocation()).getIndex());
+                    for (java.io.File f : pictures) insertPicture(f.toPath());
+                    if (!others.isEmpty()) onFilesDropped.accept(others);
                     return true;
                 } catch (UnsupportedFlavorException | IOException e) {
                     return false;
@@ -932,6 +1490,20 @@ public final class EditorPane extends JTextPane {
                     Doc pasted = QuillJson.read(json);
                     insertBlocks(new ArrayList<>(pasted.body()));
                     return true;
+                }
+                boolean html = support.isDataFlavorSupported(DataFlavor.allHtmlFlavor);
+                // a copied picture comes with a scrap of HTML around it: take the picture
+                if (support.isDataFlavorSupported(DataFlavor.imageFlavor) && !support.isDataFlavorSupported(DataFlavor.stringFlavor)) {
+                    float[] room = pictureRoom();
+                    insertInline(Pictures.of(buffered((java.awt.Image) support.getTransferable().getTransferData(DataFlavor.imageFlavor)), "", room[0], room[1]));
+                    return true;
+                }
+                if (html) {
+                    List<Block> blocks = HtmlReader.read(String.valueOf(support.getTransferable().getTransferData(DataFlavor.allHtmlFlavor))).body();
+                    if (blocks.stream().anyMatch(b -> !(b instanceof Block.Para p) || !p.runs().isEmpty())) {
+                        insertBlocks(new ArrayList<>(blocks));
+                        return true;
+                    }
                 }
                 if (support.isDataFlavorSupported(DataFlavor.stringFlavor)) {
                     String text = String.valueOf(support.getTransferable().getTransferData(DataFlavor.stringFlavor));

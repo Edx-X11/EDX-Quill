@@ -5,8 +5,12 @@ import io.github.edxx11.quill.io.Formats;
 import io.github.edxx11.quill.io.Json;
 import io.github.edxx11.quill.model.Align;
 import io.github.edxx11.quill.model.Block;
+import io.github.edxx11.quill.model.Comment;
 import io.github.edxx11.quill.model.Doc;
 import io.github.edxx11.quill.model.Mark;
+import io.github.edxx11.quill.model.Note;
+import io.github.edxx11.quill.model.ParaFormat;
+import io.github.edxx11.quill.model.Picture;
 import io.github.edxx11.quill.model.Run;
 import io.github.edxx11.quill.model.Style;
 
@@ -123,6 +127,365 @@ public final class EditorWindow extends JFrame {
     private final Map<Object, JToggleButton> toggles = new LinkedHashMap<>();
     private JMenu recentMenu;
 
+    // -------------------------------------------------------------------------------- where formatting goes
+
+    /** The table the person is working in, or null when it's the page itself. */
+    private Blocks.Table table;
+    private final java.util.Set<EditorPane> adopted = java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
+    private final List<SpellMarks> marks = new ArrayList<>();
+    private SpellMarks pageMarks;
+    private final java.beans.PropertyChangeListener focus = e -> focusMoved(e.getNewValue());
+
+    /** The text the caret is in: a table cell being typed in, or the page. */
+    private EditorPane view() {
+        return table != null && table.editing() != null ? table.typingPane() : editor;
+    }
+
+    /** Formats the text being worked on, or every selected table cell. */
+    private void format(java.util.function.Consumer<EditorPane> op) {
+        if (table != null && table.editing() == null && table.hasSelection() && table.isDisplayable()) table.formatSelected(op);
+        else op.accept(view());
+        caretMoved(null);
+    }
+
+    private void focusMoved(Object to) {
+        if (to == editor) {
+            if (table != null) table.stopEditing();
+            table = null;
+            caretMoved(null);
+        } else if (to instanceof Component c && SwingUtilities.isDescendingFrom(c, editor)) {
+            Blocks.Table was = table;
+            table = (Blocks.Table) SwingUtilities.getAncestorOfClass(Blocks.Table.class, c);
+            if (was != null && was != table) was.stopEditing();
+            if (c instanceof EditorPane cell && adopted.add(cell)) {
+                equip(cell);
+                cell.addCaretListener(this::caretMoved);
+                cell.onUndoChange(this::updateUndo);
+                marks.add(new SpellMarks(cell));
+            }
+            caretMoved(null);
+            updateUndo();
+        }
+        // anywhere else (the font box, a menu): still working on the same text
+    }
+
+    /** Gives a text area the window's shortcuts, menu and double-clicks. */
+    private void equip(EditorPane e) {
+        for (QAction a : actions.values()) {
+            if (a.key() == null) continue;
+            // the text area's own bindings for these keys would win otherwise
+            e.getInputMap().put(a.key(), a.id);
+            e.getActionMap().put(a.id, a);
+        }
+        e.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mousePressed(MouseEvent m) {
+                popup(m, e);
+            }
+
+            @Override
+            public void mouseReleased(MouseEvent m) {
+                popup(m, e);
+            }
+
+            @Override
+            public void mouseClicked(MouseEvent m) {
+                if (m.getClickCount() != 2 || !SwingUtilities.isLeftMouseButton(m)) return;
+                int at = e.viewToModel2D(m.getPoint());
+                for (int p = Math.max(0, at - 1); p <= at; p++) {
+                    if (e.inline(p) instanceof Note n) {
+                        editNote(e, p, n);
+                        return;
+                    }
+                }
+                int pic = e.inlineAt(Picture.class);
+                if (pic >= 0 && e.getSelectionEnd() - e.getSelectionStart() == 1) pictureSettings();
+            }
+        });
+    }
+
+    private void popup(MouseEvent m, EditorPane e) {
+        if (!m.isPopupTrigger()) return;
+        int at = Math.max(0, e.viewToModel2D(m.getPoint()));
+        if (at < e.getSelectionStart() || at > e.getSelectionEnd()) e.setCaretPosition(at);
+        e.requestFocusInWindow();
+        javax.swing.JPopupMenu menu = new javax.swing.JPopupMenu();
+        SpellMarks sm = e == editor ? pageMarks : null;
+        io.github.edxx11.quill.spell.Spelling.Mistake wrong = null;
+        if (sm != null) wrong = sm.at(at);
+        else if (settings.spelling) for (SpellMarks other : marks) if (wrong == null && other.watches(e)) wrong = other.at(at);
+        if (wrong != null) spellingItems(menu, e, wrong);
+        if (e.inlineAt(Picture.class) >= 0) {
+            menu.add(new JMenuItem(actions.get("picture")));
+            menu.addSeparator();
+        }
+        for (String id : new String[]{"cut", "copy", "paste", "pastePlain", null, "link", "comment", "footnote", null, "spacing", "clear"}) {
+            if (id == null) menu.addSeparator();
+            else menu.add(new JMenuItem(actions.get(id)));
+        }
+        menu.show(e, m.getX(), m.getY());
+    }
+
+    private void spellingItems(javax.swing.JPopupMenu menu, EditorPane e, io.github.edxx11.quill.spell.Spelling.Mistake wrong) {
+        List<String> ideas = SpellMarks.spelling().suggest(wrong.word());
+        for (String s : ideas) {
+            JMenuItem i = new JMenuItem(s);
+            i.setFont(i.getFont().deriveFont(Font.BOLD));
+            i.addActionListener(a -> correct(e, wrong, s));
+            menu.add(i);
+        }
+        if (ideas.isEmpty()) {
+            JMenuItem none = new JMenuItem("No suggestions");
+            none.setEnabled(false);
+            menu.add(none);
+        }
+        JMenuItem add = new JMenuItem("Add \"" + wrong.word() + "\" to the dictionary");
+        add.addActionListener(a -> {
+            SpellMarks.spelling().add(wrong.word());
+            SpellMarks.everywhere();
+        });
+        JMenuItem ignore = new JMenuItem("Ignore it for now");
+        ignore.addActionListener(a -> {
+            SpellMarks.spelling().ignore(wrong.word());
+            SpellMarks.everywhere();
+        });
+        menu.add(add);
+        menu.add(ignore);
+        menu.addSeparator();
+    }
+
+    /** Swaps a misspelled word, keeping its formatting. */
+    private static void correct(EditorPane e, io.github.edxx11.quill.spell.Spelling.Mistake m, String with) {
+        try {
+            if (!e.getDocument().getText(m.start(), m.end() - m.start()).equals(m.word())) return;
+            e.beginGroup();
+            try {
+                var a = e.quillDocument().getCharacterElement(m.start()).getAttributes().copyAttributes();
+                e.getDocument().insertString(m.end(), with, a);
+                e.getDocument().remove(m.start(), m.end() - m.start());
+            } finally {
+                e.endGroup();
+            }
+        } catch (javax.swing.text.BadLocationException ex) {
+            Toolkit.getDefaultToolkit().beep();
+        }
+    }
+
+    /** F7: goes to the next mistake and offers corrections beside it. */
+    private void nextMistake() {
+        if (!settings.spelling) toggleSpelling();
+        List<io.github.edxx11.quill.spell.Spelling.Mistake> all = pageMarks.mistakes(false);
+        if (all.isEmpty()) {
+            note(SpellMarks.spelling().ready() ? "No spelling mistakes found" : "The dictionary is still loading");
+            return;
+        }
+        int from = editor.getSelectionEnd();
+        var next = all.stream().filter(m -> m.start() >= from).findFirst().orElse(all.getFirst());
+        editor.requestFocusInWindow();
+        editor.select(next.start(), next.end());
+        SwingUtilities.invokeLater(() -> {
+            java.awt.Rectangle r = SpellMarks.place(editor, next.start());
+            if (r == null) return;
+            javax.swing.JPopupMenu menu = new javax.swing.JPopupMenu();
+            spellingItems(menu, editor, next);
+            JMenuItem more = new JMenuItem("Next mistake");
+            more.addActionListener(a -> nextMistake());
+            menu.add(more);
+            menu.show(editor, r.x, r.y + r.height + 4);
+        });
+    }
+
+    private void toggleSpelling() {
+        settings.spelling = !settings.spelling;
+        settings.save();
+        SpellMarks.everywhere();
+        note(settings.spelling ? "Spelling is checked as you type" : "Spelling isn't checked");
+    }
+
+    private void note(String s) {
+        state.setText(s);
+        state.setForeground(Theme.MIST);
+    }
+
+    // ------------------------------------------------------------------------- pictures, notes, comments
+
+    private void insertPictures() {
+        FileDialog fd = new FileDialog(this, "Choose a picture", FileDialog.LOAD);
+        fd.setMultipleMode(true);
+        if (System.getProperty("os.name", "").toLowerCase(Locale.ROOT).startsWith("windows")) fd.setFile("*.png;*.jpg;*.jpeg;*.gif;*.bmp;*.tif;*.tiff");
+        fd.setFilenameFilter((dir, name) -> EditorPane.isPicture(name));
+        EditorPane to = view();
+        fd.setVisible(true);
+        for (File f : fd.getFiles()) to.insertPicture(f.toPath());
+        to.requestFocusInWindow();
+        layout.restart();
+    }
+
+    private void pictureSettings() {
+        EditorPane e = view();
+        int at = e.inlineAt(Picture.class);
+        if (at < 0) {
+            note("Click a picture first");
+            return;
+        }
+        Picture p = Dialogs.picture(this, (Picture) e.inline(at));
+        if (p != null) e.replaceInline(at, p);
+    }
+
+    private void footnote() {
+        if (view() != editor) {
+            note("Footnotes go in the text, not in tables");
+            Toolkit.getDefaultToolkit().beep();
+            return;
+        }
+        int at = editor.inlineAt(Note.class);
+        if (at >= 0 && editor.getSelectionStart() != editor.getSelectionEnd()) {
+            editNote(editor, at, (Note) editor.inline(at));
+            return;
+        }
+        String s = Dialogs.words(this, "Footnote", "Prints at the foot of the page. The number is worked out for you.", "", "Add footnote");
+        if (s != null && !s.isEmpty()) editor.insertInline(new Note(s));
+    }
+
+    private void editNote(EditorPane e, int at, Note n) {
+        String s = Dialogs.words(this, "Footnote", "Change what the footnote says.", n.text(), "Save footnote");
+        if (s != null && !s.isEmpty() && !s.equals(n.text())) e.replaceInline(at, new Note(s));
+    }
+
+    private void comment() {
+        EditorPane e = view();
+        Comment now = e.currentComment();
+        if (settings.author.isEmpty()) settings.author = meta.author().isBlank() ? System.getProperty("user.name", "") : meta.author();
+        String s = Dialogs.words(this, now == null ? "Add a comment" : "Comment by " + (now.author().isEmpty() ? "someone" : now.author()),
+                "Shows in EDX Quill and Word when you point at the text. It doesn't print. Empty it to delete it.", now == null ? "" : now.text(), "Save comment");
+        if (s == null || now == null && s.isEmpty()) return;
+        e.setComment(s.isEmpty() ? null : new Comment(now == null ? settings.author : now.author(), s));
+    }
+
+    private void insert(Block b) {
+        if (view() != editor) {
+            note("That goes on the page, not inside a table");
+            Toolkit.getDefaultToolkit().beep();
+            return;
+        }
+        editor.insertBlock(b);
+        layout.restart();
+    }
+
+    private void color(boolean behind) {
+        String now = behind ? view().currentHighlight() : view().currentTextColor();
+        String c = ColorPicker.ask(this, behind ? "Highlight" : "Text colour", now, behind);
+        if (c == null) return;
+        String hex = c.isEmpty() ? null : c;
+        format(e -> {
+            if (behind) e.setHighlight(hex);
+            else e.setTextColor(hex);
+        });
+        view().requestFocusInWindow();
+    }
+
+    private void lineSpacing(float line) {
+        format(e -> e.setFormat(f -> f.withLine(line)));
+    }
+
+    private void spacing() {
+        ParaFormat f = Dialogs.spacing(this, view().currentFormat());
+        if (f != null) format(e -> e.setFormat(old -> f.withChecked(old.checked())));
+    }
+
+    private static String titleCase(String s) {
+        StringBuilder b = new StringBuilder();
+        boolean start = true;
+        for (char c : s.toCharArray()) {
+            b.append(start ? Character.toUpperCase(c) : Character.toLowerCase(c));
+            start = !Character.isLetterOrDigit(c) && c != '\'' && c != '\u2019';
+        }
+        return b.toString();
+    }
+
+    /** Copied formatting, shared by every window. */
+    private static EditorPane.Brush brush;
+
+    private void symbols() {
+        String all = "©®™€£¥¢§¶†‡•·…–—«»“”‘’¿¡°±×÷≈≠≤≥∞√∑∏∫∂∆πµΩαβγδθλσφψ½¼¾⅓⅔¹²³←→↑↓↔⇒⇔✓✗★☆♥♦♣♠♪☐☑ñçåæøßÆØÅœłđ";
+        JPanel p = new JPanel(new java.awt.GridLayout(0, 14, 2, 2));
+        EditorPane to = view();
+        all.codePoints().mapToObj(Character::toString).forEach(c -> {
+            JButton b = new JButton(c);
+            b.setMargin(new java.awt.Insets(2, 2, 2, 2));
+            b.setPreferredSize(new Dimension(34, 32));
+            b.setToolTipText(Character.getName(c.codePointAt(0)).toLowerCase(Locale.ROOT));
+            b.addActionListener(e -> to.replaceSelection(c));
+            p.add(b);
+        });
+        Dialogs.ask(this, "Special characters", p, "Done");
+        to.requestFocusInWindow();
+    }
+
+    private void wordCount() {
+        Doc d = currentDoc();
+        String text = d.plainText();
+        int notes = 0;
+        for (Block.Para p : d.paragraphs()) for (Run r : p.runs()) if (r.inline() instanceof Note n) for (String w : n.text().split("\\s+")) if (!w.isBlank()) notes++;
+        long paras = d.paragraphs().stream().filter(p -> !p.text().isBlank()).count();
+        int chars = text.replace("\n", "").length();
+        int bare = text.replaceAll("\\s", "").length();
+        NumberFormat nf = NumberFormat.getIntegerInstance();
+        int w = d.wordCount();
+        JOptionPane.showMessageDialog(this, "Pages: " + nf.format(page.pages()) + "\nWords: " + nf.format(w) + (notes > 0 ? " (and " + nf.format(notes) + " in footnotes)" : "") + "\nCharacters: " + nf.format(chars)
+                + "\nCharacters without spaces: " + nf.format(bare) + "\nParagraphs: " + nf.format(paras) + "\nReading time: about " + Math.max(1, Math.round(w / 230f)) + " min", "Word count", JOptionPane.PLAIN_MESSAGE);
+    }
+
+    // --------------------------------------------------------------------------------- cloud and versions
+
+    /** File → Backup and cloud → Back up now. */
+    void backUpNow() {
+        if (file == null || dirty) {
+            if (!save()) return;
+        }
+        Cloud.get().saved(file, currentDoc(), s -> SwingUtilities.invokeLater(() -> note(s)));
+    }
+
+    private void versionHistory() {
+        if (file == null) {
+            JOptionPane.showMessageDialog(this, "Save the document first. From then on, EDX Quill keeps a version each time you save.", "Version history", JOptionPane.INFORMATION_MESSAGE);
+            return;
+        }
+        CloudDialog.history(this, file);
+    }
+
+    private void fillCloud(JMenu m) {
+        m.removeAll();
+        Cloud.get().refresh();
+        for (var s : Cloud.get().synced()) {
+            JMenu one = new JMenu(s.label());
+            JMenuItem open = new JMenuItem("Open from " + s.label() + "…");
+            open.addActionListener(e -> {
+                Path p = chooseFile(true, s.path().resolve("x"));
+                if (p != null) openFile(p);
+            });
+            JMenuItem save = new JMenuItem("Save to " + s.label() + "…");
+            save.addActionListener(e -> saveIn(s.path()));
+            one.add(open);
+            one.add(save);
+            m.add(one);
+        }
+        if (m.getItemCount() == 0) {
+            JMenuItem none = new JMenuItem("No synced folders found on this computer");
+            none.setEnabled(false);
+            m.add(none);
+        }
+        m.addSeparator();
+        m.add(new JMenuItem(actions.get("backup")));
+    }
+
+    /** Save as, starting in a cloud folder. */
+    private void saveIn(Path folder) {
+        String base = file != null ? stripExtension(file.getFileName().toString()) : suggestName();
+        String ext = kind.writable && !rawJson ? kind.extension : ".docx";
+        saveTo(chooseFile(false, folder.resolve(base + ext)));
+    }
+
     public EditorWindow() {
         super(Main.NAME);
         setIconImages(Icons.appIcons());
@@ -178,6 +541,9 @@ public final class EditorWindow extends JFrame {
         root.add(bottom, BorderLayout.SOUTH);
         setContentPane(root);
 
+        pageMarks = new SpellMarks(editor);
+        if (!SpellMarks.spelling().ready()) SpellMarks.load();
+        java.awt.KeyboardFocusManager.getCurrentKeyboardFocusManager().addPropertyChangeListener("permanentFocusOwner", focus);
         editor.onEdit(this::edited);
         editor.onUndoChange(this::updateUndo);
         editor.addCaretListener(this::caretMoved);
@@ -185,11 +551,14 @@ public final class EditorWindow extends JFrame {
         setTransferHandler(new FileDrop());
 
         autosave = new Timer(30_000, e -> {
-            if (dirty) recovery.write(currentDoc(), file);
+            if (!dirty) return;
+            if (settings.autoSave && file != null && kind.writable && !rawJson && kind != Formats.Kind.TXT) writeTo(file, kind);
+            else recovery.write(currentDoc(), file);
         });
         autosave.start();
         layout = new Timer(300, e -> {
             page.paginate();
+            doc.refreshContents();
             countWords();
             updateStatus();
         });
@@ -286,17 +655,17 @@ public final class EditorWindow extends JFrame {
         add("exportTar", "Export to tar archive (.tar.gz)…", null, null, "export tar gz tgz archive compress all formats", () -> export(Formats.Kind.TAR_GZ));
         add("exportCrate", "Export to RBI crate (.rbicrate)…", key(KeyEvent.VK_E, c | s), Icons.CRATE, "archive rbi crate rbicrate pack", () -> export(Formats.Kind.CRATE));
         add("print", "Print…", key(KeyEvent.VK_P, c), null, "printer pdf", this::print);
-        add("settings", "Document settings…", null, null, "page size margins title author a4 letter", this::documentSettings);
+        add("settings", "Page setup…", null, null, "document settings page size margins title author a4 letter landscape header footer", this::documentSettings);
         add("close", "Close window", key(KeyEvent.VK_W, c), null, "quit", this::close);
         add("exit", "Exit", key(KeyEvent.VK_Q, c), null, "quit leave", QuillApp::exitAll);
 
-        add("undo", "Undo", key(KeyEvent.VK_Z, c), Icons.UNDO, "back", editor::undo);
-        add("redo", "Redo", key(KeyEvent.VK_Y, c), Icons.REDO, "again", editor::redo);
-        add("cut", "Cut", key(KeyEvent.VK_X, c), null, "", editor::cut);
-        add("copy", "Copy", key(KeyEvent.VK_C, c), null, "", editor::copy);
-        add("paste", "Paste", key(KeyEvent.VK_V, c), null, "", editor::paste);
-        add("pastePlain", "Paste as plain text", key(KeyEvent.VK_V, c | s), null, "unformatted", editor::pastePlain);
-        add("selectAll", "Select all", key(KeyEvent.VK_A, c), null, "", editor::selectAll);
+        add("undo", "Undo", key(KeyEvent.VK_Z, c), Icons.UNDO, "back", () -> undo(true));
+        add("redo", "Redo", key(KeyEvent.VK_Y, c), Icons.REDO, "again", () -> undo(false));
+        add("cut", "Cut", key(KeyEvent.VK_X, c), null, "", () -> view().cut());
+        add("copy", "Copy", key(KeyEvent.VK_C, c), null, "", () -> view().copy());
+        add("paste", "Paste", key(KeyEvent.VK_V, c), null, "", () -> view().paste());
+        add("pastePlain", "Paste as plain text", key(KeyEvent.VK_V, c | s), null, "unformatted", () -> view().pastePlain());
+        add("selectAll", "Select all", key(KeyEvent.VK_A, c), null, "", () -> view().selectAll());
         add("find", "Find…", key(KeyEvent.VK_F, c), Icons.FIND, "search", () -> findBar.open(false));
         add("replace", "Replace…", key(KeyEvent.VK_H, c), null, "search find substitute", () -> findBar.open(true));
         add("findNext", "Find next", key(KeyEvent.VK_F3, 0), null, "", () -> findBar.step(1));
@@ -307,15 +676,13 @@ public final class EditorWindow extends JFrame {
         add("underline", "Underline", key(KeyEvent.VK_U, c), Icons.UNDERLINE, "", () -> mark(Mark.UNDERLINE));
         add("strike", "Strikethrough", key(KeyEvent.VK_5, alt | s), Icons.STRIKE, "strike", () -> mark(Mark.STRIKE));
         add("code", "Code", key(KeyEvent.VK_BACK_QUOTE, c), Icons.CODE, "monospace inline", () -> mark(Mark.CODE));
-        add("clear", "Clear formatting", key(KeyEvent.VK_SPACE, c), null, "plain remove", editor::clearFormatting);
+        add("clear", "Clear formatting", key(KeyEvent.VK_SPACE, c), null, "plain remove", () -> format(EditorPane::clearFormatting));
         add("link", "Link…", key(KeyEvent.VK_K, c), Icons.LINK, "url hyperlink web address", this::link);
         add("fontBigger", "Bigger text", key(KeyEvent.VK_CLOSE_BRACKET, c), null, "font size increase grow larger", () -> {
-            editor.growFont(1);
-            caretMoved(null);
+            format(e -> e.growFont(1));
         });
         add("fontSmaller", "Smaller text", key(KeyEvent.VK_OPEN_BRACKET, c), null, "font size decrease shrink", () -> {
-            editor.growFont(-1);
-            caretMoved(null);
+            format(e -> e.growFont(-1));
         });
         add("fontChoose", "Font…", key(KeyEvent.VK_F, c | s), null, "typeface family change font", () -> {
             if (!toolbar.isVisible()) toggleToolbar();
@@ -328,9 +695,10 @@ public final class EditorWindow extends JFrame {
             sizeBox.getEditor().selectAll();
         });
         add("fontReset", "Use the style's font and size", null, null, "font default reset typeface size", () -> {
-            editor.setFontFamily(null);
-            editor.setFontSize(0);
-            caretMoved(null);
+            format(e -> {
+                e.setFontFamily(null);
+                e.setFontSize(0);
+            });
         });
 
         add("normal", "Body text", key(KeyEvent.VK_N, c | s), null, "normal paragraph style", () -> style(Style.NORMAL));
@@ -342,17 +710,54 @@ public final class EditorWindow extends JFrame {
         add("codeBlock", "Code block", null, null, "style monospace preformatted", () -> style(Style.CODE));
         add("bullets", "Bulleted list", key(KeyEvent.VK_L, c | s), Icons.BULLETS, "list unordered", () -> list(Style.BULLET));
         add("numbers", "Numbered list", key(KeyEvent.VK_7, c | s), Icons.NUMBERS, "list ordered", () -> list(Style.NUMBERED));
-        add("indent", "Indent list item", null, null, "level deeper", () -> editor.indent(1));
-        add("outdent", "Outdent list item", null, null, "level", () -> editor.indent(-1));
+        add("indent", "Indent more", key(KeyEvent.VK_M, c), null, "level deeper list item", () -> format(e -> e.indentAny(1)));
+        add("outdent", "Indent less", key(KeyEvent.VK_M, c | s), null, "level list item outdent", () -> format(e -> e.indentAny(-1)));
+        add("checks", "Checklist", key(KeyEvent.VK_9, c | s), Icons.CHECKS, "list tick box todo task", () -> list(Style.CHECKLIST));
+        add("super", "Superscript", key(KeyEvent.VK_PERIOD, c), Icons.SUPERSCRIPT, "raised power", () -> mark(Mark.SUPERSCRIPT));
+        add("sub", "Subscript", key(KeyEvent.VK_COMMA, c), Icons.SUBSCRIPT, "lowered chemical", () -> mark(Mark.SUBSCRIPT));
+        add("textColor", "Text colour…", null, Icons.TEXT_COLOR, "font color red", () -> color(false));
+        add("highlight", "Highlight…", key(KeyEvent.VK_H, c | alt), Icons.HIGHLIGHT, "marker background colour color yellow", () -> color(true));
+        add("copyFormat", "Copy formatting", key(KeyEvent.VK_C, c | alt), null, "format painter brush style", () -> {
+            brush = view().pickFormatting();
+            note("Formatting copied: select text, then Paste formatting");
+        });
+        add("pasteFormat", "Paste formatting", key(KeyEvent.VK_V, c | alt), null, "format painter brush apply style", () -> {
+            if (brush != null) format(e -> e.applyFormatting(brush));
+        });
+        add("upper", "UPPER CASE", null, null, "capitals change case", () -> format(e -> e.changeCase(t -> t.toUpperCase(Locale.ROOT))));
+        add("lower", "lower case", null, null, "small change case", () -> format(e -> e.changeCase(t -> t.toLowerCase(Locale.ROOT))));
+        add("titleCase", "Title Case", null, null, "capitalise words change case", () -> format(e -> e.changeCase(EditorWindow::titleCase)));
+        add("line1", "Single", key(KeyEvent.VK_1, c), null, "line spacing", () -> lineSpacing(1f));
+        add("line115", "1.15", null, null, "line spacing", () -> lineSpacing(1.15f));
+        add("line15", "1.5", key(KeyEvent.VK_5, c), null, "line spacing one and a half", () -> lineSpacing(1.5f));
+        add("line2", "Double", key(KeyEvent.VK_2, c), null, "line spacing", () -> lineSpacing(2f));
+        add("spacing", "Paragraph spacing…", null, Icons.SPACING, "line space before after indent first line hanging", this::spacing);
         add("left", "Align left", key(KeyEvent.VK_L, c), Icons.ALIGN_LEFT, "alignment", () -> align(Align.LEFT));
         add("center", "Centre", key(KeyEvent.VK_E, c), Icons.ALIGN_CENTER, "center alignment middle", () -> align(Align.CENTER));
         add("right", "Align right", key(KeyEvent.VK_R, c), Icons.ALIGN_RIGHT, "alignment", () -> align(Align.RIGHT));
         add("justify", "Justify", key(KeyEvent.VK_J, c), Icons.ALIGN_JUSTIFY, "alignment both", () -> align(Align.JUSTIFY));
 
+        add("image", "Picture…", key(KeyEvent.VK_I, c | s), Icons.IMAGE, "image photo insert embed png jpg", this::insertPictures);
+        add("picture", "Picture size and description…", null, null, "image resize alt text", this::pictureSettings);
+        add("footnote", "Footnote…", key(KeyEvent.VK_F, c | alt), null, "note reference citation source", this::footnote);
+        add("comment", "Comment…", key(KeyEvent.VK_M, c | alt), Icons.COMMENT, "remark note review annotate", this::comment);
+        add("nextComment", "Next comment", null, null, "review", () -> {
+            if (!editor.nextComment()) note("There are no comments");
+        });
+        add("contents", "Table of contents", null, null, "toc index headings", () -> insert(new Block.Contents()));
+        add("rule", "Horizontal line", null, null, "rule divider separator", () -> insert(new Block.Rule()));
+        add("headerFooter", "Header, footer and page numbers…", null, null, "page setup number top bottom", this::documentSettings);
+        add("symbols", "Special characters…", null, null, "symbol unicode insert arrow euro", this::symbols);
+        add("spellNext", "Next spelling mistake", key(KeyEvent.VK_F7, 0), null, "spell check proof", this::nextMistake);
+        add("spelling", "Check spelling as you type", null, null, "spell checker proofing on off", this::toggleSpelling);
+        add("wordCount", "Word count…", null, null, "statistics pages characters", this::wordCount);
+        add("backup", "Backup and cloud…", null, Icons.CLOUD, "google drive onedrive dropbox icloud upload sync save", () -> new CloudDialog(this).setVisible(true));
+        add("history", "Version history…", null, null, "restore earlier previous old backup", this::versionHistory);
+        add("exportOdt", "Export as OpenDocument (.odt)…", null, null, "export odt libreoffice openoffice", () -> export(Formats.Kind.ODT));
         add("table", "Table…", null, Icons.TABLE, "insert grid", this::insertTable);
         add("pageBreak", "Page break", key(KeyEvent.VK_ENTER, c), Icons.PAGE_BREAK, "insert new page", this::insertPageBreak);
         add("date", "Today's date", key(KeyEvent.VK_D, c | s), null, "insert time", () ->
-                editor.replaceSelection(LocalDate.now().format(DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG))));
+                view().replaceSelection(LocalDate.now().format(DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG))));
 
         add("outline", "Show outline", null, Icons.OUTLINE, "navigation headings panel sidebar", this::toggleOutline);
         add("toolbar", "Show toolbar", null, null, "ribbon", this::toggleToolbar);
@@ -376,10 +781,8 @@ public final class EditorWindow extends JFrame {
             if (a.key() == null) continue;
             root.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).put(a.key(), a.id);
             root.getActionMap().put(a.id, a);
-            // the text area's own bindings for these keys would win otherwise
-            editor.getInputMap().put(a.key(), a.id);
-            editor.getActionMap().put(a.id, a);
         }
+        equip(editor);
         // a second way to the headings and the palette
         root.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).put(key(KeyEvent.VK_SLASH, c), "palette");
         editor.getInputMap().put(key(KeyEvent.VK_SLASH, c), "palette");
@@ -388,7 +791,18 @@ public final class EditorWindow extends JFrame {
 
     private JMenuBar menus() {
         JMenuBar bar = new JMenuBar();
-        JMenu file = menu("File", KeyEvent.VK_F, "new", "open", "openGoogle");
+        JMenu file = menu("File", KeyEvent.VK_F, "new");
+        JMenu templates = new JMenu("New from template");
+        Templates.ALL.forEach((name, make) -> {
+            JMenuItem i = new JMenuItem(name);
+            i.addActionListener(e -> {
+                EditorWindow w = isPristine() ? this : QuillApp.newWindow();
+                w.show(make.get(), null, Formats.Kind.DOCX, false);
+            });
+            templates.add(i);
+        });
+        file.add(templates);
+        items(file, "open", "openGoogle");
         recentMenu = new JMenu("Open recent");
         file.add(recentMenu);
         file.addMenuListener(new javax.swing.event.MenuListener() {
@@ -405,23 +819,50 @@ public final class EditorWindow extends JFrame {
             public void menuCanceled(javax.swing.event.MenuEvent e) {
             }
         });
+        JMenu cloud = new JMenu("Google Drive, OneDrive and more");
+        file.add(cloud);
+        cloud.addMenuListener(new javax.swing.event.MenuListener() {
+            @Override
+            public void menuSelected(javax.swing.event.MenuEvent e) {
+                fillCloud(cloud);
+            }
+
+            @Override
+            public void menuDeselected(javax.swing.event.MenuEvent e) {
+            }
+
+            @Override
+            public void menuCanceled(javax.swing.event.MenuEvent e) {
+            }
+        });
         file.addSeparator();
         items(file, "save", "saveAs");
+        JCheckBoxMenuItem auto = new JCheckBoxMenuItem("Save by itself while you work", settings.autoSave);
+        auto.setToolTipText("Saves twice a minute once the document has a file. Version history keeps what was there before.");
+        auto.addActionListener(e -> {
+            settings.autoSave = auto.isSelected();
+            settings.save();
+        });
+        file.add(auto);
+        items(file, "history", "backup");
         JMenu export = new JMenu("Export");
-        items(export, "exportDocx", "exportPdf", "exportHtml", "exportMd", "exportTxt", "exportJson", null, "exportZip", "exportTar", "exportCrate");
+        items(export, "exportDocx", "exportOdt", "exportPdf", "exportHtml", "exportMd", "exportTxt", "exportJson", null, "exportZip", "exportTar", "exportCrate");
         file.add(export);
         file.addSeparator();
         items(file, "settings", "print", null, "close", "exit");
         bar.add(file);
         bar.add(menu("Edit", KeyEvent.VK_E, "undo", "redo", null, "cut", "copy", "paste", "pastePlain", "selectAll", null,
                 "find", "replace", "findNext", "findPrev"));
-        JMenu format = menu("Format", KeyEvent.VK_O, "bold", "italic", "underline", "strike", "code", "clear", null,
+        JMenu format = menu("Format", KeyEvent.VK_O, "bold", "italic", "underline", "strike", "super", "sub", "code", null, "textColor", "highlight", null, "copyFormat", "pasteFormat", "clear", null,
                 "fontChoose", "sizeChoose", "fontBigger", "fontSmaller", "fontReset", null, "link", null);
         JMenu styles = menu("Paragraph style", 0, "normal", "title", "h1", "h2", "h3", "quote", "codeBlock");
         format.add(styles);
-        items(format, "bullets", "numbers", "indent", "outdent", null, "left", "center", "right", "justify");
+        format.add(menu("Line spacing", 0, "line1", "line115", "line15", "line2", null, "spacing"));
+        format.add(menu("Change case", 0, "upper", "lower", "titleCase"));
+        items(format, "bullets", "numbers", "checks", "indent", "outdent", null, "left", "center", "right", "justify");
         bar.add(format);
-        bar.add(menu("Insert", KeyEvent.VK_I, "table", "pageBreak", "date", "link"));
+        bar.add(menu("Insert", KeyEvent.VK_I, "image", "table", "link", null, "footnote", "comment", null, "contents", "headerFooter", "pageBreak", "rule", null, "symbols", "date"));
+        bar.add(toolsMenu());
         JMenu view = new JMenu("View");
         view.setMnemonic(KeyEvent.VK_V);
         JCheckBoxMenuItem showOutline = new JCheckBoxMenuItem(actions.get("outline"));
@@ -469,6 +910,50 @@ public final class EditorWindow extends JFrame {
         items(help, "report", null, "about");
         bar.add(help);
         return bar;
+    }
+
+    private JMenu toolsMenu() {
+        JMenu tools = menu("Tools", KeyEvent.VK_T, "spellNext");
+        JCheckBoxMenuItem check = new JCheckBoxMenuItem(actions.get("spelling"));
+        JCheckBoxMenuItem smart = new JCheckBoxMenuItem("Tidy typing (curly quotes, dashes, ©)");
+        smart.addActionListener(e -> {
+            settings.smartTyping = smart.isSelected();
+            EditorPane.smartTyping = settings.smartTyping;
+            settings.save();
+        });
+        JMenu languages = new JMenu("Spelling language");
+        tools.add(check);
+        tools.add(languages);
+        tools.add(smart);
+        items(tools, null, "picture", "nextComment", "wordCount");
+        tools.addMenuListener(new javax.swing.event.MenuListener() {
+            @Override
+            public void menuSelected(javax.swing.event.MenuEvent e) {
+                check.setSelected(settings.spelling);
+                smart.setSelected(settings.smartTyping);
+                languages.removeAll();
+                ButtonGroup g = new ButtonGroup();
+                for (String name : SpellMarks.spelling().available().keySet()) {
+                    JRadioButtonMenuItem i = new JRadioButtonMenuItem(name, name.equals(settings.dictionary));
+                    i.addActionListener(a -> {
+                        settings.dictionary = name;
+                        settings.save();
+                        SpellMarks.load();
+                    });
+                    g.add(i);
+                    languages.add(i);
+                }
+            }
+
+            @Override
+            public void menuDeselected(javax.swing.event.MenuEvent e) {
+            }
+
+            @Override
+            public void menuCanceled(javax.swing.event.MenuEvent e) {
+            }
+        });
+        return tools;
     }
 
     private JMenu menu(String name, int mnemonic, String... ids) {
@@ -558,15 +1043,17 @@ public final class EditorWindow extends JFrame {
         toolbar.add(styleBox);
         toolbar.add(fontControls());
         toolbar.add(gap());
-        for (String id : new String[]{"bold", "italic", "underline", "strike", "code"}) toolbar.add(toggle(id));
+        for (String id : new String[]{"bold", "italic", "underline", "strike", "super", "sub", "code"}) toolbar.add(toggle(id));
+        for (String id : new String[]{"textColor", "highlight"}) toolbar.add(button(id));
         toolbar.add(gap());
-        for (String id : new String[]{"bullets", "numbers"}) toolbar.add(toggle(id));
+        for (String id : new String[]{"bullets", "numbers", "checks"}) toolbar.add(toggle(id));
         toolbar.add(gap());
         for (String id : new String[]{"left", "center", "right", "justify"}) toolbar.add(toggle(id));
+        toolbar.add(button("spacing"));
         toolbar.add(gap());
-        for (String id : new String[]{"link", "table", "pageBreak"}) toolbar.add(button(id));
+        for (String id : new String[]{"image", "table", "link", "comment", "pageBreak"}) toolbar.add(button(id));
         toolbar.add(gap());
-        for (String id : new String[]{"find", "outline", "paper", "exportCrate", "palette"}) toolbar.add(button(id));
+        for (String id : new String[]{"find", "outline", "paper", "backup", "exportCrate", "palette"}) toolbar.add(button(id));
     }
 
     private static Component gap() {
@@ -630,8 +1117,7 @@ public final class EditorWindow extends JFrame {
     // ------------------------------------------------------------------------------------ formatting
 
     private void mark(Mark m) {
-        editor.toggle(m);
-        caretMoved(null);
+        format(e -> e.toggle(m));
     }
 
     private void style(Style s) {
@@ -641,20 +1127,18 @@ public final class EditorWindow extends JFrame {
     }
 
     private void list(Style s) {
-        editor.toggleList(s);
-        caretMoved(null);
+        format(e -> e.toggleList(s));
     }
 
     private void align(Align a) {
-        editor.setAlign(a);
-        caretMoved(null);
+        format(e -> e.setAlign(a));
     }
 
     private void link() {
-        String url = Dialogs.link(this, editor.currentLink());
+        String url = Dialogs.link(this, view().currentLink());
         if (url == null) return;
-        editor.setLink(url.isEmpty() ? null : url);
-        editor.requestFocusInWindow();
+        format(e -> e.setLink(url.isEmpty() ? null : url));
+        view().requestFocusInWindow();
     }
 
     private void insertTable() {
@@ -666,8 +1150,7 @@ public final class EditorWindow extends JFrame {
             for (int c = 0; c < size[1]; c++) row.add(List.of());
             rows.add(row);
         }
-        editor.insertBlock(new Blocks.Table(new Block.Table(rows), doc.paper(), doc.zoom(), doc.contentWidth(), this::edited));
-        layout.restart();
+        insert(new Block.Table(rows, size[2] == 1, List.of(), List.of()));
     }
 
     /** The font and size boxes, like Word's: pick from the list or type a name or size and press Enter. */
@@ -718,10 +1201,9 @@ public final class EditorWindow extends JFrame {
                     family = known != null ? known : typed;
                 }
             }
-            if (java.util.Objects.equals(family, editor.currentFont())) return;
-            editor.setFontFamily(family);
-            caretMoved(null);
-            editor.requestFocusInWindow();
+            if (table == null && java.util.Objects.equals(family, editor.currentFont())) return;
+            format(x -> x.setFontFamily(family));
+            view().requestFocusInWindow();
         });
         p.add(fontBox);
 
@@ -748,10 +1230,10 @@ public final class EditorWindow extends JFrame {
                 caretMoved(null);
                 return;
             }
-            if (Math.abs(pt - editor.currentSize()) < 0.01f) return;
-            editor.setFontSize(pt);
-            caretMoved(null);
-            editor.requestFocusInWindow();
+            if (table == null && Math.abs(pt - editor.currentSize()) < 0.01f) return;
+            float size = pt;
+            format(x -> x.setFontSize(size));
+            view().requestFocusInWindow();
         });
         p.add(sizeBox);
         return p;
@@ -796,13 +1278,13 @@ public final class EditorWindow extends JFrame {
     }
 
     private void insertPageBreak() {
-        editor.insertBlock(new Blocks.PageBreak(doc.paper(), doc.zoom(), doc.contentWidth()));
-        layout.restart();
+        insert(new Block.PageBreak());
     }
 
     private void caretMoved(CaretEvent e) {
         updatingToolbar = true;
         try {
+            EditorPane editor = view();
             Style s = editor.currentStyle();
             if (styleBox != null) styleBox.setSelectedItem(s);
             if (fontBox != null && !fontBox.isPopupVisible() && !fontBox.getEditor().getEditorComponent().hasFocus()) {
@@ -815,6 +1297,9 @@ public final class EditorWindow extends JFrame {
             setToggle("underline", editor.hasMark(Mark.UNDERLINE));
             setToggle("strike", editor.hasMark(Mark.STRIKE));
             setToggle("code", editor.hasMark(Mark.CODE));
+            setToggle("super", editor.hasMark(Mark.SUPERSCRIPT));
+            setToggle("sub", editor.hasMark(Mark.SUBSCRIPT));
+            setToggle("checks", s == Style.CHECKLIST);
             setToggle("bullets", s == Style.BULLET);
             setToggle("numbers", s == Style.NUMBERED);
             Align a = editor.currentAlign();
@@ -927,14 +1412,14 @@ public final class EditorWindow extends JFrame {
 
     /** The zoom at which the page fills the window's width. */
     private float fitWidthZoom() {
-        float page100 = meta.pageSize().widthTwips / 1440f * 96f;
+        float page100 = meta.widthTwips() / 1440f * 96f;
         return Settings.clampZoom((scroll.getViewport().getWidth() - 48) / page100);
     }
 
     /** The zoom at which a whole page fits in the window. */
     private float fitPageZoom() {
-        float w = meta.pageSize().widthTwips / 1440f * 96f;
-        float h = meta.pageSize().heightTwips / 1440f * 96f;
+        float w = meta.widthTwips() / 1440f * 96f;
+        float h = meta.heightTwips() / 1440f * 96f;
         return Settings.clampZoom(Math.min((scroll.getViewport().getWidth() - 48) / w, (scroll.getViewport().getHeight() - 32) / h));
     }
 
@@ -1048,8 +1533,21 @@ public final class EditorWindow extends JFrame {
     }
 
     private void updateUndo() {
-        actions.get("undo").setEnabled(editor.canUndo());
-        actions.get("redo").setEnabled(editor.canRedo());
+        actions.get("undo").setEnabled(editor.canUndo() || view().canUndo());
+        actions.get("redo").setEnabled(editor.canRedo() || view().canRedo());
+    }
+
+    /** Undoes typing in the cell being edited first, then changes to the page and whole tables. */
+    private void undo(boolean back) {
+        EditorPane v = view();
+        if (v != editor && (back ? v.canUndo() : v.canRedo())) {
+            if (back) v.undo();
+            else v.redo();
+            return;
+        }
+        if (table != null) table.stopEditing();
+        if (back) editor.undo();
+        else editor.redo();
     }
 
     private String displayName() {
@@ -1081,6 +1579,7 @@ public final class EditorWindow extends JFrame {
         boolean inWord = false;
         for (int i = 0; i < text.length(); i++) {
             char ch = text.charAt(i);
+            if (ch == '\uFFFC') continue;   // a picture or footnote
             if (ch != '\n') chars++;
             boolean letter = !Character.isWhitespace(ch);
             if (letter && !inWord) w++;
@@ -1151,6 +1650,9 @@ public final class EditorWindow extends JFrame {
         rawJson = raw;
         page.configure(settings.paper, settings.zoom, meta);
         editor.quietly(() -> doc.restyle(settings.paper, settings.zoom, page.contentWidthPx()));
+        table = null;
+        marks.forEach(SpellMarks::close);
+        marks.clear();
         editor.load(d);
         dirty = false;
         recovery.clear();
@@ -1295,6 +1797,8 @@ public final class EditorWindow extends JFrame {
             if (isPristine() && OPEN.size() > 1) {
                 // this window was opened just for that file: close it again
                 autosave.stop();
+                pageMarks.close();
+                java.awt.KeyboardFocusManager.getCurrentKeyboardFocusManager().removePropertyChangeListener("permanentFocusOwner", focus);
                 OPEN.remove(this);
                 dispose();
             }
@@ -1347,7 +1851,11 @@ public final class EditorWindow extends JFrame {
                 : suggested != null ? stripExtension(suggested.getFileName().toString()) : suggestName();
         Path dir = file != null ? file.toAbsolutePath().getParent() : suggested != null ? suggested.getParent() : null;
         String ext = rawJson ? ".json" : kind.writable ? kind.extension : ".docx";
-        Path p = chooseFile(false, dir == null ? Path.of(base + ext) : dir.resolve(base + ext));
+        return saveTo(chooseFile(false, dir == null ? Path.of(base + ext) : dir.resolve(base + ext)));
+    }
+
+    /** Saves under a chosen name, which becomes the document's file. */
+    private boolean saveTo(Path p) {
         if (p == null) return false;
         Formats.Kind k = kindFor(p);
         if (k == null) return false;
@@ -1371,7 +1879,7 @@ public final class EditorWindow extends JFrame {
     /** The type to save as, from the chosen name. Names without a known extension get .docx. */
     private Formats.Kind kindFor(Path p) {
         String n = p.getFileName().toString().toLowerCase(Locale.ROOT);
-        if (n.endsWith(".docx") || n.endsWith(".txt") || n.endsWith(".json")) return Formats.Kind.byName(n);
+        if (n.endsWith(".docx") || n.endsWith(".odt") || n.endsWith(".txt") || n.endsWith(".json")) return Formats.Kind.byName(n);
         if (n.endsWith(".doc")) {
             JOptionPane.showMessageDialog(this, "EDX Quill can't write the old .doc format.\nSave as .docx instead: every version of Word since 2007 opens it.",
                     Main.NAME, JOptionPane.INFORMATION_MESSAGE);
@@ -1412,8 +1920,8 @@ public final class EditorWindow extends JFrame {
     static boolean hasFormatting(Doc d) {
         for (Block b : d.body()) {
             if (!(b instanceof Block.Para p)) return true;
-            if (p.style() != Style.NORMAL || p.align() != Align.LEFT) return true;
-            for (var r : p.runs()) if (!r.marks().isEmpty() || r.link() != null) return true;
+            if (p.style() != Style.NORMAL || p.align() != Align.LEFT || !p.format().isDefault()) return true;
+            for (var r : p.runs()) if (!r.marks().isEmpty() || r.link() != null || r.inline() != null || r.color() != null || r.highlight() != null || r.comment() != null) return true;
         }
         return false;
     }
@@ -1436,6 +1944,8 @@ public final class EditorWindow extends JFrame {
             } else {
                 Formats.save(d, p, k);
             }
+            Cloud.get().version(p, d);
+            Cloud.get().saved(p, d, s -> SwingUtilities.invokeLater(() -> note(s)));
             dirty = false;
             recovery.clear();
             updateTitle();
@@ -1519,6 +2029,10 @@ public final class EditorWindow extends JFrame {
         settings.maximized = (getExtendedState() & Frame.MAXIMIZED_BOTH) != 0;
         settings.save();
         autosave.stop();
+        layout.stop();
+        java.awt.KeyboardFocusManager.getCurrentKeyboardFocusManager().removePropertyChangeListener("permanentFocusOwner", focus);
+        pageMarks.close();
+        marks.forEach(SpellMarks::close);
         recovery.clear();
         OPEN.remove(this);
         dispose();
@@ -1536,14 +2050,15 @@ public final class EditorWindow extends JFrame {
         if (open) {
             // Windows uses this as the file type filter; other systems use the filter below
             if (System.getProperty("os.name", "").toLowerCase(Locale.ROOT).startsWith("windows")) {
-                fd.setFile("*.docx;*.doc;*.dot;*.rtf;*.txt;*.json;*.rbicrate;*.gdoc;*.html;*.htm;*.md;*.zip");
+                fd.setFile("*.docx;*.odt;*.ott;*.doc;*.dot;*.rtf;*.txt;*.json;*.rbicrate;*.gdoc;*.html;*.htm;*.md;*.zip");
             }
             fd.setFilenameFilter((dir, name) -> {
                 String n = name.toLowerCase(Locale.ROOT);
-                return n.endsWith(".docx") || n.endsWith(".doc") || n.endsWith(".dot") || n.endsWith(".rtf") || n.endsWith(".txt")
+                return n.endsWith(".docx") || n.endsWith(".odt") || n.endsWith(".ott") || n.endsWith(".fodt") || n.endsWith(".doc") || n.endsWith(".dot") || n.endsWith(".rtf") || n.endsWith(".txt")
                         || n.endsWith(".json") || n.endsWith(".rbicrate") || n.endsWith(".gdoc") || n.endsWith(".html") || n.endsWith(".htm") || n.endsWith(".zip") || n.endsWith(".md") || n.endsWith(".log");
             });
-            if (file != null && file.getParent() != null) fd.setDirectory(file.getParent().toString());
+            if (suggestion != null) fd.setDirectory(suggestion.getParent().toString());
+            else if (file != null && file.getParent() != null) fd.setDirectory(file.getParent().toString());
         } else if (suggestion != null) {
             if (suggestion.getParent() != null) fd.setDirectory(suggestion.getParent().toString());
             fd.setFile(suggestion.getFileName().toString());

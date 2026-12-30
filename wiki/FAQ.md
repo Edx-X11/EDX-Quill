@@ -26,7 +26,7 @@ No, unless you use the `.jar`. The Windows, Mac and Linux downloads carry their 
 
 ### Will my Word document look exactly the same?
 
-The words, paragraphs, headings, lists, tables, links, alignment, fonts and sizes, and bold/italic/underline/strikethrough come through, both ways. Line and page breaks can fall in slightly different places, as they do between Word and LibreOffice. Pictures, headers and footers, footnotes, comments and text colours aren't kept yet: see [File formats](File-Formats#what-survives). The first time, **Save as** a new name so your original stays as it was.
+The words, styles, lists, tables, links, fonts and colours, spacing, pictures, footnotes, comments, headers and footers come through, both ways. Line and page breaks can fall in slightly different places, as they do between Word and LibreOffice. [File formats](File-Formats) lists what isn't kept, such as tracked changes and equations.
 
 ### Can it open my old `.doc` files from Word 97, 2000, XP, 2003 or 2007?
 
@@ -46,7 +46,11 @@ Yes: **File → Export → PDF**. It looks exactly as it prints, and its text ca
 
 ### Does it spell-check?
 
-Not yet. It's on the [roadmap](Roadmap).
+Yes, as you type. English (British and American) is built in, and it uses other Hunspell dictionaries it finds on your computer. See [Writing in EDX Quill](Writing-in-EDX-Quill#spelling).
+
+### Does it save to the cloud?
+
+If you want it to. It finds your Google Drive, OneDrive, Dropbox and iCloud Drive folders, opens and saves there, and can put a dated copy there each time you save. See [Backup and cloud](Backup-and-Cloud).
 
 ### Can two people edit the same document?
 

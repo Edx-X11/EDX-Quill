@@ -11,7 +11,7 @@
   <packaging>jar</packaging>
 
   <name>EDX Quill</name>
-  <description>A document editor for Windows, macOS and Linux: opens .docx, .doc, .txt and .json, saves Word, text and JSON, exports RBI crates, with fonts, sizes, lists, tables and links. Themed with E_DX Rose.</description>
+  <description>A document editor for Windows, macOS and Linux: opens and saves Word and OpenDocument files, exports PDF, web pages and RBI crates, with pictures, footnotes, comments, spelling and cloud backup. Themed with E_DX Rose.</description>
   <url>https://quill.etworks.xyz/</url>
 
   <licenses>
@@ -25,7 +25,7 @@
     <maven.compiler.release>21</maven.compiler.release>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
-    <revision>1.0-dev</revision>
+    <revision>1.1-dev</revision>
     <main.class>io.github.edxx11.quill.Main</main.class>
     <junit.version>5.11.4</junit.version>
   </properties>
