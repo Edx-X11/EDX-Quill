@@ -135,6 +135,7 @@ def build(out, release, repo):
     for k, v in {
         "{{PRIMARY_WINDOWS}}": primary("windows", "Download for Windows"),
         "{{PRIMARY_LINUX}}": primary("linux", "Download for Linux"),
+        "{{PRIMARY_ANDROID}}": primary("android", "Download for Android"),
         "{{PRIMARY_MAC}}": mac_buttons(),
         "{{VERSION_LINE}}": version_line,
         "{{DOWNLOAD_ROWS}}": rows,

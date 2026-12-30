@@ -2,7 +2,7 @@
 
 <h1 align="center">EDX Quill</h1>
 
-<p align="center">A document editor for Windows, Mac and Linux, themed with <a href="https://github.com/Edx-X11/E_DX-Rose">E_DX Rose</a>.<br>
+<p align="center">A document editor for Windows, Mac, Linux, Android and iPhone, themed with <a href="https://github.com/Edx-X11/E_DX-Rose">E_DX Rose</a>.<br>
 Opens and saves Word (.docx) and OpenDocument (.odt) files, with pictures, footnotes, comments, spell check and cloud backup. Also opens old .doc files, Google Docs, web pages, text and JSON, and exports PDF, web pages, Markdown, zip and tar archives, and <a href="https://rbicrate.etworks.xyz/">RBI crates</a>.</p>
 
 <p align="center">
@@ -26,6 +26,8 @@ Get the newest version from **[Releases](https://github.com/Edx-X11/EDX-Quill/re
 | Windows, no install | `EDX-Quill-…-windows-x64-portable.zip` | Unzip anywhere and run `EDX Quill.exe`. |
 | Mac with Apple silicon (M1 and later) | `EDX-Quill-…-mac-apple-silicon.dmg` | Open it and drag EDX Quill to Applications. |
 | Mac with an Intel processor | `EDX-Quill-…-mac-intel.dmg` | Open it and drag EDX Quill to Applications. |
+| Android 8 and later | `EDX-Quill-…-android.apk` | Open it on the phone. |
+| iPhone and iPad | `EDX-Quill-…-ios-unsigned.ipa`, or [in the browser](https://quill.etworks.xyz/app/) | The file needs AltStore or Sideloadly. The browser version needs nothing. See [Phones](https://github.com/Edx-X11/EDX-Quill/wiki/Phones). |
 | Linux, any distribution | `EDX-Quill-…-x86_64.AppImage` | Make it executable (`chmod +x`, or Properties → Allow executing), then double-click it. |
 | Debian, Ubuntu, Mint | `edx-quill_…_amd64.deb` | `sudo apt install ./edx-quill_…_amd64.deb` |
 | Linux, as a Flatpak | `EDX-Quill-…-x86_64.flatpak` | `flatpak install --user EDX-Quill-…-x86_64.flatpak` |

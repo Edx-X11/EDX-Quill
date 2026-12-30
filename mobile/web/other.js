@@ -26,7 +26,7 @@ const BLOCK = /^(P|DIV|H[1-6]|UL|OL|LI|TABLE|BLOCKQUOTE|PRE|SECTION|ARTICLE|MAIN
 /** Turns any HTML into paragraphs, keeping only what a document can hold. Nothing in it is run or fetched. */
 export function fromHtml(d, html, pictures = new Map()) {
   const doc = new DOMParser().parseFromString(html, "text/html"), out = document.createDocumentFragment(); let cur = null, list = [];
-  const start = (kind, o) => { end(); cur = para(d, kind, o); return cur; }, end = () => { if (cur) { trim(cur); if (cur.textContent.trim() || cur.querySelector("img,.fn")) out.append(fill(cur)); } cur = null; };
+  const start = (kind, o) => { end(); cur = para(d, kind, o); return cur; }, end = () => { if (cur) { trim(cur); if (cur.textContent.trim() || cur.querySelector("img,.fn") || cur.dataset.l) out.append(fill(cur)); } cur = null; };
   const trim = p => { const w = document.createTreeWalker(p, 4), l = []; while (w.nextNode()) l.push(w.currentNode); if (p.classList.contains("k-code")) return; if (l[0]) l[0].data = l[0].data.replace(/^ +/, ""); if (l.length) l.at(-1).data = l.at(-1).data.replace(/ +$/, ""); };
   const inline = (n, to, pre) => {
     if (n.nodeType === 3) { const s = pre ? n.data : n.data.replace(/[ \t\r\n\f]+/g, " "); if (s) { to.append(clean(s)); } return; }

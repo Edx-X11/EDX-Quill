@@ -13,6 +13,7 @@ The website is at **[quill.etworks.xyz](https://quill.etworks.xyz/)**, and every
 - **[Windows](Installing-on-Windows)**: the installer or the portable version, SmartScreen, updating and removing.
 - **[Mac](Installing-on-a-Mac)**: which download, dragging to Applications, opening it the first time.
 - **[Linux](Installing-on-Linux)**: AppImage, `.deb`, `.tar.gz` or the `.jar`, for any distribution.
+- **[Phones and browser](Phones)**: Android, iPhone, and the version that needs no installing.
 
 ## Using EDX Quill
 

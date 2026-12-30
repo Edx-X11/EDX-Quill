@@ -4,6 +4,7 @@
 - [Windows](Installing-on-Windows)
 - [Mac](Installing-on-a-Mac)
 - [Linux](Installing-on-Linux)
+- [Phones and browser](Phones)
 
 **Using it**
 - [Getting started](Getting-Started)
