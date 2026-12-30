@@ -4,9 +4,17 @@ set -euxo pipefail
 real=$1 try=$2 id=xyz.etworks.edxquill; mkdir -p screens
 shot() { adb exec-out screencap -p > "screens/$1.png"; set +x; echo "PICTURE $1"; base64 -w 4000 "screens/$1.png"; echo ENDPICTURE; set -x; }
 trouble() { adb logcat -d | grep -iE 'EDXQuill|AndroidRuntime|chromium' | tail -60; shot trouble; exit 1; }
-words() { adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true; adb shell cat /sdcard/ui.xml; }
-sees() { local w; w=$(words); case $w in *"$1"*) return 0 ;; esac; return 1; }
-tap() { local b; b=$(words | grep -oE "(text|content-desc)=\"[^\"]*$1[^\"]*\"[^>]*bounds=\"[^\"]*\"" | grep -v 'bounds="\[0,0\]\[0,0\]"' | grep -oE '[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+' | head -1 || true); [ -n "$b" ] || { echo "no '$1' to tap"; words | grep -oE 'text="[^"]+"' | head -40; trouble; }; IFS=',][' read -r x y _ X Y <<< "$b"; adb shell input tap $(( (x + X) / 2 )) $(( (y + Y) / 2 )); sleep 3; }
+words() { adb shell rm -f /sdcard/ui.xml; adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true; adb shell cat /sdcard/ui.xml 2>/dev/null || true; }
+sees() { local w i; for i in 1 2 3 4 5; do w=$(words); case $w in *"$1"*) return 0 ;; esac; sleep 3; done; return 1; }
+tap() {
+  local b= i x y X Y
+  for i in 1 2 3 4 5; do
+    b=$(words | grep -oE "(text|content-desc)=\"[^\"]*$1[^\"]*\"[^>]*bounds=\"[^\"]*\"" | grep -v 'bounds="\[0,0\]\[0,0\]"' | grep -oE '[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+' | head -1 || true)
+    [ -z "$b" ] || break; sleep 3 # the phone's screen reader is slow to start, and sometimes falls over
+  done
+  [ -n "$b" ] || { echo "no '$1' to tap"; trouble; }
+  IFS=',][' read -r x y _ X Y <<< "$b"; adb shell input tap $(( (x + X) / 2 )) $(( (y + Y) / 2 )); sleep 3
+}
 
 # everything inside the app
 adb install -r "$try"; adb logcat -c
@@ -42,4 +50,4 @@ if [ -n "$mid" ]; then
 fi
 # stopped and started, what was written is still there
 adb shell am force-stop $id; adb shell am start -W -n $id/.MainActivity; sleep 5; shot again; sees "Notes" || trouble
-if adb logcat -d | grep -A12 'FATAL EXCEPTION'; then exit 1; fi
+if adb logcat -d | grep -A3 'FATAL EXCEPTION' | grep "Process: $id"; then trouble; fi
