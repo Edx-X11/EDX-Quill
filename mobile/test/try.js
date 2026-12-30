@@ -1,0 +1,30 @@
+// What try.sh runs inside the real app: makes a document, saves it every way there is, and reads it back.
+import { Docx } from "./docx.js";
+import { openAny } from "./other.js";
+
+export default async function (phone) {
+  const said = [], log = s => said.push(s), is = (what, ok) => { log((ok ? "ok " : "NOT ") + what); }, page = document.getElementById("page"), wait = ms => new Promise(r => setTimeout(r, ms));
+  try {
+    for (const x of (await phone.list()).docs) await phone.remove({ id: x.id });
+    const click = async (sel, words) => { const e = [...document.querySelectorAll(sel)].find(x => !words || x.textContent.includes(words)); if (!e) throw new Error("no " + sel + " " + (words || "")); e.click(); await wait(350); };
+    for (const b of document.querySelectorAll("#home button")) b.remove();
+    // the home screen isn't drawn in this mode, so go back to it once
+    document.querySelector("#work").hidden = false; await click("[data-do=home]"); await wait(300);
+    await click(".starts button", "Notes"); is("a template opened", /Meeting notes/.test(page.textContent));
+    const ed = window.quill.ed, p = [...page.querySelectorAll("p")].at(-1); ed.caretEnd(p); ed.edit(() => ed.insertText("Typed on a phone: café 🐑"));
+    ed.table(2, 2); ed.insertText("cell"); const c = document.createElement("canvas"); c.width = 300; c.height = 200; const x = c.getContext("2d"); x.fillStyle = "#c46b78"; x.fillRect(0, 0, 300, 200);
+    ed.caretEnd([...page.querySelectorAll(":scope > p")].at(-1)); await ed.addPicture(new Uint8Array(await (await new Promise(ok => c.toBlob(ok))).arrayBuffer()), "A pink box"); ed.note("A footnote"); ed.pageBreak(); ed.insertText("Page two");
+    is("undo and redo", (() => { const h = page.innerHTML; ed.undo(); const u = page.innerHTML !== h; ed.redo(); return u && page.innerHTML === h; })());
+    await wait(2200); let l = (await phone.list()).docs; is("kept by itself: " + l.map(d => d.name).join(), l.length === 1 && l[0].name === "Notes.docx" && l[0].size > 3000);
+    const f = await phone.read({ id: l[0].id }), again = document.createElement("div"), d = new Docx(f.bytes); d.render(again);
+    is("the file has everything", /café 🐑/.test(again.textContent) && again.querySelectorAll("table").length === 1 && again.querySelectorAll("img").length === 1 && again.querySelectorAll(".fn").length === 1 && !!again.querySelector(".newpage"));
+    for (const k of ["odt", "html", "md", "txt"]) { const b = await window.quill.bytesAs(k), o = await openAny("a." + k, b, document.createElement("div")).catch(e => ({ e })); is(k + " made and opened", !o.e && b.length > 60); await phone.write({ name: "Try." + k }, b); }
+    const r = await phone.rename({ id: l[0].id, name: "Renamed.docx" }); l = (await phone.list()).docs; is("renamed", l.some(q => q.name === "Renamed.docx") && !l.some(q => q.name === "Notes.docx")); 
+    const two = await phone.write({ name: "Renamed.docx" }, f.bytes); is("a name that's taken gets a number: " + two.name, two.name === "Renamed (2).docx" && two.id !== r.id); await phone.remove({ id: two.id });
+    const big = new Uint8Array(6e6).map((_, i) => i * 7), bg = await phone.write({ name: ".big.docx" }, big), bb = (await phone.read({ id: bg.id })).bytes; is("six megabytes there and back", bb.length === big.length && bb[5999999] === big[5999999] && bb[1234567] === big[1234567]); await phone.remove({ id: bg.id });
+    is("other places are closed", await phone.read({ id: "own:../../secret" }).then(() => false, () => true) && await phone.readUri({ uri: "file:///etc/hosts" }).then(() => false, () => true));
+    const s = d.setup(), pdf = (await phone.pdf({ quiet: true, name: "Try.pdf", title: "Try", ...s, header: "Top", footer: "{page} of {pages}" })).bytes; is("a PDF: " + pdf?.length, !!pdf && String.fromCharCode(...pdf.slice(0, 5)) === "%PDF-" && pdf.length > 5000); if (pdf) await phone.write({ name: "Try.pdf.txt" }, pdf);
+  } catch (e) { log("NOT finished: " + e.message + " " + (e.stack || "").split("\n").slice(0, 3).join(" ")); }
+  await phone.write({ name: "result.txt" }, new TextEncoder().encode(said.join("\n") + "\n")); window.tried = said;
+  document.querySelector(".scroll").scrollTop = 0;
+}

@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="xyz.etworks.edxquill">
+    <!-- no permissions: files come from the phone's own chooser, and nothing is sent anywhere -->
+    <queries><intent><action android:name="android.intent.action.VIEW"/><data android:scheme="https"/></intent></queries>
+    <application android:label="@string/app" android:icon="@mipmap/ic_quill" android:theme="@style/Quill" android:allowBackup="true" android:hardwareAccelerated="true" android:largeHeap="true">
+        <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask" android:windowSoftInputMode="adjustResize"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density|fontScale|locale|layoutDirection">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+            <intent-filter android:label="@string/app">
+                <action android:name="android.intent.action.VIEW"/><action android:name="android.intent.action.EDIT"/>
+                <category android:name="android.intent.category.DEFAULT"/><category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="content"/>
+                <data android:mimeType="application/vnd.openxmlformats-officedocument.wordprocessingml.document"/>
+                <data android:mimeType="application/vnd.oasis.opendocument.text"/>
+                <data android:mimeType="application/rtf"/><data android:mimeType="text/rtf"/>
+                <data android:mimeType="text/plain"/><data android:mimeType="text/markdown"/><data android:mimeType="text/html"/>
+            </intent-filter>
+            <intent-filter android:label="@string/app">
+                <action android:name="android.intent.action.SEND"/><category android:name="android.intent.category.DEFAULT"/>
+                <data android:mimeType="application/vnd.openxmlformats-officedocument.wordprocessingml.document"/>
+                <data android:mimeType="application/vnd.oasis.opendocument.text"/>
+                <data android:mimeType="application/rtf"/><data android:mimeType="text/*"/>
+            </intent-filter>
+        </activity>
+        <provider android:name=".Shelf" android:authorities="xyz.etworks.edxquill.shelf" android:exported="false" android:grantUriPermissions="true"/>
+    </application>
+</manifest>

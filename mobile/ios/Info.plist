@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>CFBundleIdentifier</key><string>xyz.etworks.edxquill</string>
+  <key>CFBundleName</key><string>EDX Quill</string>
+  <key>CFBundleDisplayName</key><string>EDX Quill</string>
+  <key>CFBundleExecutable</key><string>EDXQuill</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+  <key>CFBundleShortVersionString</key><string>0</string>
+  <key>CFBundleVersion</key><string>0</string>
+  <key>CFBundleDevelopmentRegion</key><string>en</string>
+  <key>LSRequiresIPhoneOS</key><true/>
+  <key>MinimumOSVersion</key><string>15.0</string>
+  <key>UIDeviceFamily</key><array><integer>1</integer><integer>2</integer></array>
+  <key>UIRequiredDeviceCapabilities</key><array><string>arm64</string></array>
+  <key>UILaunchScreen</key><dict/>
+  <key>UISupportedInterfaceOrientations</key><array><string>UIInterfaceOrientationPortrait</string><string>UIInterfaceOrientationLandscapeLeft</string><string>UIInterfaceOrientationLandscapeRight</string><string>UIInterfaceOrientationPortraitUpsideDown</string></array>
+  <key>CFBundleIcons</key><dict><key>CFBundlePrimaryIcon</key><dict><key>CFBundleIconFiles</key><array><string>Icon-120</string><string>Icon-180</string></array></dict></dict>
+  <key>CFBundleIcons~ipad</key><dict><key>CFBundlePrimaryIcon</key><dict><key>CFBundleIconFiles</key><array><string>Icon-152</string><string>Icon-167</string></array></dict></dict>
+  <key>UIFileSharingEnabled</key><true/>
+  <key>LSSupportsOpeningDocumentsInPlace</key><true/>
+  <key>CFBundleDocumentTypes</key><array><dict><key>CFBundleTypeName</key><string>Document</string><key>LSHandlerRank</key><string>Alternate</string><key>CFBundleTypeRole</key><string>Editor</string><key>LSItemContentTypes</key><array><string>org.openxmlformats.wordprocessingml.document</string><string>org.oasis-open.opendocument.text</string><string>public.rtf</string><string>public.plain-text</string><string>public.html</string><string>net.daringfireball.markdown</string></array></dict></array>
+</dict></plist>

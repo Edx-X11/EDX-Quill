@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="back">#FBF4F5</color><color name="tile">#160C12</color><bool name="day">true</bool>
+    <string name="app">EDX Quill</string>
+    <style name="Quill" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/back</item><item name="android:colorAccent">#9E475C</item>
+        <item name="android:statusBarColor">@color/back</item><item name="android:navigationBarColor">@color/back</item>
+        <item name="android:windowLightStatusBar">@bool/day</item>
+    </style>
+</resources>

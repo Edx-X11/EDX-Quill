@@ -26,6 +26,8 @@ KINDS = [
     ("windows-x64-portable.zip", "windows", "Windows, portable", "Unzip anywhere, even a USB stick, and run EDX Quill.exe."),
     ("mac-apple-silicon.dmg", "mac", "Mac with Apple silicon", "M1 and newer (most Macs from late 2020). Open it and drag EDX Quill to Applications."),
     ("mac-intel.dmg", "mac", "Mac with an Intel processor", "Older Macs. Open it and drag EDX Quill to Applications."),
+    ("android.apk", "android", "Android 8 and later", "Open it on the phone. Android asks you to allow installs from your browser."),
+    ("ios-unsigned.ipa", "ios", "iPhone and iPad", "Needs AltStore or Sideloadly. Or use the browser version: nothing to install."),
     ("x86_64.AppImage", "linux", "Linux, any distribution", "AppImage. Make it executable, then double-click it."),
     ("_amd64.deb", "linux", "Debian, Ubuntu, Mint", "sudo apt install ./ the file, then find it under Office."),
     ("linux-x86_64.tar.gz", "linux", "Linux, portable", "Unpack it and run edx-quill/bin/edx-quill."),
@@ -148,6 +150,7 @@ def build(out, release, repo):
     if out.exists():
         shutil.rmtree(out)
     shutil.copytree(HERE / "static", out / "static")
+    shutil.copytree(HERE.parent / "mobile" / "web", out / "app")  # the phone version, in the browser
     (out / "index.html").write_text(html_out, encoding="utf-8")
     nf = (HERE / "404.template.html").read_text(encoding="utf-8").replace("{{GITHUB}}", esc(gh))
     (out / "404.html").write_text(nf, encoding="utf-8")
