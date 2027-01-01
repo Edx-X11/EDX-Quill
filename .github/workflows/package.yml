@@ -1,7 +1,8 @@
 name: Package
 
 # Builds EDX Quill and its installers for one version. Used by CI (to check every change still packages)
-# and by Release (to publish). Windows: .msi installer and a portable .zip. Linux: AppImage, .deb and .tar.gz.
+# and by Release (to publish). Windows: .msi installer and a portable .zip. Linux: AppImage, .deb and .tar.gz,
+# each for PCs (x86_64) and for ARM (aarch64, such as a Raspberry Pi).
 # macOS: a .dmg for Apple silicon Macs (M1 and later) and one for Intel Macs.
 on:
   workflow_call:
@@ -49,7 +50,14 @@ jobs:
 
   linux:
     needs: jar
-    runs-on: ubuntu-22.04   # oldest supported glibc, so the AppImage runs on older distributions too
+    name: linux (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x86_64, deb: amd64, runner: ubuntu-22.04, artifact: packages-linux }
+          - { arch: aarch64, deb: arm64, runner: ubuntu-22.04-arm, artifact: packages-linux-arm }   # Raspberry Pi and others
+    runs-on: ${{ matrix.runner }}   # oldest supported glibc, so the AppImage runs on older distributions too
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -101,12 +109,12 @@ jobs:
           cp target/icons/edx-quill-256.png "$APPDIR/edx-quill.png"
           cp target/icons/edx-quill-256.png "$APPDIR/.DirIcon"
           cp target/icons/edx-quill-256.png "$APPDIR/usr/share/icons/hicolor/256x256/apps/edx-quill.png"
-          curl -fsSL -o appimagetool https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          curl -fsSL -o appimagetool https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-${{ matrix.arch }}.AppImage
           chmod +x appimagetool
           mkdir -p dist
-          ARCH=x86_64 ./appimagetool --appimage-extract-and-run --no-appstream "$APPDIR" "dist/EDX-Quill-${{ inputs.version }}-x86_64.AppImage"
+          ARCH=${{ matrix.arch }} ./appimagetool --appimage-extract-and-run --no-appstream "$APPDIR" "dist/EDX-Quill-${{ inputs.version }}-${{ matrix.arch }}.AppImage"
           chmod +x dist/*.AppImage
-          "dist/EDX-Quill-${{ inputs.version }}-x86_64.AppImage" --appimage-extract-and-run --version
+          "dist/EDX-Quill-${{ inputs.version }}-${{ matrix.arch }}.AppImage" --appimage-extract-and-run --version
       - name: Debian package
         run: |
           mkdir -p build/resources
@@ -124,7 +132,7 @@ jobs:
         run: |
           # the marker tells the updater this copy is the portable one (the AppImage and .deb above don't have it)
           echo "EDX Quill portable" > build/edx-quill/lib/app/portable.txt
-          tar -C build -czf "dist/EDX-Quill-${{ inputs.version }}-linux-x86_64.tar.gz" edx-quill
+          tar -C build -czf "dist/EDX-Quill-${{ inputs.version }}-linux-${{ matrix.arch }}.tar.gz" edx-quill
       - name: Check each Linux download updates itself
         run: |
           export JAVA_TOOL_OPTIONS="-Dedx.quill.home=$RUNNER_TEMP/settings"
@@ -135,25 +143,26 @@ jobs:
           }
           v="${{ inputs.version }}"
           echo "--- AppImage"
-          mkdir -p t && cp "dist/EDX-Quill-$v-x86_64.AppImage" t/EDX.AppImage && chmod +x t/EDX.AppImage
+          mkdir -p t && cp "dist/EDX-Quill-$v-${{ matrix.arch }}.AppImage" t/EDX.AppImage && chmod +x t/EDX.AppImage
           t/EDX.AppImage --appimage-extract-and-run --update-info | tee info.txt
           grep -q "kind: APPIMAGE" info.txt
+          grep -qF "download: *${{ matrix.arch }}.AppImage" info.txt   # its updates are for this processor
           before=$(stat -c %i t/EDX.AppImage)
-          t/EDX.AppImage --appimage-extract-and-run --install-update "dist/EDX-Quill-$v-x86_64.AppImage"
+          t/EDX.AppImage --appimage-extract-and-run --install-update "dist/EDX-Quill-$v-${{ matrix.arch }}.AppImage"
           wait_log
           [ "$(stat -c %i t/EDX.AppImage)" != "$before" ] || { echo "The AppImage wasn't replaced"; exit 1; }
           t/EDX.AppImage --appimage-extract-and-run --version
           echo "--- tar.gz"
-          mkdir -p t2 && tar -xzf "dist/EDX-Quill-$v-linux-x86_64.tar.gz" -C t2 && touch t2/edx-quill/OLD-MARKER
+          mkdir -p t2 && tar -xzf "dist/EDX-Quill-$v-linux-${{ matrix.arch }}.tar.gz" -C t2 && touch t2/edx-quill/OLD-MARKER
           t2/edx-quill/bin/edx-quill --update-info | tee info.txt
           grep -q "kind: LINUX_FOLDER" info.txt
-          t2/edx-quill/bin/edx-quill --install-update "dist/EDX-Quill-$v-linux-x86_64.tar.gz"
+          t2/edx-quill/bin/edx-quill --install-update "dist/EDX-Quill-$v-linux-${{ matrix.arch }}.tar.gz"
           wait_log
           [ ! -e t2/edx-quill/OLD-MARKER ] || { echo "The old folder is still there"; exit 1; }
           [ -f t2/edx-quill/lib/app/portable.txt ]
           t2/edx-quill/bin/edx-quill --version
           echo "--- .deb (updates through apt, so it only says how)"
-          sudo apt-get install -y -q "./dist/edx-quill_${v}_amd64.deb"
+          sudo apt-get install -y -q "./dist/edx-quill_${v}_${{ matrix.deb }}.deb"
           /opt/edx-quill/bin/edx-quill --update-info | tee info.txt
           grep -q "kind: DEB" info.txt
           grep -q "updates itself: no" info.txt
@@ -161,7 +170,7 @@ jobs:
           [ ! -e /opt/edx-quill/bin/edx-quill ] || { echo "Removing the .deb left EDX Quill behind"; exit 1; }
       - uses: actions/upload-artifact@v4
         with:
-          name: packages-linux
+          name: ${{ matrix.artifact }}
           path: dist/*
           retention-days: 14
 

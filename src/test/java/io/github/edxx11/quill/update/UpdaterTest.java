@@ -19,6 +19,9 @@ class UpdaterTest {
             asset("edx-quill_1.0.9_amd64.deb"),
             asset("EDX-Quill-1.0.9-linux-x86_64.tar.gz"),
             asset("edx-quill-1.0.9.jar"),
+            asset("EDX-Quill-1.0.9-aarch64.AppImage"),
+            asset("edx-quill_1.0.9_arm64.deb"),
+            asset("EDX-Quill-1.0.9-linux-aarch64.tar.gz"),
             asset("SHA256SUMS"));
 
     private static Updater.Asset asset(String name) {
@@ -26,7 +29,11 @@ class UpdaterTest {
     }
 
     private static String pick(Install.Kind k) {
-        Updater.Asset a = Updater.pick(RELEASE, new Install(k, Path.of("/x"), Path.of("/x")));
+        return pick(k, "amd64");
+    }
+
+    private static String pick(Install.Kind k, String arch) {
+        Updater.Asset a = Updater.pick(RELEASE, new Install(k, Path.of("/x"), Path.of("/x")), k.ending(arch));
         return a == null ? null : a.name();
     }
 
@@ -42,6 +49,17 @@ class UpdaterTest {
         assertEquals("edx-quill-1.0.9.jar", pick(Install.Kind.JAR));
         assertNull(pick(Install.Kind.DEVELOPMENT));
         assertNull(Updater.pick(RELEASE.subList(0, 2), new Install(Install.Kind.MAC_INTEL, Path.of("/x"), null)));
+    }
+
+    @Test
+    void linuxOnArmNeverGetsAnIntelDownload() {
+        assertEquals("EDX-Quill-1.0.9-aarch64.AppImage", pick(Install.Kind.APPIMAGE, "aarch64"));
+        assertEquals("EDX-Quill-1.0.9-linux-aarch64.tar.gz", pick(Install.Kind.LINUX_FOLDER, "aarch64"));
+        assertEquals("edx-quill_1.0.9_arm64.deb", pick(Install.Kind.DEB, "aarch64"));
+        assertEquals("edx-quill-1.0.9.jar", pick(Install.Kind.JAR, "aarch64"));
+        assertEquals("EDX-Quill-1.0.9-mac-apple-silicon.dmg", pick(Install.Kind.MAC_APPLE_SILICON, "aarch64"));
+        Install ours = new Install(Install.Kind.APPIMAGE, Path.of("/x"), Path.of("/x"));
+        assertNull(Updater.pick(RELEASE.subList(0, 8), ours, Install.Kind.APPIMAGE.ending("aarch64")));   // a release without ARM files
     }
 
     @Test

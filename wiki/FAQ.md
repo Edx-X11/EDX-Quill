@@ -8,7 +8,7 @@ Yes, completely. It's open source under the MIT licence: no account, no adverts,
 
 - **Windows** 10 and 11, 64-bit.
 - **macOS** 11 Big Sur or newer, with a download for Apple silicon Macs (M1 and later) and one for Intel Macs.
-- **Linux**, 64-bit (x86_64): AppImage for any distribution, `.deb` for Debian and Ubuntu, and a `.tar.gz`.
+- **Linux**, 64-bit, on a PC (x86_64) or ARM (aarch64, such as a Raspberry Pi): AppImage for any distribution, `.deb` for Debian and Ubuntu, and a `.tar.gz`.
 
 The `.jar` runs anywhere Java 21 does, including ARM Linux boards like the Raspberry Pi. Step-by-step help: [Windows](Installing-on-Windows), [Mac](Installing-on-a-Mac), [Linux](Installing-on-Linux).
 
