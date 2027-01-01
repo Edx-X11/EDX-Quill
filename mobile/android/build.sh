@@ -16,7 +16,7 @@ mkdir -p "$w"/{classes,dex,gen,apk}
 
 cp -r ../web "$w/apk/assets"
 rm -f "$w/apk/assets/sw.js"
-[ -n "${TRY:-}" ] && cp ../test/try.js "$w/apk/assets/"
+[ -n "${TRY:-}" ] && cp ../test/try.js ../../src/test/resources/samples/rich.doc "$w/apk/assets/"
 
 # 1.2.345 becomes 1020345: always going up
 IFS=. read -r a b c <<< "${version%%-*}"

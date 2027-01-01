@@ -4,6 +4,8 @@ import io.github.edxx11.quill.Samples;
 import io.github.edxx11.quill.model.Align;
 import io.github.edxx11.quill.model.Block;
 import io.github.edxx11.quill.model.Doc;
+import io.github.edxx11.quill.model.Note;
+import io.github.edxx11.quill.model.Picture;
 import io.github.edxx11.quill.model.Run;
 import io.github.edxx11.quill.model.Mark;
 import io.github.edxx11.quill.model.Style;
@@ -61,6 +63,48 @@ class LegacyWordTest {
         assertEquals(8f, runs.get(2).size());
     }
 
+    /** Made by LibreOffice from a document with a bit of everything in it. */
+    @Test
+    void readsPicturesColoursLinksAndMergedCells() throws IOException {
+        Doc d = DocReader.read(Samples.resource("rich.doc"));
+        assertTrue(d.meta().page().landscape());
+        assertEquals("Loch notes", d.meta().page().header());
+        assertEquals("Page {page}", d.meta().page().footer());
+        assertEquals(1701, d.meta().marginTwips());
+        List<Run> runs = d.paragraphs().stream().flatMap(p -> p.runs().stream()).toList();
+        assertEquals("C81E1E", run(runs, "red big").color());
+        assertEquals(20f, run(runs, "red big").size());
+        assertEquals("FFFF00", run(runs, " yellow").highlight());
+        assertTrue(run(runs, "2").has(Mark.SUBSCRIPT));
+        assertEquals("https://etworks.xyz/?a=1", run(runs, "the site").link());
+        assertEquals("Is this right? café", run(runs, " secret commented").comment().text());
+        assertEquals("Ana", run(runs, " secret commented").comment().author());
+        List<Picture> pics = runs.stream().filter(r -> r.inline() instanceof Picture).map(r -> (Picture) r.inline()).toList();
+        assertEquals(List.of("image/png", "image/jpeg"), pics.stream().map(Picture::type).toList());
+        assertEquals(141.75f, pics.getFirst().width(), 1f);
+        Block.Table t = (Block.Table) d.body().stream().filter(b -> b instanceof Block.Table).findFirst().orElseThrow();
+        assertTrue(t.header());
+        assertEquals("F6C1CB", t.fills().getFirst().getFirst());
+        assertTrue(t.merges().stream().anyMatch(m -> m.rows() == 3), "tall");
+        assertTrue(t.merges().stream().anyMatch(m -> m.rows() == 2), "block");
+        assertEquals("a0", t.rows().get(4).getFirst().getFirst().text());
+        assertEquals(6, t.rows().size(), "a row too wide for its formatting page is still a row");
+        assertTrue(d.plainText().contains("Indented with\ttab and\nnew line"));
+    }
+
+    @Test
+    void readsNotesTextBoxesAndTrackedChanges() throws IOException {
+        Doc d = DocReader.read(Samples.resource("notes.doc"));
+        Block.Para first = (Block.Para) d.body().getFirst();
+        assertEquals(List.of("A footnote ♥", "An endnote"), first.runs().stream().filter(r -> r.inline() instanceof Note).map(r -> ((Note) r.inline()).text()).toList());
+        assertEquals("Before and after added end.", first.text(), "changes show as accepted");
+        assertTrue(d.plainText().contains("Inside the box"));
+    }
+
+    private static Run run(List<Run> runs, String text) {
+        return runs.stream().filter(r -> r.text().equals(text)).findFirst().orElseThrow(() -> new AssertionError("no run '" + text + "' in " + runs.stream().map(Run::text).toList()));
+    }
+
     @Test
     void htmlSavedAsDocOpensAsText() throws IOException {
         byte[] html = "<html><head><style>p{}</style><title>T</title></head><body><h1>Big</h1><p>Hello &amp; welcome&nbsp;here</p><li>item</li></body></html>"
@@ -101,7 +145,7 @@ class LegacyWordTest {
     @Test
     void damagedFilesFailPolitely() throws IOException {
         Random random = new Random(20261211);
-        for (String name : List.of("corpus.doc", "corpus-rtf.doc", "corpus.docx", "corpus-libreoffice.docx")) {
+        for (String name : List.of("corpus.doc", "corpus-rtf.doc", "corpus.docx", "corpus-libreoffice.docx", "rich.doc", "notes.doc")) {
             byte[] good = Samples.resource(name);
             for (int round = 0; round < 150; round++) {
                 byte[] bad = good.clone();

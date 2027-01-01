@@ -30,7 +30,7 @@ The words, styles, lists, tables, links, fonts and colours, spacing, pictures, f
 
 ### Can it open my old `.doc` files from Word 97, 2000, XP, 2003 or 2007?
 
-Yes. EDX Quill reads the Word 97–2003 format itself, including headings, lists, tables and character formatting. It can't open files from Word 6 or Word 95 (from before 1997), or password-protected files. It never changes a `.doc`: **Save** makes a `.docx` next to it.
+Yes. EDX Quill reads the Word 97–2003 format itself, including headings, lists, tables, pictures, footnotes and comments, on a computer or a phone. It can't open files from Word 6 or Word 95 (from before 1997), or password-protected files. It never changes a `.doc`: **Save** makes a `.docx` next to it.
 
 ### Why can't it save `.doc`?
 

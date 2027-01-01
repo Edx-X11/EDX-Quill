@@ -15,7 +15,7 @@ xcrun --sdk $sdk swiftc -O -parse-as-library -target $target -sdk "$sys" App.swi
   -framework UIKit -framework WebKit -framework PhotosUI -framework UniformTypeIdentifiers -o "$app/EDXQuill"
 cp Info.plist Icon-*.png "$app/"
 cp -R ../web "$app/web"; rm -f "$app/web/sw.js"
-[ "${3:-}" = sim ] && cp ../test/try.js "$app/web/"
+[ "${3:-}" = sim ] && cp ../test/try.js ../../src/test/resources/samples/rich.doc "$app/web/"
 printf APPL???? > "$app/PkgInfo"
 plutil -replace CFBundleShortVersionString -string "${version%%-*}" "$app/Info.plist"
 plutil -replace CFBundleVersion -string "${version%%-*}" "$app/Info.plist"

@@ -15,6 +15,8 @@ Every change to `main` becomes a release: the full list, with downloads, is on t
 - **Text colour, highlight, superscript, subscript, line spacing, indents, checklists**, a format painter and changing case.
 - **Tables** hold formatted text and pictures in every cell, with merged cells, heading rows, cell colours, sorting and columns you drag to size. Undo now covers tables.
 - **New lines inside a paragraph** with `Shift+Enter`, as in an address. Word files that have them no longer open with each line as a paragraph of its own.
+- **Old `.doc` files** come across far more completely: pictures, footnotes, comments, links, colours, spacing, merged cells, paper, headers and footers. Phones open them too.
+- On phones, a file EDX Quill can't save without losing something is never written over: your work goes in a new document beside it.
 - **Spelling** checked as you type, British and American.
 - **Page setup**: eight paper sizes, portrait or landscape, and each margin on its own.
 - **Pasting** from the web, Word and Google Docs keeps the formatting, and copying to them does too.

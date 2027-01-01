@@ -32,7 +32,7 @@ Marked changes are ordinary formatting from then on: Word won't offer to accept 
 
 ## Opening an old .doc (Word 97 to 2003)
 
-EDX Quill reads the old binary format itself, with no Word or LibreOffice needed: styles, lists, tables, bold and friends, fonts and sizes. It can't open files from Word 6 or Word 95 (from before 1997), or password-protected ones.
+EDX Quill reads the old binary format itself, with no Word or LibreOffice needed: styles, lists, tables with merged cells, pictures, footnotes, comments, links, colours, fonts, spacing, paper and headers. Drawings are left out. It can't open files from Word 6 or Word 95 (from before 1997), or password-protected ones.
 
 A `.doc` is never changed. The status bar says **Word 97–2003**, and **Save** asks for a name for a new `.docx` next to it. Some files called `.doc` are really web pages or RTF (many websites and older programs saved them that way); EDX Quill notices and opens those too.
 

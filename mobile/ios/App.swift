@@ -148,7 +148,7 @@ final class Page: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScript
             p.present(animated: true)
             answer(id)
         case "open":
-            let t = ["docx", "odt", "rtf", "md", "markdown", "html", "htm", "txt"].compactMap { UTType(filenameExtension: $0) } + [.plainText, .text]
+            let t = ["docx", "doc", "odt", "rtf", "md", "markdown", "html", "htm", "txt"].compactMap { UTType(filenameExtension: $0) } + [.plainText, .text]
             show(id, op, UIDocumentPickerViewController(forOpeningContentTypes: t))
         case "tree": show(id, op, UIDocumentPickerViewController(forOpeningContentTypes: [.folder]))
         case "saveAs": do { let u = try files.place(s("name")); try need().write(to: u); saving = u; show(id, op, UIDocumentPickerViewController(forExporting: [u], asCopy: true)) } catch { refuse(id, error) }
@@ -358,7 +358,7 @@ final class Shelf {
     }
 
     private func inFolder(_ d: URL, _ pre: String) -> [[String: Any]] {
-        let kinds = ["docx", "odt", "txt", "md", "markdown", "rtf", "html", "htm"]
+        let kinds = ["docx", "doc", "odt", "txt", "md", "markdown", "rtf", "html", "htm"]
         return ((try? fm.contentsOfDirectory(at: d, includingPropertiesForKeys: [.fileSizeKey, .isRegularFileKey], options: .skipsHiddenFiles)) ?? []).filter { kinds.contains($0.pathExtension.lowercased()) && !$0.lastPathComponent.hasPrefix("~$") }
             .map { ["id": pre + $0.lastPathComponent, "name": $0.lastPathComponent, "size": (try? $0.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0, "when": when($0)] }
     }

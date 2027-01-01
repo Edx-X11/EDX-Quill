@@ -20,5 +20,5 @@
   <key>CFBundleIcons~ipad</key><dict><key>CFBundlePrimaryIcon</key><dict><key>CFBundleIconFiles</key><array><string>Icon-152</string><string>Icon-167</string></array></dict></dict>
   <key>UIFileSharingEnabled</key><true/>
   <key>LSSupportsOpeningDocumentsInPlace</key><true/>
-  <key>CFBundleDocumentTypes</key><array><dict><key>CFBundleTypeName</key><string>Document</string><key>LSHandlerRank</key><string>Alternate</string><key>CFBundleTypeRole</key><string>Editor</string><key>LSItemContentTypes</key><array><string>org.openxmlformats.wordprocessingml.document</string><string>org.oasis-open.opendocument.text</string><string>public.rtf</string><string>public.plain-text</string><string>public.html</string><string>net.daringfireball.markdown</string></array></dict></array>
+  <key>CFBundleDocumentTypes</key><array><dict><key>CFBundleTypeName</key><string>Document</string><key>LSHandlerRank</key><string>Alternate</string><key>CFBundleTypeRole</key><string>Editor</string><key>LSItemContentTypes</key><array><string>org.openxmlformats.wordprocessingml.document</string><string>com.microsoft.word.doc</string><string>org.oasis-open.opendocument.text</string><string>public.rtf</string><string>public.plain-text</string><string>public.html</string><string>net.daringfireball.markdown</string></array></dict></array>
 </dict></plist>

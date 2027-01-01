@@ -268,7 +268,7 @@ export async function toHtml(d, page, title) {
 /** Opens a file of any kind that's known. Gives { d, kind, note } with the page filled. */
 export async function openAny(name, bytes, page) {
   const n = name.toLowerCase(), z = bytes[0] === 0x50 && bytes[1] === 0x4b, head = dec.decode(bytes.subarray(0, 600)).replace(/^\ufeff/, "").trimStart();
-  if (bytes[0] === 0xd0 && bytes[1] === 0xcf) throw new Error(/\.docx$/.test(n) ? "That document has a password. Take it off on a computer first." : "That's an old Word 97–2003 file. EDX Quill on a computer opens those: save it there as .docx, then open it here.");
+  if (bytes[0] === 0xd0 && bytes[1] === 0xcf) { const d = new Docx(Docx.blank), { fromDoc } = await import("./doc.js"), r = fromDoc(d, bytes); await fresh(d, page, r.body); if (r.setup) d.setSetup(r.setup); return { d, kind: "doc", title: r.title, lost: r.lost }; }
   if (z) {
     const files = unzip(bytes);
     if (!files.has("content.xml")) { if (files.has("ppt/presentation.xml") || files.has("xl/workbook.xml")) throw new Error("That's a presentation or a spreadsheet. EDX Quill opens text documents."); const d = new Docx(bytes); d.render(page); return { d, kind: "docx", title: "" }; }

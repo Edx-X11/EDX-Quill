@@ -47,7 +47,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 /** Shows the editor, and does for it what a page can't: files, sharing and printing. */
 public class MainActivity extends Activity {
     private static final String TAG = "EDXQuill", HOME = "https://quill.local/";
-    private static final String[] KINDS = {"application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/vnd.oasis.opendocument.text", "application/rtf", "text/*", "application/octet-stream"};
+    private static final String[] KINDS = {"application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/vnd.oasis.opendocument.text", "application/msword", "application/rtf", "text/*", "application/octet-stream"};
     private static final int OPEN = 1, SAVE = 2, IMAGE = 3, TREE = 4;
 
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -235,7 +235,7 @@ public class MainActivity extends Activity {
         n = Docs.clean(n);
         if (n.lastIndexOf('.') < 1) {
             String t = getContentResolver().getType(u);
-            n += t == null ? "" : t.contains("wordprocessingml") ? ".docx" : t.contains("opendocument.text") ? ".odt" : t.contains("rtf") ? ".rtf" : t.contains("html") ? ".html" : ".txt";
+            n += t == null ? "" : t.contains("wordprocessingml") ? ".docx" : t.contains("msword") ? ".doc" : t.contains("opendocument.text") ? ".odt" : t.contains("rtf") ? ".rtf" : t.contains("html") ? ".html" : ".txt";
         }
         return n;
     }

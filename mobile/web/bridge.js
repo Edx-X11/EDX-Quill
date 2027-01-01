@@ -26,7 +26,7 @@ const web = {
   list: async () => (await tx("readonly", s => s.getAll())).map(({ bytes, ...x }) => x), read: async ({ id }) => { const x = await tx("readonly", s => s.get(id)); if (!x) throw new Error("That document isn't here any more."); return x; },
   write: async ({ id, name }, bytes) => { id ||= crypto.randomUUID?.() || String(Date.now()) + Math.random(); await tx("readwrite", s => s.put({ id, name, bytes, size: bytes.length, when: Date.now() })); navigator.storage?.persist?.(); return { id, name }; },
   rename: async ({ id, name }) => { const x = await web.read({ id }); await tx("readwrite", s => s.put({ ...x, name })); return { id, name }; }, remove: async ({ id }) => { await tx("readwrite", s => s.delete(id)); return {}; },
-  open: async () => pick(".docx,.odt,.txt,.md,.rtf,.html,.htm,.markdown"), image: async () => pick("image/*"), saveAs: async ({ name, type }, bytes) => { download(name, type, bytes); return { name }; },
+  open: async () => pick(".docx,.doc,.odt,.txt,.md,.rtf,.html,.htm,.markdown"), image: async () => pick("image/*"), saveAs: async ({ name, type }, bytes) => { download(name, type, bytes); return { name }; },
   share: async ({ name, type }, bytes) => { const f = new File([bytes], name, { type }); if (navigator.canShare?.({ files: [f] })) try { await navigator.share({ files: [f] }); } catch (e) { if (e.name !== "AbortError") download(name, type, bytes); } else download(name, type, bytes); return {}; },
   pdf: async () => { window.print(); return {}; }, print: async () => { window.print(); return {}; }, pending: async () => ({}), look: async () => ({}), tree: async () => ({}), untree: async () => ({}), link: async ({ href }) => { window.open(href, "_blank", "noopener"); return {}; },
 };

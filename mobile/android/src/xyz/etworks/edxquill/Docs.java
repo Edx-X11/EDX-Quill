@@ -45,7 +45,7 @@ final class Docs {
     }
 
     private static boolean known(String n) {
-        return n.toLowerCase(java.util.Locale.ROOT).matches("(?!~\\$)[^.].*\\.(docx|odt|txt|md|markdown|rtf|html?)");
+        return n.toLowerCase(java.util.Locale.ROOT).matches("(?!~\\$)[^.].*\\.(docx?|odt|txt|md|markdown|rtf|html?)");
     }
 
     // ------------------------------------------------------------------------------------- the synced folder
