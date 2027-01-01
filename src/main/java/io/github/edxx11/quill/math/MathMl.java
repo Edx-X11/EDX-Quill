@@ -176,7 +176,7 @@ public final class MathMl {
 
     /** The LaTeX a {@code math} element carries with it, or null. */
     public static String tex(Xml e) {
-        if (e.name().equals("annotation") && TEX.equals(e.get("encoding"))) return e.text().strip();
+        if (e.name().equals("annotation") && TEX.equals(e.get("encoding"))) return Tex.trim(e.text());
         for (Xml c : e.children()) {
             String t = tex(c);
             if (t != null) return t;

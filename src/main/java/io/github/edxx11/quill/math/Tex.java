@@ -205,7 +205,8 @@ public final class Tex {
                 continue;
             }
             if (c == '{') open++;
-            else if (c == '}' && --open == 0) {
+            else if (c == '}') {
+                if (--open > 0) continue;
                 at++;
                 return b.toString();
             } else b.append(c);
@@ -279,7 +280,7 @@ public final class Tex {
                     if (at < s.length() && s.charAt(at) == ']') at++;
                     else if (!kind) throw new Problem("This [ has no ]", from);
                 }
-                return new Root(argument("what the root is of"), degree);
+                return new Root(argument("what the root is of"), Node.empty(degree) ? null : degree);
             }
             case "left" -> {
                 return fence(from);
@@ -451,12 +452,20 @@ public final class Tex {
         return sides[0].isEmpty() && sides[1].isEmpty() ? g : new Fence(sides[0], sides[1], List.of(g));
     }
 
+    /** Without the blanks round it, except for one that belongs to a command: "\\ " is a space. */
+    public static String trim(String tex) {
+        String s = tex.strip();
+        int slashes = 0;
+        while (slashes < s.length() && s.charAt(s.length() - 1 - slashes) == '\\') slashes++;
+        return slashes % 2 == 1 && tex.stripLeading().length() > s.length() ? s + " " : s;
+    }
+
     // ------------------------------------------------------------------------------------------ writing
 
     public static String write(Node n) {
         StringBuilder b = new StringBuilder();
         put(b, n);
-        return b.toString().strip();
+        return trim(b.toString());
     }
 
     private static void put(StringBuilder b, Node n) {
@@ -477,6 +486,7 @@ public final class Tex {
             }
             case Script x -> {
                 base(b, x.base());
+                if (x.base() instanceof Sym f && f.look() == Look.NAME && Signs.UNDER.contains(f.text()) && x.sub() != null && x.sup() == null) b.append("\\nolimits");   // beside it, not under it
                 if (x.sub() != null) script(b, '_', x.sub());
                 if (x.sup() != null) script(b, '^', x.sup());
             }
@@ -568,6 +578,7 @@ public final class Tex {
                 put(b, g.rows().get(r).get(c));
             }
         }
+        if (g.rows().size() > 1 && g.rows().getLast().size() == 1 && Node.empty(g.rows().getLast().getFirst())) b.append("\\\\ ");   // or it would be taken for none
         b.append("\\end{").append(name).append('}');
     }
 
@@ -641,8 +652,8 @@ public final class Tex {
                 StringBuilder b = new StringBuilder();
                 for (Node i : r.items()) {
                     String p = plain(i);
-                    if (i instanceof Sym s && s.look() == Look.NAME) {
-                        if (!b.isEmpty() && Character.isLetterOrDigit(b.charAt(b.length() - 1))) b.append(' ');
+                    if (Omml.name(i) != null) {   // with what's beside it: log_2 8
+                        if (!b.isEmpty() && Character.isLetterOrDigit(b.codePointBefore(b.length()))) b.append(' ');
                         b.append(p).append(' ');
                     } else if (i instanceof Sym s && Signs.kind(s.text()) == Signs.Kind.REL && !s.text().equals(":")) b.append(' ').append(p).append(' ');
                     else b.append(p);
@@ -683,6 +694,6 @@ public final class Tex {
 
     private static String wrap(Node n) {
         String p = plain(n);
-        return p.codePointCount(0, p.length()) <= 1 || p.chars().allMatch(Character::isLetterOrDigit) || n instanceof Fence ? p : "(" + p + ")";
+        return p.codePointCount(0, p.length()) <= 1 || p.codePoints().allMatch(Character::isLetterOrDigit) || n instanceof Fence ? p : "(" + p + ")";
     }
 }

@@ -86,6 +86,18 @@ class EquationTest {
     }
 
     @Test
+    void smallPrint() throws Exception {
+        assertEquals("x\\ ", new Formula(Tex.write(Tex.parse(" x\\  ")), false).tex(), "a space at the end is a space");
+        Tex.parse(Formula.ofWord(Xml.parse(Omml.write(Tex.parse("x\\ "))), false).tex());
+        assertEquals("a b c", Tex.plain(Tex.parse("\\text{a {b} c}")));
+        assertEquals("log_2 8", Tex.plain(Tex.parse("\\log_2 8")));
+        for (String s : new String[]{"\\Pr\\nolimits_x", "\\begin{matrix}a \\\\  \\\\ \\end{matrix}", "\\sqrt[]{2}"}) {
+            Node n = Tex.parse(s);
+            assertEquals(Omml.write(n), Omml.write(Tex.parse(Tex.write(n))), "nothing changes when it's opened and saved: " + s);
+        }
+    }
+
+    @Test
     void mistakesSayWhatAndWhere() {
         assertEquals("EDX Quill doesn't know \\fraq", assertThrows(Tex.Problem.class, () -> Tex.parse("a+\\fraq{1}{2}")).getMessage());
         assertEquals(5, assertThrows(Tex.Problem.class, () -> Tex.parse("\\sqrt{x")).at);

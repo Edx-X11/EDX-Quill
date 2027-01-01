@@ -16,7 +16,8 @@ import io.github.edxx11.quill.math.Xml;
 public record Formula(String tex, boolean display, String word) implements Inline {
 
     public Formula {
-        tex = tex == null ? "" : tex.replace('\r', ' ').replace('\n', ' ').strip();
+        tex = tex == null ? "" : tex.replace('\r', ' ').replace('\n', ' ');
+        tex = Tex.trim(tex);
         word = word == null ? "" : word;
     }
 

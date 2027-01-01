@@ -1,7 +1,7 @@
 // Word documents. A paragraph, table row or cell that isn't changed goes back into the file exactly as it was read, so
 // what this editor doesn't show (equations, charts, text boxes, whatever comes next) isn't lost by saving.
 import { unzip, zip } from "./zip.js";
-import { mathml } from "./math.js";
+import * as Tex from "./tex.js";
 
 export const W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main", R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 const XML = "http://www.w3.org/XML/1998/namespace", PR = "http://schemas.openxmlformats.org/package/2006/relationships", CT = "http://schemas.openxmlformats.org/package/2006/content-types";
@@ -46,6 +46,7 @@ const roman = n => { let s = ""; for (const [v, t] of [[1000, "m"], [900, "cm"],
 const alpha = n => { let s = ""; for (; n > 0; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(97 + (n - 1) % 26) + s; return s; };
 const FMT = { decimal: String, lowerLetter: alpha, upperLetter: n => alpha(n).toUpperCase(), lowerRoman: roman, upperRoman: n => roman(n).toUpperCase(), decimalZero: n => String(n).padStart(2, "0"), none: () => "" };
 
+const kids2 = (e, n) => [...e.children].filter(c => c.localName === n), drawn2 = x => document.importNode(new DOMParser().parseFromString(x, "text/xml").documentElement, true);
 export class Docx {
   constructor(bytes) {
     this.files = unzip(bytes);
@@ -305,6 +306,20 @@ export class Docx {
 
   hiddenMark(e, cls = "m") { const s = document.createElement("span"); s.className = cls; s.contentEditable = "false"; s.dataset.x = this.keep(e); return s; }
 
+  // equations: each is drawn by the browser from what's in the file, which stays as it is until someone changes it
+  /** The equations in an m:oMath or m:oMathPara. */
+  maths(e) { return e.localName === "oMathPara" ? kids2(e, "oMath") : [e]; }
+  equationMark(e) {
+    const s = this.hiddenMark(e, "x eq"), display = e.localName === "oMathPara", l = this.maths(e).map(Tex.read).filter(n => n.k !== "row" || n.items.length);
+    if (l.length) s.append(...l.map(n => drawn2(Tex.mathml(n, { display })))); else s.textContent = [...e.getElementsByTagName("*")].filter(t => t.localName === "t").map(t => t.textContent).join("") || "equation"; return s;
+  }
+  /** A new equation from LaTeX. Throws a Problem if it can't be read. */
+  newEquation(tex, display) { const x = Tex.omml(Tex.parse(tex)), m = new DOMParser().parseFromString(display ? `<m:oMathPara xmlns:m="${Tex.M}">${x}</m:oMathPara>` : x, "text/xml").documentElement; return this.equationMark(m); }
+  /** What an equation on the page says: { tex, display, many }. */
+  equation(s) { const e = this.src[+s.dataset.x], l = this.maths(e).map(Tex.read); return { tex: l.map(Tex.write).join(" \\\\ "), plain: l.map(Tex.plain).join("; "), trees: l, display: e.localName === "oMathPara", many: l.length > 1 }; }
+  /** The same equation, on a line of its own or in the text. */
+  setDisplay(s, display) { const o = this.maths(this.src[+s.dataset.x])[0].cloneNode(true); if (!display) return this.equationMark(o); const p = o.ownerDocument.createElementNS(Tex.M, "m:oMathPara"); p.append(o); return this.equationMark(p); }
+
   inline(from, to) {
     for (const e of from.children) {
       const n = e.localName;
@@ -324,7 +339,7 @@ export class Docx {
         case "commentRangeStart": to.append(this.hiddenMark(e)); continue;
         case "commentRangeEnd": to.append(this.hiddenMark(e)); continue;
       }
-      if (n === "oMath" || n === "oMathPara") { const s = this.hiddenMark(e, "x eq"), m = mathml(e); if (m) s.append(m); else s.textContent = [...e.getElementsByTagName("*")].filter(t => t.localName === "t").map(t => t.textContent).join("") || "equation"; to.append(s); continue; }
+      if (n === "oMath" || n === "oMathPara") { to.append(this.equationMark(e)); continue; }
       to.append(this.hiddenMark(e));
     }
   }

@@ -69,7 +69,7 @@ final class FormulaDialog {
         JPanel body = d.body();
         SwingUtilities.invokeLater(d.type::requestFocusInWindow);
         if (!Dialogs.ask(parent, now == null ? "New equation" : "Equation", body, now == null ? "Add equation" : "Save equation")) return null;
-        String tex = d.type.getText().strip().replaceFirst("^\\$\\$?(.*?)\\$?\\$$", "$1").strip();
+        String tex = Tex.trim(Tex.trim(d.type.getText()).replaceFirst("^\\$\\$?(.*?)\\$?\\$$", "$1"));
         if (tex.isEmpty()) return null;
         // Word's own version stays only as long as nothing changed
         if (now != null && tex.equals(now.tex())) return new Formula(tex, d.own.isSelected(), now.word());

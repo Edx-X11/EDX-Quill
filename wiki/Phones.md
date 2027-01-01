@@ -42,7 +42,9 @@ On an iPhone, choose a folder in iCloud Drive instead. iCloud for Windows and Ma
 
 ## What's kept in a Word file
 
-Whatever you don't change goes back exactly as it was. Equations are drawn properly. In a paragraph you do change, equations, charts, text boxes, comments, tracked changes and content controls stay in place. They're shown, but can't all be edited on a phone.
+Whatever you don't change goes back exactly as it was. In a paragraph you do change, charts, text boxes, comments, tracked changes and content controls stay in place. They're shown, but can't all be edited on a phone.
+
+**Equations** are drawn properly. Tap one to change it, or use **Insert → Equation** to write a new one: with the buttons, or as LaTeX. It shows as you build it, with a box in each part that's still empty; **Next part** moves on to it. They stay real equations in Word and OpenDocument files.
 
 Tracked changes are marked. Tap one to see who made it and when, and accept or reject it; **One by one** in the strip goes through them in order, and **Accept all** or **Reject all** settles the lot. What you leave stays tracked in Word.
 
