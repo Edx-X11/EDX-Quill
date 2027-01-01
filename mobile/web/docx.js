@@ -659,6 +659,17 @@ export class Docx {
   }
 
   /** Every tracked change is taken in, or taken back. */
+  /** The tracked changes, in order, each as its pieces: one change can be cut up by formatting. */
+  static changes(page) {
+    const out = [];
+    for (const e of page.querySelectorAll("ins,del")) {
+      const last = out.at(-1), b = last?.at(-1);
+      if (b && b.nextSibling === e && b.nodeName === e.nodeName && b.dataset.by === e.dataset.by && b.dataset.at === e.dataset.at) last.push(e); else out.push([e]);
+    }
+    return out;
+  }
+  /** One change taken in, or taken back. */
+  static settleOne(pieces, take) { for (const e of pieces) if ((e.nodeName === "INS") === take) e.replaceWith(...e.childNodes); else e.remove(); }
   static settle(page, take) { for (const e of [...page.querySelectorAll("ins,del")]) if ((e.nodeName === "INS") === take) e.replaceWith(...e.childNodes); else e.remove(); page.normalize(); }
   close() { for (const m of this.media.values()) URL.revokeObjectURL(m.url); }
 }

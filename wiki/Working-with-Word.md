@@ -58,7 +58,7 @@ Paper size and direction, margins, header, footer, the title and the author from
 
 ## Going back and forth
 
-You can open the same `.docx` in EDX Quill and Word as often as you like. Each time EDX Quill saves, it writes the document as it sees it, which means **anything EDX Quill doesn't keep yet is dropped from that file** (tracked changes, columns, charts, equations and merged table cells). 
+You can open the same `.docx` in EDX Quill and Word as often as you like. Each time EDX Quill saves, it writes the document as it sees it, which means **anything EDX Quill doesn't keep yet is dropped from that file** (tracked changes, columns, charts and equations). 
 
 EDX Quill tells you when it opens such a file, and asks before the first save over it:
 

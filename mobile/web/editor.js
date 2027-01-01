@@ -176,7 +176,7 @@ export class Editor {
   tick(b) { this.hold(); const on = !b.dataset.c; if (on) b.dataset.c = "1"; else delete b.dataset.c; b.dataset.num = this.d.listFor("c", on); this.done(); }
   click(e) {
     const b = e.target.closest?.("[data-l=c]"); if (b && this.page.contains(b)) { const r = b.getBoundingClientRect(), pad = parseFloat(getComputedStyle(b).paddingLeft) * (this.scale || 1); if (e.clientX - r.left < pad && e.clientX - r.left > pad - 40) { e.preventDefault(); this.tick(b); return; } }
-    const t = e.target.closest?.("img,.fn,.cm,a[href],.x"); this.page.querySelectorAll("img.on").forEach(i => i.classList.remove("on")); this.tapped?.(t && this.page.contains(t) ? t : null);
+    const t = e.target.closest?.("img,.fn,.cm,a[href],.x,ins,del"); this.page.querySelectorAll("img.on").forEach(i => i.classList.remove("on")); this.tapped?.(t && this.page.contains(t) ? t : null);
   }
 
   // ---------------------------------------------------------------------------------- putting things in
