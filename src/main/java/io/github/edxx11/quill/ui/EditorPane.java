@@ -78,6 +78,7 @@ public final class EditorPane extends JTextPane {
     };
 
     public EditorPane(QuillDocument doc) {
+        undo.setLimit(1000);   // Swing's own is 100
         this.doc = doc;
         setEditorKit(new QuillEditorKit());
         setDocument(doc);
@@ -446,6 +447,8 @@ public final class EditorPane extends JTextPane {
     /** Typing inside a link (not at either end) keeps the link, so a corrected typo stays linked. */
     @Override
     public void replaceSelection(String content) {
+        // other programs' page breaks and the like have no business in the text
+        if (content != null) content = content.replaceAll("\\r\\n?|[\\f\\x0B\\x85\\u2028\\u2029]", "\n").replaceAll("[\\x00-\\x08\\x0E-\\x1F\\x7F\\uFFFC]", "");
         String inside = content == null || content.indexOf('\n') >= 0 ? null : linkAround(getSelectionStart(), getSelectionEnd());
         if (inside == null) {
             super.replaceSelection(content);
@@ -1488,6 +1491,7 @@ public final class EditorPane extends JTextPane {
         for (int i = 0; i < blocks.size(); i++) {
             Block b = blocks.get(i);
             String t = new Doc(Doc.Meta.DEFAULT, List.of(b)).plainText();
+            if (b instanceof Block.PageBreak) t = "\n";
             if (i == blocks.size() - 1 && t.endsWith("\n")) t = t.substring(0, t.length() - 1);
             sb.append(t);
         }

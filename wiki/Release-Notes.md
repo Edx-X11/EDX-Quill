@@ -4,6 +4,8 @@ Every change to `main` becomes a release: the full list, with downloads, is on t
 
 ## 1.1
 
+- **Undo** goes back 1,000 steps instead of 100.
+- **OpenDocument files** keep the kind of paragraph and the comments in deletions that are still tracked, so turning one down brings a heading back as a heading.
 - **Copy, cut and paste work again**, from the menu and the keyboard. They did nothing in earlier versions.
 - **Pictures**: insert, paste or drop them, drag to resize, and give them descriptions. Kept in Word, OpenDocument, JSON, PDF, web page and Markdown files.
 - **OpenDocument**: opens and saves `.odt`, the format LibreOffice uses.

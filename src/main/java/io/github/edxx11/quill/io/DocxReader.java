@@ -494,6 +494,8 @@ public final class DocxReader {
     private static final class P {
         Style style = Style.NORMAL;
         Align align = Align.LEFT;
+        /** Where an equation with nothing in front of it goes. */
+        Align alone;
         int level;
         String numId;
         boolean pageBreakBefore;
@@ -518,6 +520,8 @@ public final class DocxReader {
             // list paragraphs carry their list's own indents: only a level is kept
             ParaFormat f = style.isList() ? new ParaFormat(line, before, after, 0, 0, checked)
                     : new ParaFormat(line, before, after, left > 0 ? left - base : 0, first, false);
+            // where its only equation goes; with words after it, the words decide
+            Align align = alone != null && runs.stream().allMatch(r -> r.inline() instanceof Formula || r.inline() instanceof Break) ? alone : this.align;
             return new Block.Para(style, align, style.isList() ? level : 0, runs, f, end);
         }
     }
@@ -670,7 +674,7 @@ public final class DocxReader {
                     }
                     if (alone) {   // in the middle, unless it says otherwise
                         String jc = m.children().stream().filter(c -> c.name().equals("oMathParaPr")).flatMap(c -> c.children().stream()).filter(c -> c.name().equals("jc")).map(c -> c.attributes().get("val")).findFirst().orElse("centerGroup");
-                        p.align = jc.equals("left") ? Align.LEFT : jc.equals("right") ? Align.RIGHT : Align.CENTER;
+                        p.alone = jc.equals("left") ? Align.LEFT : jc.equals("right") ? Align.RIGHT : Align.CENTER;
                     }
                     continue;
                 }

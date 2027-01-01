@@ -97,6 +97,16 @@ class EquationTest {
         }
     }
 
+    /** A bigger equation at the start of a paragraph with words in it doesn't move the words to the middle. */
+    @Test
+    void wordsBesideOneStayPut() throws Exception {
+        Run eq = Run.of(new Formula("a=b", true));
+        Doc d = new Doc(Doc.Meta.DEFAULT, List.of(new Block.Para(Style.NORMAL, Align.JUSTIFY, 0, List.of(eq, Run.plain(" and more"))), new Block.Para(Style.NORMAL, Align.CENTER, 0, List.of(eq)), new Block.Para(Style.NORMAL, Align.RIGHT, 0, List.of(eq))));
+        Path f = dir.resolve("beside.docx");
+        Formats.save(d, f, Formats.Kind.DOCX);
+        assertEquals(d.body(), Formats.open(f).doc().body());
+    }
+
     @Test
     void mistakesSayWhatAndWhere() {
         assertEquals("EDX Quill doesn't know \\fraq", assertThrows(Tex.Problem.class, () -> Tex.parse("a+\\fraq{1}{2}")).getMessage());

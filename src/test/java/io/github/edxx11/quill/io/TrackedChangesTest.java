@@ -78,6 +78,25 @@ class TrackedChangesTest {
         }
     }
 
+    /** Turning down a change that ran paragraphs together brings them back as they were, headings, lists and comments too. */
+    @Test
+    void joinedParagraphsStayWhatTheyWere() throws Exception {
+        Run remarked = new Run("said", java.util.Set.of(), null, null, 0f, null, null, null, new io.github.edxx11.quill.model.Comment("Ana", "really?"), GONE);
+        ParaFormat ticked = ParaFormat.DEFAULT.withChecked(true);
+        Doc d = new Doc(Doc.Meta.DEFAULT, List.of(
+                para(GONE, Run.plain("Words "), gone("gone")),
+                new Block.Para(Style.HEADING2, Align.CENTER, 0, List.of(gone("A head"), Run.plain("ing")), ParaFormat.DEFAULT, GONE),
+                new Block.Para(Style.NUMBERED, Align.LEFT, 2, List.of(gone("first")), ParaFormat.DEFAULT, GONE),
+                new Block.Para(Style.CHECKLIST, Align.LEFT, 0, List.of(remarked), ticked, GONE),
+                new Block.Para(Style.QUOTE, Align.LEFT, 0, List.of(gone("q"), Run.plain("uote")), ParaFormat.DEFAULT, null),
+                para(null, Run.plain("end"))));
+        for (Formats.Kind k : List.of(Formats.Kind.DOCX, Formats.Kind.JSON, Formats.Kind.ODT)) {
+            Path f = tmp.resolve("j" + k.extension);
+            Formats.save(d, f, k);
+            assertEquals(d.body(), Formats.open(f).doc().body(), k.label);
+        }
+    }
+
     @Test
     void whatIsSentOutHasNone() throws Exception {
         for (Formats.Kind k : List.of(Formats.Kind.TXT, Formats.Kind.HTML, Formats.Kind.MARKDOWN)) {

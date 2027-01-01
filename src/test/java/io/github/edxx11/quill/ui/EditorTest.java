@@ -469,6 +469,27 @@ class EditorTest {
         assertEquals("xiv", QuillEditorKit.roman(14));
     }
 
+    @Test
+    void onlyTextGoesIn() {
+        EditorPane e = new EditorPane(new QuillDocument(Theme.Paper.WHITE, 1f, 600));
+        e.replaceSelection("a\fb\r\nc\rd\u0000\u0007e\tf\uFFFC");
+        assertEquals("a\nb\nc\nde\tf\n", e.quillDocument().toDoc(Doc.Meta.DEFAULT).plainText());
+    }
+
+    @Test
+    void undoGoesBackALongWay() {
+        EditorPane e = new EditorPane(new QuillDocument(Theme.Paper.WHITE, 1f, 600));
+        for (int i = 0; i < 600; i++) {
+            e.beginGroup();
+            e.replaceSelection("x");
+            e.endGroup();
+        }
+        int n = 0;
+        for (; e.canUndo(); n++) e.undo();
+        assertEquals(600, n);
+        assertEquals("", e.getText().strip());
+    }
+
     /** With the menu's commands in the action map, as in the app: they once called each other for ever. */
     @Test
     void copyCutAndPasteAsTheMenuDoesThem() throws Exception {

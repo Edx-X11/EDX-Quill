@@ -261,7 +261,17 @@ public final class OdtReader {
         }
     }
 
-    private void para(Element e, int level, String list) throws IOException {
+    /** What a paragraph is, apart from its words. */
+    private record Shape(Style style, Align align, int level, ParaFormat format) {
+        Block.Para with(List<Run> runs, Change end) {
+            return new Block.Para(style, align, level, runs, format, end);
+        }
+    }
+
+    /** The paragraph being read. It turns into another where the end of one was taken out, with changes tracked. */
+    private Shape shape;
+
+    private Shape shape(Element e, int level, String list) {
         String name = e.getAttribute("text:style-name");
         Style st = kind(name);
         if (e.getTagName().equals("text:h") && !st.isHeading()) {
@@ -282,12 +292,6 @@ public final class OdtReader {
                 checked = true;
             }
         }
-        Props whole = styles.get("paragraph/" + name);
-        String display = whole == null || whole.display.isEmpty() ? name.replace("_20_", " ") : whole.display;
-        List<Run> runs = new ArrayList<>();
-        List<Block> pieces = new ArrayList<>();
-        Look look = new Look();
-        if (whole != null && whole.automatic) look = look.with(whole.text, false);
         Align al = switch (String.valueOf(own(name, "fo:text-align"))) {
             case "center" -> Align.CENTER;
             case "end", "right" -> Align.RIGHT;
@@ -300,9 +304,20 @@ public final class OdtReader {
         ParaFormat f = new ParaFormat(line, space(own(name, "fo:margin-top")), space(own(name, "fo:margin-bottom")),
                 st.isList() ? 0 : left > 0 ? left - (st == Style.QUOTE ? DocxWriter.QUOTE_INDENT : 0) : 0,
                 st.isList() ? 0 : HtmlReader.length(own(name, "fo:text-indent")), checked);
-        Style style = st;
+        return new Shape(st, al, Math.max(0, level), f);
+    }
+
+    private void para(Element e, int level, String list) throws IOException {
+        String name = e.getAttribute("text:style-name");
+        Props whole = styles.get("paragraph/" + name);
+        String display = whole == null || whole.display.isEmpty() ? name.replace("_20_", " ") : whole.display;
+        List<Run> runs = new ArrayList<>();
+        List<Block> pieces = new ArrayList<>();
+        Look look = new Look();
+        if (whole != null && whole.automatic) look = look.with(whole.text, false);
+        shape = shape(e, level, list);
         inline(e, look, null, runs, () -> {
-            pieces.add(new Block.Para(style, al, Math.max(0, level), new ArrayList<>(runs), f, change));
+            pieces.add(shape.with(new ArrayList<>(runs), change));
             runs.clear();
         });
         if (display.equals("Horizontal Line") && runs.isEmpty() && pieces.isEmpty() && out == body) {
@@ -314,7 +329,7 @@ public final class OdtReader {
         boolean column = "column".equals(any(name, "fo:break-after")) && out == body;
         boolean after = column || "page".equals(any(name, "fo:break-after")) && out == body;
         out.addAll(pieces);
-        if (!after || !runs.isEmpty()) out.add(new Block.Para(st, al, Math.max(0, level), runs, f, change));
+        if (!after || !runs.isEmpty()) out.add(shape.with(runs, change));
         if (after) out.add(column ? new Block.ColumnBreak() : new Block.PageBreak());
     }
 
@@ -417,13 +432,10 @@ public final class OdtReader {
                     if (gone == null) break;
                     Change before = change;
                     change = changes.get(e.getAttribute("text:change-id"));
-                    boolean first = true;
-                    for (Element p : children(gone)) {
-                        if (!p.getTagName().equals("text:p") && !p.getTagName().equals("text:h")) continue;
-                        if (!first) lineBreak.run();   // the end of a paragraph was taken out too
-                        first = false;
-                        inline(p, look, link, runs, lineBreak);
-                    }
+                    Comment around = remark;   // what was taken out has its own
+                    remark = null;
+                    takenOut(gone, -1, "", new boolean[]{true}, look, link, runs, lineBreak);
+                    remark = around;
                     change = before;
                 }
                 case "text:note" -> {
@@ -446,6 +458,26 @@ public final class OdtReader {
                 case "draw:frame" -> frame(e, look, link, runs);
                 case "draw:a" -> inline(e, look, link, runs, lineBreak);
                 default -> inline(e, look, link, runs, lineBreak);   // fields and the rest: what they show
+            }
+        }
+    }
+
+    private void takenOut(Element in, int level, String list, boolean[] first, Look look, String link, List<Run> runs, Runnable lineBreak) throws IOException {
+        for (Element p : children(in)) {
+            switch (p.getTagName()) {
+                case "text:list" -> takenOut(p, level + 1, p.getAttribute("text:style-name").isEmpty() ? list : p.getAttribute("text:style-name"), first, look, link, runs, lineBreak);
+                case "text:list-item", "text:list-header" -> takenOut(p, level, list, first, look, link, runs, lineBreak);
+                case "text:p", "text:h" -> {
+                    if (!first[0]) {
+                        lineBreak.run();   // the end of a paragraph was taken out too
+                        shape = shape(p, level, list);
+                    }
+                    first[0] = false;
+                    inline(p, look, link, runs, lineBreak);
+                }
+                default -> {
+                    // who and when
+                }
             }
         }
     }

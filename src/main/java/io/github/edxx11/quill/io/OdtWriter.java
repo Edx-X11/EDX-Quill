@@ -149,6 +149,8 @@ public final class OdtWriter {
     private int changes;
     /** What each stand-in stands for: the words taken out, line by line. */
     private final Map<Run, List<List<Run>>> gaps = new java.util.IdentityHashMap<>();
+    /** The paragraphs that the lines after the first belong to, which say what those look like. */
+    private final Map<Run, List<Block.Para>> owners = new java.util.IdentityHashMap<>();
     /** The insertion that's open where the writing has got to, which can run on over paragraphs. */
     private Change adding;
 
@@ -164,6 +166,7 @@ public final class OdtWriter {
                 List<Run> runs = new ArrayList<>(before.runs());
                 List<Run> next = new ArrayList<>(p.runs());
                 List<List<Run>> lines = new ArrayList<>();
+                List<Block.Para> whose = new ArrayList<>();
                 List<Run> line = new ArrayList<>();
                 while (!runs.isEmpty() && gone(runs.getLast())) line.addFirst(runs.removeLast());
                 for (Run r : line) {
@@ -176,12 +179,15 @@ public final class OdtWriter {
                     if (lines.isEmpty()) lines.add(new ArrayList<>());
                     lines.getLast().addAll(g.getFirst());
                     for (List<Run> l : g.subList(1, g.size())) lines.add(new ArrayList<>(l));
+                    whose.addAll(owners.get(r));
                 }
                 if (lines.isEmpty()) lines.add(new ArrayList<>());
                 lines.add(new ArrayList<>());
+                whose.add(p);
                 while (!next.isEmpty() && gone(next.getFirst())) lines.getLast().add(next.removeFirst());
                 Run gap = Run.of(Break.LINE).withChange(before.end());
                 gaps.put(gap, lines);
+                owners.put(gap, whose);
                 runs.add(gap);
                 runs.addAll(next);
                 out.add(before.with(runs, p.end()));
@@ -224,12 +230,24 @@ public final class OdtWriter {
 
     private int openId;
 
-    private void takenOut(StringBuilder b, Change c, List<List<Run>> lines) {
+    private void takenOut(StringBuilder b, Change c, List<List<Run>> lines, List<Block.Para> whose) {
         StringBuilder text = new StringBuilder();
-        for (List<Run> line : lines) {
-            text.append("<text:p text:style-name=\"Standard\">");
-            for (Run r : line) run(text, r);
-            text.append("</text:p>");
+        for (int i = 0; i < lines.size(); i++) {
+            Block.Para p = i == 0 ? null : whose.get(i - 1);
+            int level = p == null ? 0 : p.style().outlineLevel();
+            boolean item = p != null && p.style().isList();
+            if (item) text.append("<text:list text:style-name=\"").append(listStyle(p)).append("\"><text:list-item>").append("<text:list><text:list-item>".repeat(p.level()));
+            text.append(level > 0 ? "<text:h text:outline-level=\"" + level + "\" text:style-name=\"" : "<text:p text:style-name=\"").append(p == null ? "Standard" : paraStyle(p)).append("\">");
+            int around = openRemark;   // a comment that's open in the text stays open there
+            Comment open = null;
+            for (Run r : lines.get(i)) {
+                open = remark(text, open, r.comment());
+                run(text, r);
+            }
+            remark(text, open, null);
+            openRemark = around;
+            text.append(level > 0 ? "</text:h>" : "</text:p>");
+            if (item) text.append("</text:list-item></text:list>".repeat(p.level() + 1));
         }
         b.append("<text:change text:change-id=\"").append(region(c, text.toString())).append("\"/>");
     }
@@ -261,11 +279,7 @@ public final class OdtWriter {
     /** Neighbouring list paragraphs from {@code i} as one list; deeper ones nest inside the item before them. */
     private int list(StringBuilder b, List<Block> body, int i, int level, boolean outer) {
         Style kind = ((Block.Para) body.get(i)).style();
-        String style = switch (kind) {
-            case NUMBERED -> "Quill_20_Numbers";
-            case CHECKLIST -> ((Block.Para) body.get(i)).format().checked() ? "Quill_20_Checked" : "Quill_20_Unchecked";
-            default -> "Quill_20_Bullets";
-        };
+        String style = listStyle((Block.Para) body.get(i));
         // a list that starts deeper than the first level still has to go through the levels above it
         int extra = outer ? level : 0;
         b.append("<text:list text:style-name=\"").append(style).append("\">").append("<text:list-item><text:list>".repeat(extra));
@@ -292,6 +306,14 @@ public final class OdtWriter {
         return i;
     }
 
+    private static String listStyle(Block.Para p) {
+        return switch (p.style()) {
+            case NUMBERED -> "Quill_20_Numbers";
+            case CHECKLIST -> p.format().checked() ? "Quill_20_Checked" : "Quill_20_Unchecked";
+            default -> "Quill_20_Bullets";
+        };
+    }
+
     private String parent(Style s) {
         return switch (s) {
             case TITLE -> "Title";
@@ -305,7 +327,23 @@ public final class OdtWriter {
         };
     }
 
-    private void para(StringBuilder b, Block.Para p) {
+    /** Ends the comment that's open and starts {@code next}, if they aren't the same one. */
+    private Comment remark(StringBuilder b, Comment open, Comment next) {
+        if (Objects.equals(open, next)) return open;
+        if (open != null) b.append("<office:annotation-end office:name=\"c").append(openRemark).append("\"/>");
+        if (next != null) {
+            openRemark = ++comments;
+            b.append("<office:annotation office:name=\"c").append(openRemark).append("\"><dc:creator>").append(t(next.author())).append("</dc:creator><dc:date>")
+                    .append(LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS)).append("</dc:date>");
+            for (String line : next.text().split("\n", -1)) b.append("<text:p>").append(t(line)).append("</text:p>");
+            b.append("</office:annotation>");
+        }
+        return next;
+    }
+
+    private int openRemark;
+
+    private String paraStyle(Block.Para p) {
         ParaFormat f = p.format();
         StringBuilder props = new StringBuilder();
         if (p.align() != Align.LEFT) props.append(" fo:text-align=\"").append(switch (p.align()) {
@@ -318,30 +356,25 @@ public final class OdtWriter {
         if (f.after() >= 0) props.append(" fo:margin-bottom=\"").append(pt(f.after())).append('"');
         if (!p.style().isList() && f.indent() != 0) props.append(" fo:margin-left=\"").append(pt(f.indent() + (p.style() == Style.QUOTE ? DocxWriter.QUOTE_INDENT : 0))).append('"');
         if (!p.style().isList() && f.firstLine() != 0) props.append(" fo:text-indent=\"").append(pt(f.firstLine())).append('"');
-        String style = props.isEmpty() ? parent(p.style()) : name(paraStyles, "P", parent(p.style()) + "|" + props);
+        return props.isEmpty() ? parent(p.style()) : name(paraStyles, "P", parent(p.style()) + "|" + props);
+    }
+
+    private void para(StringBuilder b, Block.Para p) {
+        String style = paraStyle(p);
         int level = p.style().outlineLevel();
         boolean head = level > 0;
         b.append(head ? "<text:h text:outline-level=\"" + level + "\" text:style-name=\"" : "<text:p text:style-name=\"").append(style).append("\">");
         if (head && !p.text().isBlank()) b.append("<text:bookmark text:name=\"_Toc").append(++headings).append("\"/>");
         Comment open = null;
         for (Run r : p.runs()) {
-            if (!Objects.equals(open, r.comment())) {
-                if (open != null) b.append("<office:annotation-end office:name=\"c").append(comments).append("\"/>");
-                open = r.comment();
-                if (open != null) {
-                    b.append("<office:annotation office:name=\"c").append(++comments).append("\"><dc:creator>").append(t(open.author())).append("</dc:creator><dc:date>")
-                            .append(LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS)).append("</dc:date>");
-                    for (String line : open.text().split("\n", -1)) b.append("<text:p>").append(t(line)).append("</text:p>");
-                    b.append("</office:annotation>");
-                }
-            }
+            if (!gone(r)) open = remark(b, open, r.comment());
             turn(b, r.change());
             if (!gone(r)) run(b, r);
-            else takenOut(b, r.change(), gaps.getOrDefault(r, List.of(List.of(r))));
+            else takenOut(b, r.change(), gaps.getOrDefault(r, List.of(List.of(r))), owners.get(r));
         }
         if (adding != null && !adding.equals(p.end())) turn(b, null);
         if (p.end() != null && p.end().added()) turn(b, p.end());   // closed where the next paragraph starts
-        if (open != null) b.append("<office:annotation-end office:name=\"c").append(comments).append("\"/>");
+        remark(b, open, null);
         b.append(head ? "</text:h>\n" : "</text:p>\n");
     }
 
