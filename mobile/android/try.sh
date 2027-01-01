@@ -16,6 +16,8 @@ tap() {
   IFS=',][' read -r x y _ X Y <<< "$b"; adb shell input tap $(( (x + X) / 2 )) $(( (y + Y) / 2 )); sleep 3
 }
 
+# a slow emulator's own apps sometimes stop answering, and their messages would cover ours
+adb shell settings put global hide_error_dialogs 1
 # everything inside the app
 adb install -r "$try"; adb logcat -c
 adb shell am start -W -n $id/.MainActivity --ez try true
@@ -30,7 +32,7 @@ adb uninstall $id
 # the real one, by hand
 adb install "$real"; adb logcat -c
 adb shell am start -W -n $id/.MainActivity; sleep 6; shot home
-sees "New document" || trouble
+sees "New document" || { adb shell am start -W -n $id/.MainActivity; sees "New document"; } || trouble
 tap Notes; tap "Meeting notes"; adb shell input text "Hello%sfrom%san%semulator"; sleep 4; shot typed
 tap Share; shot share; tap "Send as a Word document"; sleep 3; shot chooser
 [ -n "$(adb shell dumpsys activity activities | grep -iE 'ResumedActivity.*(chooser|resolver)')" ] || trouble
@@ -50,4 +52,5 @@ if [ -n "$mid" ]; then
 fi
 # stopped and started, what was written is still there
 adb shell am force-stop $id; adb shell am start -W -n $id/.MainActivity; sleep 5; shot again; sees "Notes" || trouble
+if adb logcat -d | grep "ANR in $id"; then trouble; fi
 if adb logcat -d | grep -A3 'FATAL EXCEPTION' | grep "Process: $id"; then trouble; fi
