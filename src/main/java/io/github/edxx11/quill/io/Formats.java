@@ -85,12 +85,6 @@ public final class Formats {
         return new Opened(read(data, kind), kind, WordExtras.of(data, kind));
     }
 
-    /** Opens a Word document again with its tracked changes shown another way. */
-    public static Doc openWith(Path file, WordExtras.Changes changes) throws IOException {
-        if (Files.size(file) > MAX_FILE) throw new IOException("This file is too big to open.");
-        return DocxReader.read(new ByteArrayInputStream(Files.readAllBytes(file)), changes);
-    }
-
     /** Copies a file beside itself as "Report (original).docx", or "(original 2)" if that's taken. */
     public static Path keepOriginal(Path file) throws IOException {
         String n = file.getFileName().toString();

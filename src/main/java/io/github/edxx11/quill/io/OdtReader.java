@@ -3,6 +3,7 @@ package io.github.edxx11.quill.io;
 import io.github.edxx11.quill.model.Align;
 import io.github.edxx11.quill.model.Block;
 import io.github.edxx11.quill.model.Break;
+import io.github.edxx11.quill.model.Change;
 import io.github.edxx11.quill.model.Comment;
 import io.github.edxx11.quill.model.Doc;
 import io.github.edxx11.quill.model.Inline;
@@ -133,8 +134,9 @@ public final class OdtReader {
         }
         Element text = find(content, "office:text");
         if (text == null) throw new IOException("This OpenDocument file isn't a text document.");
+        boolean tracking = readChanges(text);
         blocks(text, -1, null);
-        return new Doc(page(styleDoc == null ? content : styleDoc, new Doc.Meta(title, author, Doc.PageSize.A4, 1134)), tidy());
+        return new Doc(page(styleDoc == null ? content : styleDoc, new Doc.Meta(title, author, Doc.PageSize.A4, 1134)).withTracking(tracking), tidy());
     }
 
     /** The empty paragraphs around page breaks are how the break is written, not lines somebody typed. */
@@ -282,7 +284,7 @@ public final class OdtReader {
                 st.isList() ? 0 : HtmlReader.length(own(name, "fo:text-indent")), checked);
         Style style = st;
         inline(e, look, null, runs, () -> {
-            pieces.add(new Block.Para(style, al, Math.max(0, level), new ArrayList<>(runs), f));
+            pieces.add(new Block.Para(style, al, Math.max(0, level), new ArrayList<>(runs), f, change));
             runs.clear();
         });
         if (display.equals("Horizontal Line") && runs.isEmpty() && pieces.isEmpty() && out == body) {
@@ -292,7 +294,7 @@ public final class OdtReader {
         if ("page".equals(any(name, "fo:break-before")) && out == body && !body.isEmpty()) out.add(new Block.PageBreak());
         boolean after = "page".equals(any(name, "fo:break-after")) && out == body;
         out.addAll(pieces);
-        if (!after || !runs.isEmpty()) out.add(new Block.Para(st, al, Math.max(0, level), runs, f));
+        if (!after || !runs.isEmpty()) out.add(new Block.Para(st, al, Math.max(0, level), runs, f, change));
         if (after) out.add(new Block.PageBreak());
     }
 
@@ -385,8 +387,24 @@ public final class OdtReader {
                 }
                 case "text:s" -> add(runs, " ".repeat((int) Math.max(1, Math.min(1000, num(e.getAttribute("text:c"), 1)))), look, link);
                 case "text:tab" -> add(runs, "\t", look, link);
-                case "text:line-break" -> runs.add(Run.of(Break.LINE));
-                case "text:soft-page-break", "text:bookmark", "text:bookmark-start", "text:bookmark-end", "text:change", "text:change-start", "text:change-end", "text:tracked-changes" -> {
+                case "text:line-break" -> runs.add(Run.of(Break.LINE).withChange(change));
+                case "text:soft-page-break", "text:bookmark", "text:bookmark-start", "text:bookmark-end", "text:tracked-changes" -> {
+                }
+                case "text:change-start" -> change = changes.get(e.getAttribute("text:change-id"));
+                case "text:change-end" -> change = null;
+                case "text:change" -> {
+                    Element gone = deleted.get(e.getAttribute("text:change-id"));
+                    if (gone == null) break;
+                    Change before = change;
+                    change = changes.get(e.getAttribute("text:change-id"));
+                    boolean first = true;
+                    for (Element p : children(gone)) {
+                        if (!p.getTagName().equals("text:p") && !p.getTagName().equals("text:h")) continue;
+                        if (!first) lineBreak.run();   // the end of a paragraph was taken out too
+                        first = false;
+                        inline(p, look, link, runs, lineBreak);
+                    }
+                    change = before;
                 }
                 case "text:note" -> {
                     Element b = find(e, "text:note-body");
@@ -412,16 +430,40 @@ public final class OdtReader {
         }
     }
 
+    /** The tracked change being read, and all of them by number; what was taken out is kept apart from the text. */
+    private Change change;
+    private final Map<String, Change> changes = new HashMap<>();
+    private final Map<String, Element> deleted = new HashMap<>();
+
+    /** Reads the list of tracked changes. True if the document asks for more to be tracked. */
+    private boolean readChanges(Element text) {
+        Element list = null;
+        for (Element e : children(text)) if (e.getTagName().equals("text:tracked-changes")) list = e;
+        if (list == null) return false;
+        for (Element region : children(list)) {
+            String id = region.getAttribute("text:id").isEmpty() ? region.getAttribute("xml:id") : region.getAttribute("text:id");
+            for (Element e : children(region)) {
+                boolean out = e.getTagName().equals("text:deletion");
+                if (!out && !e.getTagName().equals("text:insertion")) continue;
+                Element who = find(e, "dc:creator");
+                Element when = find(e, "dc:date");
+                changes.put(id, new Change(!out, who == null ? "" : who.getTextContent(), when == null || when.getTextContent().startsWith("1970-01-01T00:00:00") ? "" : when.getTextContent().replaceFirst("\\.\\d+$", "") + "Z"));
+                if (out) deleted.put(id, e);
+            }
+        }
+        return !"false".equals(list.getAttribute("text:track-changes"));
+    }
+
     private static String words(Element e) {
         return e.getTextContent().replaceAll("\\s+", " ").strip();
     }
 
     private void add(List<Run> runs, String s, Look l, String link) {
-        if (!s.isEmpty()) runs.add(new Run(s, l.marks(), link, l.font(), l.size(), l.color(), l.highlight(), null, remark));
+        if (!s.isEmpty()) runs.add(new Run(s, l.marks(), link, l.font(), l.size(), l.color(), l.highlight(), null, remark, change));
     }
 
     private void object(List<Run> runs, Inline o, Look l, String link) {
-        runs.add(new Run(Run.OBJECT, o instanceof Note ? Set.of() : l.marks(), link, null, 0f, null, null, o, remark));
+        runs.add(new Run(Run.OBJECT, o instanceof Note ? Set.of() : l.marks(), link, null, 0f, null, null, o, remark, change));
     }
 
     private void frame(Element e, Look look, String link, List<Run> runs) throws IOException {

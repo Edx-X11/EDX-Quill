@@ -2,6 +2,7 @@ package io.github.edxx11.quill.ui;
 
 import io.github.edxx11.quill.model.Align;
 import io.github.edxx11.quill.model.Block;
+import io.github.edxx11.quill.model.Change;
 import io.github.edxx11.quill.model.Doc;
 import io.github.edxx11.quill.model.Inline;
 import io.github.edxx11.quill.model.Mark;
@@ -181,6 +182,7 @@ public final class QuillDocument extends DefaultStyledDocument {
 
     private void paragraphSpecs(List<ElementSpec> specs, Block.Para p) {
         MutableAttributeSet pa = look(p.style(), p.align(), p.level(), p.format());
+        if (p.end() != null) pa.addAttribute(Look.END, p.end());
         specs.add(new ElementSpec(pa, ElementSpec.StartTagType));
         for (Run r : p.runs()) {
             String text = r.text().replace("\n", " ").replace("\r", "");
@@ -215,6 +217,7 @@ public final class QuillDocument extends DefaultStyledDocument {
         if (r.color() != null) Look.color(a, r.color(), paper);
         if (r.highlight() != null) Look.highlight(a, r.highlight(), paper);
         if (r.comment() != null) a.addAttribute(Look.COMMENT, r.comment());
+        if (r.change() != null) a.addAttribute(Look.CHANGE, r.change());
         if (r.inline() != null) StyleConstants.setIcon(a, Inlines.icon(r.inline(), this));
         if (r.link() != null) Look.link(a, r.link(), paper);
         if (r.font() != null) Look.font(a, r.font());
@@ -298,7 +301,7 @@ public final class QuillDocument extends DefaultStyledDocument {
             }
             runs.add(runOf(leaf.getAttributes(), text));
         }
-        return new Block.Para(Look.styleOf(pa), Look.alignOf(pa), Look.levelOf(pa), runs, Look.formatOf(pa));
+        return new Block.Para(Look.styleOf(pa), Look.alignOf(pa), Look.levelOf(pa), runs, Look.formatOf(pa), to >= para.getEndOffset() ? Look.endOf(pa) : null);
     }
 
     static Run runOf(AttributeSet a, String text) {
@@ -312,7 +315,7 @@ public final class QuillDocument extends DefaultStyledDocument {
         if (Look.local(a, StyleConstants.Superscript)) marks.add(Mark.SUPERSCRIPT);
         if (Look.local(a, StyleConstants.Subscript)) marks.add(Mark.SUBSCRIPT);
         return new Run(text, marks, link instanceof String s ? s : null, Look.fontOf(a), Look.pointsOf(a),
-                Look.colorOf(a), Look.highlightOf(a), Inlines.of(a), Look.commentOf(a));
+                Look.colorOf(a), Look.highlightOf(a), Inlines.of(a), Look.commentOf(a), Look.changeOf(a));
     }
 
     // ------------------------------------------------------------------------- keeping blocks whole
@@ -323,6 +326,23 @@ public final class QuillDocument extends DefaultStyledDocument {
      */
     @Override
     public void insertString(int offs, String str, AttributeSet a) throws BadLocationException {
+        boolean block = a != null && a.getAttribute(StyleConstants.ComponentAttribute) != null;
+        if (!block && str != null && !str.isEmpty() && by != null) {
+            SimpleAttributeSet mine = a == null ? new SimpleAttributeSet() : new SimpleAttributeSet(a);
+            mine.addAttribute(Look.CHANGE, now(true));
+            a = mine;
+        }
+        int before = getLength();
+        place(offs, str, a);
+        if (block || str == null || str.indexOf('\n') < 0) return;
+        // a paragraph cut in two: both halves took its end's tracked change, which belongs to the second only
+        int to = offs + getLength() - before;
+        Change made = by == null ? null : now(true);
+        Element root = getDefaultRootElement();
+        for (int i = root.getElementIndex(offs); i < root.getElementCount() && root.getElement(i).getEndOffset() <= to; i++) end(root.getElement(i), made);
+    }
+
+    private void place(int offs, String str, AttributeSet a) throws BadLocationException {
         if (str == null || str.isEmpty() || (a != null && a.getAttribute(StyleConstants.ComponentAttribute) != null)) {
             super.insertString(offs, str, a);
             return;
@@ -354,6 +374,203 @@ public final class QuillDocument extends DefaultStyledDocument {
     /** Removing a block's line ending would pull the next paragraph into it: put the break back. */
     @Override
     public void remove(int offs, int len) throws BadLocationException {
+        if (by == null) {
+            // the paragraph that's left ends where the last of them did
+            Change end = Look.endOf(getParagraphElement(offs + len).getAttributes());
+            boolean joins = getParagraphElement(offs) != getParagraphElement(offs + len);
+            take(offs, len);
+            if (joins) end(getParagraphElement(Math.min(offs, getLength())), end);
+            return;
+        }
+        int before = getLength();
+        strike(offs, offs + len);
+        if (moved != null && !replacing) moved.at(offs, len - (before - getLength()), 0);
+    }
+
+    // ------------------------------------------------------------------------------- tracked changes
+
+    /** Whose changes are being tracked, or null while they aren't. */
+    private String by;
+    private boolean replacing;
+    private Moved moved;
+
+    /** Told where a tracked deletion left {@code kept} characters standing, with {@code added} new ones after them. */
+    interface Moved {
+        void at(int from, int kept, int added);
+    }
+
+    void track(String who, Moved m) {
+        by = who;
+        moved = m;
+    }
+
+    String tracker() {
+        return by;
+    }
+
+    /** Does something to the text itself, whether or not changes are being tracked. */
+    void untracked(Runnable r) {
+        String was = by;
+        by = null;
+        try {
+            r.run();
+        } finally {
+            by = was;
+        }
+    }
+
+    private Change now(boolean added) {
+        return new Change(added, by, java.time.Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MINUTES).toString());
+    }
+
+    private void end(Element para, Change c) {
+        if (java.util.Objects.equals(Look.endOf(para.getAttributes()), c)) return;
+        SimpleAttributeSet a = new SimpleAttributeSet(para.getAttributes());
+        if (c == null) a.removeAttribute(Look.END);
+        else a.addAttribute(Look.END, c);
+        setParagraphAttributes(para.getStartOffset(), 0, a, true);
+    }
+
+    /**
+     * Typing over a selection while changes are tracked: what was there stays, marked, and the new words come after it.
+     */
+    @Override
+    public void replace(int offs, int len, String text, AttributeSet a) throws BadLocationException {
+        if (by == null || len == 0) {
+            super.replace(offs, len, text, a);
+            return;
+        }
+        int before = getLength();
+        replacing = true;
+        try {
+            strike(offs, offs + len);
+        } finally {
+            replacing = false;
+        }
+        int kept = len - (before - getLength());
+        before = getLength();
+        if (text != null && !text.isEmpty()) insertString(offs + kept, text, a);
+        if (moved != null) moved.at(offs, kept, getLength() - before);
+    }
+
+    /** Marks text as taken out. Tracked additions really go: taking one out is the same as rejecting it. */
+    private void strike(int from, int to) throws BadLocationException {
+        Element root = getDefaultRootElement();
+        for (int i = root.getElementIndex(Math.max(from, to - 1)); i >= 0; i--) {
+            Element para = root.getElement(i);
+            int start = Math.max(from, para.getStartOffset());
+            int end = Math.min(to, para.getEndOffset());
+            if (end <= from) break;
+            if (isBlock(para)) {   // tables and page breaks aren't tracked
+                take(start, Math.min(end, getLength()) - start);
+                continue;
+            }
+            if (end == para.getEndOffset() && end <= getLength()) {
+                end--;
+                Change was = Look.endOf(para.getAttributes());
+                Element next = root.getElement(i + 1);
+                if (was != null && was.added() && next != null && !isBlock(next)) join(para, next);
+                else if (was == null && next != null && !isBlock(next)) end(para, now(false));
+            }
+            leaves(start, end, c -> c != null && !c.added() ? KEEP : c != null ? GO : now(false));
+        }
+    }
+
+    private static final Change KEEP = new Change(true, "keep", "");
+    private static final Change GO = new Change(true, "go", "");
+
+    /** Takes a paragraph's end out, so the next one joins it. */
+    private void join(Element para, Element next) throws BadLocationException {
+        Change end = Look.endOf(next.getAttributes());
+        boolean empty = para.getEndOffset() - para.getStartOffset() == 1;
+        AttributeSet look = new SimpleAttributeSet(next.getAttributes());
+        int at = para.getStartOffset();
+        take(para.getEndOffset() - 1, 1);
+        Element left = getParagraphElement(at);
+        if (empty) setParagraphAttributes(at, 0, look, true);   // the words that are left say what it looks like
+        else end(left, end);
+    }
+
+    /** Gives each stretch of characters the change {@code to} says: null for none, GO to take it out. */
+    private void leaves(int from, int to, java.util.function.UnaryOperator<Change> how) throws BadLocationException {
+        for (int pos = to; pos > from; ) {
+            Element leaf = getCharacterElement(pos - 1);
+            int s = Math.max(from, leaf.getStartOffset());
+            Change was = Look.changeOf(leaf.getAttributes());
+            Change now = how.apply(was);
+            if (now == GO) take(s, pos - s);
+            else if (now != KEEP && !java.util.Objects.equals(now, was)) {
+                SimpleAttributeSet a = new SimpleAttributeSet(leaf.getAttributes().copyAttributes());
+                a.removeAttribute(AttributeSet.ResolveAttribute);
+                if (now == null) a.removeAttribute(Look.CHANGE);
+                else a.addAttribute(Look.CHANGE, now);
+                setCharacterAttributes(s, pos - s, a, true);
+            }
+            pos = s;
+        }
+    }
+
+    /** Decides the tracked changes between two places: accepts or rejects them. */
+    void settle(int from, int to, boolean accept) throws BadLocationException {
+        Element root = getDefaultRootElement();
+        for (int i = root.getElementIndex(Math.max(from, to - 1)); i >= 0; i--) {
+            Element para = root.getElement(i);
+            int start = Math.max(from, para.getStartOffset());
+            int end = Math.min(to, para.getEndOffset());
+            if (end <= from) break;
+            if (blockOf(para) instanceof Blocks.Table t) t.settle(accept);
+            if (isBlock(para)) continue;
+            if (end == para.getEndOffset()) {
+                end--;
+                Change was = Look.endOf(para.getAttributes());
+                Element next = root.getElement(i + 1);
+                if (was != null && was.goes(accept) && next != null && !isBlock(next)) join(para, next);
+                else end(para, null);
+            }
+            leaves(start, end, c -> c == null ? KEEP : c.goes(accept) ? GO : null);
+        }
+    }
+
+    /** The text, with anything that was taken out (and is only still there to be decided on) blanked. */
+    String standing() throws BadLocationException {
+        StringBuilder sb = new StringBuilder(getText(0, getLength()));
+        for (Found f : changes()) {
+            if (f.table() != null || f.change().added()) continue;
+            for (int i = f.from(); i < Math.min(f.to(), sb.length()); i++) if (sb.charAt(i) != '\n') sb.setCharAt(i, '\uFFFC');
+        }
+        return sb.toString();
+    }
+
+    /** A tracked change: where it is, or the cell it's in. */
+    record Found(int from, int to, Change change, Blocks.Table table, int row, int col) {
+    }
+
+    /** Every tracked change in order. Neighbouring ones of the same kind by the same person are one. */
+    List<Found> changes() {
+        List<Found> out = new ArrayList<>();
+        Element root = getDefaultRootElement();
+        for (int i = 0; i < root.getElementCount(); i++) {
+            Element para = root.getElement(i);
+            if (blockOf(para) instanceof Blocks.Table t) t.changes(para.getStartOffset(), out);
+            if (isBlock(para)) continue;
+            for (int j = 0; j < para.getElementCount(); j++) {
+                Element leaf = para.getElement(j);
+                int end = Math.min(leaf.getEndOffset(), para.getEndOffset() - 1);
+                if (end > leaf.getStartOffset()) found(out, leaf.getStartOffset(), end, Look.changeOf(leaf.getAttributes()));
+            }
+            found(out, para.getEndOffset() - 1, para.getEndOffset(), Look.endOf(para.getAttributes()));
+        }
+        return out;
+    }
+
+    private static void found(List<Found> out, int from, int to, Change c) {
+        if (c == null) return;
+        Found last = out.isEmpty() ? null : out.getLast();
+        if (last != null && last.table() == null && last.to() == from && last.change().like(c)) out.set(out.size() - 1, new Found(last.from(), to, last.change(), null, 0, 0));
+        else out.add(new Found(from, to, c, null, 0, 0));
+    }
+
+    private void take(int offs, int len) throws BadLocationException {
         super.remove(offs, len);
         Element para = getParagraphElement(Math.min(offs, getLength()));
         if (isBlock(para) && para.getEndOffset() - para.getStartOffset() > 2) {

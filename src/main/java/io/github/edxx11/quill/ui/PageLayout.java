@@ -120,7 +120,9 @@ public final class PageLayout {
         }
     }
 
-    private PageLayout(Doc doc) {
+    /** Printed pages and PDFs show the text with its tracked changes accepted. */
+    private PageLayout(Doc marked) {
+        Doc doc = marked.settled(true);
         this.doc = doc;
         Doc.Meta meta = doc.meta();
         pageW = px(meta.widthTwips());

@@ -96,8 +96,9 @@ public record Doc(Meta meta, List<Block> body) {
      *
      * @param marginTwips the left margin (and the others, unless {@code page} says otherwise), in twentieths of a
      *                    point (1440 = one inch)
+     * @param tracking    whether what's typed and deleted is kept as tracked changes
      */
-    public record Meta(String title, String author, PageSize pageSize, int marginTwips, Page page) {
+    public record Meta(String title, String author, PageSize pageSize, int marginTwips, Page page, boolean tracking) {
         public static final Meta DEFAULT = new Meta("", "", PageSize.A4, 1440);
 
         public Meta {
@@ -113,16 +114,24 @@ public record Doc(Meta meta, List<Block> body) {
             }
         }
 
+        public Meta(String title, String author, PageSize pageSize, int marginTwips, Page page) {
+            this(title, author, pageSize, marginTwips, page, false);
+        }
+
         public Meta(String title, String author, PageSize pageSize, int marginTwips) {
             this(title, author, pageSize, marginTwips, Page.DEFAULT);
         }
 
         public Meta withTitle(String t) {
-            return new Meta(t, author, pageSize, marginTwips, page);
+            return new Meta(t, author, pageSize, marginTwips, page, tracking);
         }
 
         public Meta withPage(Page p) {
-            return new Meta(title, author, pageSize, marginTwips, p);
+            return new Meta(title, author, pageSize, marginTwips, p, tracking);
+        }
+
+        public Meta withTracking(boolean on) {
+            return new Meta(title, author, pageSize, marginTwips, page, on);
         }
 
         public int widthTwips() {
@@ -195,6 +204,80 @@ public record Doc(Meta meta, List<Block> body) {
             }
         }
         return sb.toString();
+    }
+
+    /** Whether any changes are waiting for a decision. */
+    public boolean changed() {
+        for (Block.Para p : paragraphs()) {
+            if (p.end() != null) return true;
+            for (Run r : p.runs()) if (r.change() != null) return true;
+        }
+        return false;
+    }
+
+    /** The tracked changes, in order. Neighbouring ones of the same kind by the same person count as one. */
+    public List<Change> changes() {
+        List<Change> out = new ArrayList<>();
+        Change last = null;
+        for (Block b : body) {
+            if (b instanceof Block.Para p) {
+                last = count(List.of(p), last, out);
+                continue;
+            }
+            if (b instanceof Block.Table t) for (var row : t.rows()) for (var cell : row) count(cell, null, out);
+            last = null;
+        }
+        return out;
+    }
+
+    private static Change count(List<Block.Para> paras, Change last, List<Change> out) {
+        for (Block.Para p : paras) {
+            for (Run r : p.runs()) {
+                if (r.change() != null && !r.change().like(last)) out.add(r.change());
+                last = r.change();
+            }
+            if (p.end() != null && !p.end().like(last)) out.add(p.end());
+            last = p.end();
+        }
+        return last;
+    }
+
+    /** The document with every tracked change decided: all accepted, or all rejected. */
+    public Doc settled(boolean accept) {
+        return changed() ? new Doc(meta, settle(body, accept)) : this;
+    }
+
+    /** These blocks with their tracked changes decided. Where a paragraph's end goes, the next one joins on. */
+    public static List<Block> settle(List<? extends Block> in, boolean accept) {
+        List<Block> out = new ArrayList<>();
+        Block.Para open = null;   // a paragraph whose end went
+        for (Block b : in) {
+            if (!(b instanceof Block.Para p)) {
+                if (open != null && !open.runs().isEmpty()) out.add(open);
+                open = null;
+                out.add(b instanceof Block.Table t && new Doc(null, List.of(t)).changed() ? settle(t, accept) : b);
+                continue;
+            }
+            List<Run> runs = new ArrayList<>();
+            if (open != null) runs.addAll(open.runs());
+            for (Run r : p.runs()) if (r.change() == null || !r.change().goes(accept)) runs.add(r.withChange(null));
+            // the words that were there first say what the paragraph looks like
+            Block.Para made = (open != null && !open.runs().isEmpty() ? open : p).with(runs, null);
+            open = p.end() != null && p.end().goes(accept) ? made : null;
+            if (open == null) out.add(made);
+        }
+        if (open != null && (!open.runs().isEmpty() || out.isEmpty())) out.add(open);
+        return out;
+    }
+
+    private static Block.Table settle(Block.Table t, boolean accept) {
+        List<List<List<Block.Para>>> rows = new ArrayList<>();
+        for (var row : t.rows()) {
+            List<List<Block.Para>> cells = new ArrayList<>();
+            for (var cell : row) cells.add(settle(cell, accept).stream().map(b -> (Block.Para) b).toList());
+            rows.add(cells);
+        }
+        return new Block.Table(rows, t.header(), t.widths(), t.fills(), t.merges());
     }
 
     /** Words in the document, counting table cells. */

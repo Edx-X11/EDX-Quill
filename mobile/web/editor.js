@@ -122,7 +122,7 @@ export class Editor {
     this.tidy();
   }
   insertText(s) { const r = this.range(), t = document.createTextNode(s); r.insertNode(t); getSelection().collapse(t, s.length); }
-  full(b) { for (const e of [...b.querySelectorAll("b,i,u,s,sup,sub,span:not([data-x]):not(.fn):not(.cm),a,font")]) if (!e.childNodes.length && !e.dataset.cs) e.remove(); if (!b.textContent.replace(/\u200b/g, "") && !b.querySelector("img,br,.x,.fn,.cm,.pb")) b.append(el("br")); }
+  full(b) { for (const e of [...b.querySelectorAll("b,i,u,s,sup,sub,span:not([data-x]):not(.fn):not(.cm),a,font")]) if (!e.childNodes.length && !e.dataset.cs) e.remove(); if (!b.textContent.replace(/\u200b/g, "") && !b.querySelector("img,br,.x,.fn,.cm,.pb,.end")) b.append(el("br")); }
   /** Puts right anything a browser left that isn't a paragraph, and makes sure there's somewhere to type. */
   tidy() {
     const boxes = [this.page, ...this.page.querySelectorAll("td,div.w")];

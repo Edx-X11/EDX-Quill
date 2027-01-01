@@ -1,6 +1,7 @@
 package io.github.edxx11.quill.ui;
 
 import io.github.edxx11.quill.model.Align;
+import io.github.edxx11.quill.model.Change;
 import io.github.edxx11.quill.model.Comment;
 import io.github.edxx11.quill.model.Mark;
 import io.github.edxx11.quill.model.ParaFormat;
@@ -28,6 +29,9 @@ public final class Look {
     public static final Object COLOR = new Key("quill.color");
     public static final Object HIGHLIGHT = new Key("quill.highlight");
     public static final Object COMMENT = new Key("quill.comment");
+    /** A tracked change, on characters, and on a paragraph for its end. */
+    public static final Object CHANGE = new Key("quill.change");
+    public static final Object END = new Key("quill.end");
     public static final Object CODE = new Key("quill.code");
     public static final Object LINK = new Key("quill.link");
     /** A font family and a size in points chosen by hand (sizes are kept in points and drawn at the zoom). */
@@ -249,6 +253,20 @@ public final class Look {
 
     public static Comment commentOf(AttributeSet a) {
         return a != null && a.isDefined(COMMENT) && a.getAttribute(COMMENT) instanceof Comment c ? c : null;
+    }
+
+    public static Change changeOf(AttributeSet a) {
+        return a != null && a.isDefined(CHANGE) && a.getAttribute(CHANGE) instanceof Change c ? c : null;
+    }
+
+    public static Change endOf(AttributeSet a) {
+        return a != null && a.isDefined(END) && a.getAttribute(END) instanceof Change c ? c : null;
+    }
+
+    /** Green for what was added, red for what was taken out, as it can be read on this paper. */
+    static Color changeColor(Change c, Theme.Paper paper) {
+        boolean pale = light(paper.page) > 0.5;
+        return c.added() ? new Color(pale ? 0x1D7A47 : 0x8FD6A5) : new Color(pale ? 0xB02E2E : 0xFF9A9A);
     }
 
     public static void script(MutableAttributeSet a, Mark which) {

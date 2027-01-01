@@ -182,7 +182,7 @@ public final class FindBar extends JPanel {
         }
         String text;
         try {
-            text = editor.getDocument().getText(0, editor.getDocument().getLength());
+            text = editor.quillDocument().standing();
         } catch (BadLocationException e) {
             return;
         }

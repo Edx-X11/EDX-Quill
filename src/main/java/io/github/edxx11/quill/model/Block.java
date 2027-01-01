@@ -11,14 +11,19 @@ public sealed interface Block permits Block.Para, Block.Table, Block.PageBreak, 
      *
      * @param level  list nesting, 0 for the outermost (used only by list styles)
      * @param format spacing and indents chosen by hand
+     * @param end    how the end of the paragraph was added or taken out while changes were tracked, or null
      */
-    record Para(Style style, Align align, int level, List<Run> runs, ParaFormat format) implements Block {
+    record Para(Style style, Align align, int level, List<Run> runs, ParaFormat format, Change end) implements Block {
         public Para {
             style = style == null ? Style.NORMAL : style;
             align = align == null ? Align.LEFT : align;
             level = Math.max(0, Math.min(8, level));
             runs = merge(runs, style);
             format = format == null ? ParaFormat.DEFAULT : style == Style.CHECKLIST ? format : format.withChecked(false);
+        }
+
+        public Para(Style style, Align align, int level, List<Run> runs, ParaFormat format) {
+            this(style, align, level, runs, format, null);
         }
 
         public Para(Style style, Align align, int level, List<Run> runs) {
@@ -41,7 +46,11 @@ public sealed interface Block permits Block.Para, Block.Table, Block.PageBreak, 
         }
 
         public Para withStyle(Style s) {
-            return new Para(s, align, level, runs, format);
+            return new Para(s, align, level, runs, format, end);
+        }
+
+        public Para with(List<Run> r, Change e) {
+            return new Para(style, align, level, r, format, e);
         }
 
         /** Joins neighbouring runs with the same formatting and drops empty ones. */

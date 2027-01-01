@@ -47,9 +47,9 @@ EDX Quill looks at what's inside a file, not just its name, so a `.doc` that is 
 | Paper size, direction and margins | ✓ | ✓ | | | ✓ | ✓ | | |
 | Header and footer | ✓ | ✓ | | | ✓ | ✓ | | |
 
-**Not kept yet:** tracked changes (the document opens as it would look with changes accepted), columns, text boxes (their words are kept), charts, equations, and tables inside tables. Merged table cells are kept in Word, OpenDocument, JSON, web page and PDF files. Endnotes become footnotes. A different header on the first page, or in each section, becomes one header for the whole document. Pictures in formats EDX Quill can't draw (EMF, WMF, SVG) show as a labelled box and are saved again untouched. Footnotes inside table cells are kept in the file but don't print at the foot of the page.
+**Not kept yet:** columns, text boxes (their words are kept), charts, equations, and tables inside tables. Merged table cells are kept in Word, OpenDocument, JSON, web page and PDF files. Endnotes become footnotes. A different header on the first page, or in each section, becomes one header for the whole document. Pictures in formats EDX Quill can't draw (EMF, WMF, SVG) show as a labelled box and are saved again untouched. Footnotes inside table cells are kept in the file but don't print at the foot of the page.
 
-Old `.doc` files open with their tracked changes accepted (phones show them as changes). The words in their text boxes come across as ordinary paragraphs; drawings don't.
+Tracked changes are kept in Word, OpenDocument and JSON files, and read from old `.doc` files. Everything else gets the text with them accepted. The words in a `.doc` file's text boxes come across as ordinary paragraphs; drawings don't.
 
 Saving to `.txt` warns you first if the document has formatting that plain text can't hold.
 

@@ -3,6 +3,7 @@ package io.github.edxx11.quill.io;
 import io.github.edxx11.quill.model.Align;
 import io.github.edxx11.quill.model.Block;
 import io.github.edxx11.quill.model.Break;
+import io.github.edxx11.quill.model.Change;
 import io.github.edxx11.quill.model.Comment;
 import io.github.edxx11.quill.model.Doc;
 import io.github.edxx11.quill.model.Mark;
@@ -18,6 +19,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.LinkedHashMap;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -61,7 +63,7 @@ public final class OdtWriter {
 
     private void writePackage(OutputStream out) throws IOException {
         StringBuilder body = new StringBuilder();
-        blocks(body, doc.body());
+        blocks(body, joined(doc.body()));
         try (ZipOutputStream zip = new ZipOutputStream(out)) {
             // the type comes first and uncompressed, so a file's kind shows in its first bytes
             byte[] type = "application/vnd.oasis.opendocument.text".getBytes(StandardCharsets.US_ASCII);
@@ -123,6 +125,98 @@ public final class OdtWriter {
     }
 
     // ------------------------------------------------------------------------------------------- body
+
+    // OpenDocument keeps what was taken out apart from the text, with a mark where it was. When the end of a paragraph was
+    // taken out, the text has the two paragraphs as one already: so they're joined here, around a stand-in for the gap.
+
+    private final StringBuilder regions = new StringBuilder();
+    private int changes;
+    /** What each stand-in stands for: the words taken out, line by line. */
+    private final Map<Run, List<List<Run>>> gaps = new java.util.IdentityHashMap<>();
+    /** The insertion that's open where the writing has got to, which can run on over paragraphs. */
+    private Change adding;
+
+    private String tracked() {
+        return regions.isEmpty() && !doc.meta().tracking() ? "" : "<text:tracked-changes text:track-changes=\"" + doc.meta().tracking() + "\">" + regions + "</text:tracked-changes>\n";
+    }
+
+    private List<Block> joined(List<? extends Block> in) {
+        List<Block> out = new ArrayList<>();
+        for (Block b : in) {
+            if (b instanceof Block.Para p && !out.isEmpty() && out.getLast() instanceof Block.Para before && before.end() != null && !before.end().added()) {
+                out.removeLast();
+                List<Run> runs = new ArrayList<>(before.runs());
+                List<Run> next = new ArrayList<>(p.runs());
+                List<List<Run>> lines = new ArrayList<>();
+                List<Run> line = new ArrayList<>();
+                while (!runs.isEmpty() && gone(runs.getLast())) line.addFirst(runs.removeLast());
+                for (Run r : line) {
+                    if (!gaps.containsKey(r)) {
+                        if (lines.isEmpty()) lines.add(new ArrayList<>());
+                        lines.getLast().add(r);
+                        continue;
+                    }
+                    List<List<Run>> g = gaps.get(r);   // three paragraphs or more run together
+                    if (lines.isEmpty()) lines.add(new ArrayList<>());
+                    lines.getLast().addAll(g.getFirst());
+                    for (List<Run> l : g.subList(1, g.size())) lines.add(new ArrayList<>(l));
+                }
+                if (lines.isEmpty()) lines.add(new ArrayList<>());
+                lines.add(new ArrayList<>());
+                while (!next.isEmpty() && gone(next.getFirst())) lines.getLast().add(next.removeFirst());
+                Run gap = Run.of(Break.LINE).withChange(before.end());
+                gaps.put(gap, lines);
+                runs.add(gap);
+                runs.addAll(next);
+                out.add(before.with(runs, p.end()));
+            } else {
+                out.add(b);
+            }
+        }
+        // a change to the last paragraph's end, or to one before a table, has nothing after it to close at
+        for (int i = 0; i < out.size(); i++) {
+            if (out.get(i) instanceof Block.Para p && p.end() != null && !(i + 1 < out.size() && out.get(i + 1) instanceof Block.Para)) out.set(i, p.with(p.runs(), null));
+        }
+        return out;
+    }
+
+    private static boolean gone(Run r) {
+        return r.change() != null && !r.change().added();
+    }
+
+    private String region(Change c, String content) {
+        String id = "ct" + ++changes;
+        String kind = c.added() ? "text:insertion" : "text:deletion";
+        String when = c.when().isEmpty() ? "1970-01-01T00:00:00" : c.when().replaceFirst("(T\\d\\d:\\d\\d:\\d\\d).*$", "$1").replaceFirst("(T\\d\\d:\\d\\d)Z$", "$1:00");
+        regions.append("<text:changed-region xml:id=\"").append(id).append("\" text:id=\"").append(id).append("\"><").append(kind).append("><office:change-info><dc:creator>")
+                .append(t(c.by())).append("</dc:creator><dc:date>").append(t(when)).append("</dc:date></office:change-info>").append(content).append("</").append(kind).append("></text:changed-region>");
+        return id;
+    }
+
+    /** Opens or closes an insertion, so that {@code c} is what's being written. */
+    private void turn(StringBuilder b, Change c) {
+        if (c != null && !c.added()) c = null;
+        if (Objects.equals(c, adding)) return;
+        if (adding != null) b.append("<text:change-end text:change-id=\"ct").append(openId).append("\"/>");
+        adding = c;
+        if (c != null) {
+            region(c, "");
+            openId = changes;
+            b.append("<text:change-start text:change-id=\"ct").append(openId).append("\"/>");
+        }
+    }
+
+    private int openId;
+
+    private void takenOut(StringBuilder b, Change c, List<List<Run>> lines) {
+        StringBuilder text = new StringBuilder();
+        for (List<Run> line : lines) {
+            text.append("<text:p text:style-name=\"Standard\">");
+            for (Run r : line) run(text, r);
+            text.append("</text:p>");
+        }
+        b.append("<text:change text:change-id=\"").append(region(c, text.toString())).append("\"/>");
+    }
 
     private void blocks(StringBuilder b, List<Block> body) {
         for (int i = 0; i < body.size(); ) {
@@ -219,8 +313,12 @@ public final class OdtWriter {
                     b.append("</office:annotation>");
                 }
             }
-            run(b, r);
+            turn(b, r.change());
+            if (!gone(r)) run(b, r);
+            else takenOut(b, r.change(), gaps.getOrDefault(r, List.of(List.of(r))));
         }
+        if (adding != null && !adding.equals(p.end())) turn(b, null);
+        if (p.end() != null && p.end().added()) turn(b, p.end());   // closed where the next paragraph starts
         if (open != null) b.append("<office:annotation-end office:name=\"c").append(comments).append("\"/>");
         b.append(head ? "</text:h>\n" : "</text:p>\n");
     }
@@ -304,7 +402,7 @@ public final class OdtWriter {
                 b.append(" office:value-type=\"string\">");
                 List<Block.Para> cell = c < t.rows().get(r).size() ? t.rows().get(r).get(c) : List.of(Block.Para.of(""));
                 inCell = true;
-                blocks(b, List.copyOf(cell));
+                blocks(b, joined(cell));
                 inCell = false;
                 b.append("</table:table-cell>");
             }
@@ -348,7 +446,7 @@ public final class OdtWriter {
         cellStyles.forEach((k, n) -> b.append("<style:style style:name=\"").append(n).append("\" style:family=\"table-cell\"><style:table-cell-properties fo:padding=\"3pt\" fo:border=\"0.5pt solid #8c7480\"")
                 .append(k).append("/></style:style>\n"));
         b.append("<style:style style:name=\"QuillTable\" style:family=\"table\"><style:table-properties style:width=\"").append(pt(contentPoints())).append("\" table:align=\"left\"/></style:style>\n");
-        return b.append("</office:automatic-styles><office:body><office:text>\n").append(body).append("</office:text></office:body></office:document-content>\n").toString();
+        return b.append("</office:automatic-styles><office:body><office:text>\n").append(tracked()).append(body).append("</office:text></office:body></office:document-content>\n").toString();
     }
 
     private static String style(String name, String parent, String next, String para, String text) {

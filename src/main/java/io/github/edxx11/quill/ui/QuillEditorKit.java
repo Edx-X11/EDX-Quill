@@ -1,5 +1,6 @@
 package io.github.edxx11.quill.ui;
 
+import io.github.edxx11.quill.model.Change;
 import io.github.edxx11.quill.model.Style;
 
 import javax.swing.text.AbstractDocument;
@@ -38,7 +39,7 @@ public final class QuillEditorKit extends StyledEditorKit {
             case AbstractDocument.ParagraphElementName -> new QuillParagraphView(elem);
             case AbstractDocument.SectionElementName -> new BoxView(elem, View.Y_AXIS);
             case StyleConstants.ComponentElementName -> new ComponentView(elem);
-            case StyleConstants.IconElementName -> Inlines.of(elem.getAttributes()) instanceof io.github.edxx11.quill.model.Break ? new BreakView(elem) : new IconView(elem);
+            case StyleConstants.IconElementName -> Inlines.of(elem.getAttributes()) instanceof io.github.edxx11.quill.model.Break ? new BreakView(elem) : new ObjectView(elem);
             default -> new QuillLabelView(elem);
         };
     }
@@ -52,6 +53,7 @@ public final class QuillEditorKit extends StyledEditorKit {
     protected void createInputAttributes(Element element, javax.swing.text.MutableAttributeSet set) {
         super.createInputAttributes(element, set);
         set.removeAttribute(Look.COMMENT);
+        set.removeAttribute(Look.CHANGE);
         if (set.isDefined(Look.LINK)) Look.link(set, null, Theme.Paper.NIGHT);
     }
 
@@ -112,6 +114,24 @@ public final class QuillEditorKit extends StyledEditorKit {
             }
         }
         return sb.toString();
+    }
+
+    /** A picture or footnote: one that was added or taken out has a line round it. */
+    static final class ObjectView extends IconView {
+        ObjectView(Element elem) {
+            super(elem);
+        }
+
+        @Override
+        public void paint(Graphics g, Shape a) {
+            super.paint(g, a);
+            Change c = Look.changeOf(getElement().getAttributes());
+            if (c == null || !(getDocument() instanceof QuillDocument doc)) return;
+            Rectangle r = a.getBounds();
+            g.setColor(Look.changeColor(c, doc.paper()));
+            g.drawRect(r.x, r.y, r.width - 1, r.height - 1);
+            if (!c.added()) g.drawLine(r.x, r.y + r.height / 2, r.x + r.width - 1, r.y + r.height / 2);
+        }
     }
 
     /** A line break: as tall as the text around it, next to no width, and nothing fits on the line after it. */
@@ -179,6 +199,28 @@ public final class QuillEditorKit extends StyledEditorKit {
             Font f = super.getFont();
             // Swing only takes two pixels off raised text; Word sets it at about two thirds
             return isSuperscript() || isSubscript() ? f.deriveFont((f.getSize2D() + 2) * 0.67f) : f;
+        }
+
+        private Change change() {
+            return Look.changeOf(getElement().getAttributes());
+        }
+
+        @Override
+        public java.awt.Color getForeground() {
+            Change c = change();
+            return c != null && getDocument() instanceof QuillDocument doc ? Look.changeColor(c, doc.paper()) : super.getForeground();
+        }
+
+        @Override
+        public boolean isUnderline() {
+            Change c = change();
+            return c != null && c.added() || super.isUnderline();
+        }
+
+        @Override
+        public boolean isStrikeThrough() {
+            Change c = change();
+            return c != null && !c.added() || super.isStrikeThrough();
         }
 
         @Override
@@ -282,6 +324,23 @@ public final class QuillEditorKit extends StyledEditorKit {
             }
             g2.dispose();
             super.paint(g, allocation);
+            Change end = Look.endOf(a);
+            if (end != null) {   // a paragraph's end that was added or taken out shows as the sign for one
+                try {
+                    Rectangle at = modelToView(getEndOffset() - 1, allocation, javax.swing.text.Position.Bias.Forward).getBounds();
+                    Graphics2D ge = (Graphics2D) g.create();
+                    ge.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+                    ge.setFont(new Font(Theme.BODY_FONT, Font.PLAIN, Math.round(Look.px(Look.BASE_SIZE, zoom))));
+                    ge.setColor(Look.changeColor(end, paper));
+                    FontMetrics fm = ge.getFontMetrics();
+                    int y = at.y + Math.min(at.height, fm.getHeight()) - fm.getDescent();
+                    ge.drawString("\u00B6", at.x + 2, y);
+                    if (!end.added()) ge.drawLine(at.x + 1, y - fm.getAscent() / 3, at.x + 3 + fm.charWidth('\u00B6'), y - fm.getAscent() / 3);
+                    ge.dispose();
+                } catch (javax.swing.text.BadLocationException e) {
+                    // not laid out yet
+                }
+            }
             if (style == Style.CHECKLIST) {
                 Graphics2D gc = (Graphics2D) g.create();
                 gc.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);

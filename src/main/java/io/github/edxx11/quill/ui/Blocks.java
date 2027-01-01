@@ -517,6 +517,26 @@ public final class Blocks {
             onChange.run();
         }
 
+        /** Accepts or rejects every tracked change in the cells. */
+        void settle(boolean accept) {
+            stopEditing();
+            Block.Table now = snapshot();
+            Block.Table then = (Block.Table) new Doc(null, List.of(now)).settled(accept).body().getFirst();
+            if (then.equals(now)) return;
+            put(then);
+            changed();
+        }
+
+        /** Adds the cells with tracked changes in them, one for each. */
+        void changes(int at, List<QuillDocument.Found> out) {
+            for (int r = 0; r < model.getRowCount(); r++) {
+                for (int c = 0; c < model.getColumnCount(); c++) {
+                    List<io.github.edxx11.quill.model.Change> l = new Doc(null, new ArrayList<>(cell(r, c))).changes();
+                    if (!l.isEmpty()) out.add(new QuillDocument.Found(at, at + 1, l.getFirst(), this, r, c));
+                }
+            }
+        }
+
         private Component host() {
             return SwingUtilities.getAncestorOfClass(EditorPane.class, this);
         }
@@ -840,6 +860,23 @@ public final class Blocks {
         // ------------------------------------------------------------------------ formatting cells
 
         /** The editor in the cell being typed in, or null. */
+        int editingRow() {
+            return grid.getEditingRow();
+        }
+
+        int editingColumn() {
+            return grid.getEditingColumn();
+        }
+
+        /** Where the table is in the text, or -1. */
+        int place() {
+            if (host() instanceof EditorPane page) {
+                var root = page.getDocument().getDefaultRootElement();
+                for (int i = 0; i < root.getElementCount(); i++) if (QuillDocument.blockOf(root.getElement(i)) == this) return root.getElement(i).getStartOffset();
+            }
+            return -1;
+        }
+
         EditorPane editing() {
             return grid.isEditing() ? typing : null;
         }
@@ -1033,6 +1070,7 @@ public final class Blocks {
             @Override
             public Component getTableCellEditorComponent(JTable t, Object value, boolean selected, int r, int c) {
                 load(typing, r, c);
+                typing.track(host() instanceof EditorPane page ? page.quillDocument().tracker() : null);
                 return typing;
             }
 

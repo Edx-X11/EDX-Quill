@@ -4,7 +4,6 @@ Ideas for EDX Quill, roughly in order. None are promised; [open an issue](https:
 
 ## Next
 
-- **Tracked changes** on a computer: accepting and rejecting them one at a time (phones can already), and tracking your own.
 - **Saving to Google Docs** directly (today: save a `.docx` to your Google Drive folder, and Google Docs opens it).
 - **Signed installers**, so Windows and macOS stop asking before the first start.
 

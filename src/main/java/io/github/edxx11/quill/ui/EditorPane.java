@@ -6,6 +6,7 @@ import io.github.edxx11.quill.io.HtmlReader;
 import io.github.edxx11.quill.io.Pictures;
 import io.github.edxx11.quill.io.WebExport;
 import io.github.edxx11.quill.model.Block;
+import io.github.edxx11.quill.model.Change;
 import io.github.edxx11.quill.model.Comment;
 import io.github.edxx11.quill.model.Doc;
 import io.github.edxx11.quill.model.Inline;
@@ -168,6 +169,9 @@ public final class EditorPane extends JTextPane {
         for (int p = Math.max(0, at - 1); p <= at; p++) {
             if (inline(p) instanceof Note n) return tip("Footnote: " + n.text(), "Double-click to edit");
         }
+        for (QuillDocument.Found f : changed() ? doc.changes() : List.<QuillDocument.Found>of()) {
+            if (f.table() == null && at >= f.from() && at < f.to()) return tip(describe(f.change()), "Right-click to accept or reject it");
+        }
         Comment c = at >= 0 && at < doc.getLength() ? Look.commentOf(doc.getCharacterElement(at).getAttributes()) : null;
         if (c != null) return tip((c.author().isEmpty() ? "" : c.author() + ": ") + c.text(), "Comment");
         String url = linkAt(e.getPoint());
@@ -197,7 +201,7 @@ public final class EditorPane extends JTextPane {
     public void load(Doc d) {
         silent = true;
         try {
-            doc.load(d);
+            doc.untracked(() -> doc.load(d));
         } finally {
             silent = false;
         }
@@ -583,21 +587,102 @@ public final class EditorPane extends JTextPane {
             String now = doc.getText(start, end - start);
             String then = how.apply(now);
             if (then.length() != now.length()) return;   // a few letters change length (ß): leave them all alone
-            int pos = start;
-            while (pos < end) {
-                Element leaf = doc.getCharacterElement(pos);
-                int e = Math.min(end, leaf.getEndOffset());
-                String part = then.substring(pos - start, e - start);
-                if (!part.equals(now.substring(pos - start, e - start)) && Inlines.of(leaf.getAttributes()) == null) {
+            for (int pos = end; pos > start; ) {   // from the end, so that what's still to do stays where it is
+                Element leaf = doc.getCharacterElement(pos - 1);
+                int from = Math.max(start, leaf.getStartOffset());
+                String part = then.substring(from - start, pos - start);
+                Change c = Look.changeOf(leaf.getAttributes());
+                if (!part.equals(now.substring(from - start, pos - start)) && Inlines.of(leaf.getAttributes()) == null && (c == null || c.added())) {
                     AttributeSet a = leaf.getAttributes().copyAttributes();
-                    doc.insertString(e, part, a);
-                    doc.remove(pos, e - pos);
+                    doc.insertString(pos, part, a);
+                    doc.remove(from, pos - from);
                 }
-                pos = e;
+                pos = from;
             }
             select(s, end);
         } catch (BadLocationException e) {
             Toolkit.getDefaultToolkit().beep();
+        } finally {
+            endGroup();
+        }
+    }
+
+    // --------------------------------------------------------------------------------- tracked changes
+
+    /** Starts keeping what's typed and deleted as changes made by {@code who}; null stops. */
+    void track(String who) {
+        doc.track(who, this::struck);
+    }
+
+    /** Text taken out while changes are tracked is still there, so the caret has to step over it. */
+    private void struck(int from, int kept, int added) {
+        int dot = getCaret().getDot();
+        int mark = getCaret().getMark();
+        if (added > 0) setCaretPosition(Math.min(doc.getLength(), from + kept + added));
+        else if (dot != mark) {
+            if (Math.min(dot, mark) >= from && Math.max(dot, mark) <= from + kept) setCaretPosition(from);
+        } else if (kept > 0 && dot == from + kept) setCaretPosition(from);
+        else if (dot == from) setCaretPosition(Math.min(doc.getLength(), from + kept));
+    }
+
+    /** "Added by Ana, 1 Jan 2027, 13:30" */
+    static String describe(Change c) {
+        String when = "";
+        try {
+            if (!c.when().isEmpty()) {
+                // Word writes the clock on the wall there, whatever the Z says
+                when = ", " + java.time.LocalDateTime.parse(c.when().substring(0, 16)).format(java.time.format.DateTimeFormatter.ofLocalizedDateTime(java.time.format.FormatStyle.MEDIUM, java.time.format.FormatStyle.SHORT));
+            }
+        } catch (java.time.DateTimeException e) {
+            // no date, then
+        }
+        return (c.added() ? "Added" : "Deleted") + (c.by().isEmpty() ? "" : " by " + c.by()) + when;
+    }
+
+    /** Whether there may be any changes: quick, for asking often. */
+    private boolean changed() {
+        return doc.tracker() != null || !doc.changes().isEmpty();
+    }
+
+    /** The change at the caret or in the selection, or null. */
+    QuillDocument.Found changeHere() {
+        int s = getSelectionStart();
+        int e = getSelectionEnd();
+        QuillDocument.Found near = null;
+        for (QuillDocument.Found f : doc.changes()) {
+            if (f.table() != null) continue;
+            if (s < e ? f.from() < e && f.to() > s : s >= f.from() && s < f.to()) return f;
+            if (s == e && f.to() == s) near = f;   // just after it will do
+        }
+        return near;
+    }
+
+    /** Accepts or rejects the changes in the selection, or the one at the caret. False if there's none. */
+    boolean settleHere(boolean accept) {
+        int s = getSelectionStart();
+        int e = getSelectionEnd();
+        QuillDocument.Found f = changeHere();
+        if (f == null) return false;
+        boolean several = f.from() < s || f.to() < e && doc.changes().stream().anyMatch(o -> o.table() == null && o.from() >= f.to() && o.from() < e);
+        settle(several ? s : f.from(), several ? e : f.to(), accept);
+        return true;
+    }
+
+    void settleAll(boolean accept) {
+        settle(0, doc.getLength() + 1, accept);
+    }
+
+    private void settle(int from, int to, boolean accept) {
+        beginGroup();
+        try {
+            doc.untracked(() -> {
+                try {
+                    doc.settle(from, to, accept);
+                } catch (BadLocationException e) {
+                    Toolkit.getDefaultToolkit().beep();
+                }
+            });
+            setCaretPosition(Math.min(from, doc.getLength()));
         } finally {
             endGroup();
         }
@@ -799,8 +884,12 @@ public final class EditorPane extends JTextPane {
 
     // ---------------------------------------------------------------------------------------- inserting
 
-    /** Inserts a table or page break as its own paragraph at the caret. */
+    /** Inserts a table or page break as its own paragraph at the caret. These aren't tracked. */
     public void insertBlock(Component block) {
+        doc.untracked(() -> putBlock(block));
+    }
+
+    private void putBlock(Component block) {
         beginGroup();
         try {
             int pos = getSelectionStart();
@@ -904,8 +993,9 @@ public final class EditorPane extends JTextPane {
     }
 
     /** Inserts document content (from paste or a template) at the caret, keeping its formatting. */
-    public void insertBlocks(List<Block> blocks) {
-        if (blocks.isEmpty()) return;
+    public void insertBlocks(List<Block> copied) {
+        if (copied.isEmpty()) return;
+        List<Block> blocks = Doc.settle(copied, true);   // what's copied comes without other people's changes
         beginGroup();
         try {
             int pos = getSelectionStart();

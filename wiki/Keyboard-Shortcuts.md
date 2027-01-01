@@ -31,6 +31,7 @@ On a Mac, use `Cmd` where this page says `Ctrl` (so `Cmd+S` saves and `Cmd+click
 | Picture | `Ctrl+Shift+I` |
 | Footnote | `Ctrl+Alt+F` |
 | Comment | `Ctrl+Alt+M` |
+| Track changes, on or off | `Ctrl+Shift+E` |
 | Next spelling mistake | `F7` |
 | Superscript / subscript | `Ctrl+.` / `Ctrl+,` |
 | Highlight | `Ctrl+Alt+H` |

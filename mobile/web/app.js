@@ -112,9 +112,9 @@ let marks = 0;
 /** One tracked change: who made it, what it was, and what to do with it. Then the next one. */
 function change(i) {
   const all = Docx.changes($("page")), c = all[i = Math.max(0, Math.min(i, all.length - 1))]; if (!c) { shut(); return; }
-  const e = c[0], d = e.dataset, on = d.at && !isNaN(new Date(d.at)) ? new Date(d.at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "", added = e.nodeName === "INS", words = c.map(x => x.textContent).join("");
-  const settle = take => () => { shut(); ed.edit(() => { const p = e.closest(BLOCKS); Docx.settleOne(c, take); if (p) { p.normalize(); ed.full(p); ed.caretEnd(p); } }); const left = Docx.changes($("page")).length; if (left) change(i < left ? i : 0); else toast("That was the last change."); };
-  open((added ? "Added" : "Deleted") + (d.by ? " by " + d.by : ""), [h("p", [all.length > 1 ? `${i + 1} of ${all.length}` : "", on].filter(Boolean).join(" · ")), h(added ? "ins.was" : "del.was", words.length > 300 ? words.slice(0, 300) + "…" : words.trim() ? words : "A picture, or something else without words"),
+  const e = c[0], d = e.dataset, on = d.at && !isNaN(new Date(d.at)) ? new Date(d.at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "", added = e.nodeName === "INS", words = c.map(x => x.textContent).join(""), only = c.every(x => x.classList.contains("end")) ? "The end of a paragraph" : "A picture, or something else without words";
+  const settle = take => () => { shut(); ed.edit(() => { const p = e.closest(BLOCKS); Docx.settleOne(c, take); if (p?.isConnected) { p.normalize(); ed.full(p); ed.caretEnd(p); } }); const left = Docx.changes($("page")).length; if (left) change(i < left ? i : 0); else toast("That was the last change."); };
+  open((added ? "Added" : "Deleted") + (d.by ? " by " + d.by : ""), [h("p", [all.length > 1 ? `${i + 1} of ${all.length}` : "", on].filter(Boolean).join(" · ")), h(added ? "ins.was" : "del.was", words.length > 300 ? words.slice(0, 300) + "…" : words.trim() ? words : only),
     h("div.row.end", all.length > 1 && h("button", { onclick: () => change((i + 1) % all.length) }, "Next"), h("button", { onclick: settle(false) }, "Reject"), h("button.main", { onclick: settle(true) }, "Accept"))], { onclose: () => c.forEach(x => x.classList.remove("on")) });
   c.forEach(x => x.classList.add("on")); e.scrollIntoView({ block: "center" });
 }

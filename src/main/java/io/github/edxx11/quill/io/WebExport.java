@@ -38,7 +38,8 @@ public final class WebExport {
 
     // ------------------------------------------------------------------------------------------ HTML
 
-    public static String html(Doc doc) {
+    public static String html(Doc marked) {
+        Doc doc = marked.settled(true);
         String title = doc.meta().title().isBlank() ? "Document" : doc.meta().title();
         StringBuilder b = new StringBuilder();
         b.append("""
@@ -85,7 +86,8 @@ public final class WebExport {
     }
 
     /** Just the content, for the clipboard. */
-    public static String fragment(Doc doc) {
+    public static String fragment(Doc marked) {
+        Doc doc = marked.settled(true);
         StringBuilder b = new StringBuilder("<html><body>\n");
         WebExport w = new WebExport(doc);
         w.blocks(b, doc.body());
@@ -293,7 +295,8 @@ public final class WebExport {
     // ------------------------------------------------------------------------------------------ Markdown
 
     /** GitHub-flavoured Markdown: what Markdown can't show (alignment, fonts, sizes, underline) is left out. */
-    public static String markdown(Doc doc) {
+    public static String markdown(Doc marked) {
+        Doc doc = marked.settled(true);
         StringBuilder b = new StringBuilder();
         List<Block> body = doc.body();
         int[] numbers = new int[9];

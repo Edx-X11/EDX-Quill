@@ -296,6 +296,8 @@ export class Docx {
     if (lk) { p.dataset.l = lk.l; p.dataset.v = lv; p.dataset.num = nid; if (lk.c) p.dataset.c = "1"; if (np === null) p.dataset.by = "style"; }
     if (on(kid(pr, "pageBreakBefore")) && kid(pr, "pageBreakBefore")) p.classList.add("newpage");
     this.inline(e, p);
+    const ends = [...kid(pr, "rPr")?.children || []].filter(c => /^(ins|del|moveFrom|moveTo)$/.test(c.localName)), end = ends.find(c => /^(del|moveFrom)$/.test(c.localName)) || ends[0]; // its end was added or taken out
+    if (end) { const t = document.createElement(/^(ins|moveTo)$/.test(end.localName) ? "ins" : "del"); t.className = "end"; t.contentEditable = "false"; t.dataset.by = val(end, "author") || ""; t.dataset.at = val(end, "date") || ""; p.append(t); }
     if (!p.firstChild || p.lastChild.nodeName === "BR") p.append(document.createElement("br"));
     return p;
   }
@@ -455,6 +457,8 @@ export class Docx {
     if (src) this.used.add(+e.dataset.i);
     if (!first) kid(pr, "sectPr")?.remove(); // the section ends where it ended, once
     kid(pr, "pPrChange")?.remove(); const mark = kid(pr, "rPr"); if (mark) for (const c of [...mark.children]) if (/^(ins|del|moveFrom|moveTo|rPrChange)$/.test(c.localName)) c.remove();
+    const sign = [...e.querySelectorAll(":scope > .end")].at(-1); // one in the middle is from a paragraph that has joined on since
+    if (sign && !sign.nextSibling) { let m = kid(pr, "rPr"); if (!m) { m = this.el("rPr"); this.put(pr, P_ORDER, "rPr", m); } const w = this.el(sign.nodeName.toLowerCase(), { id: 90000 + (this.rev = (this.rev || 0) + 1), author: clean(sign.dataset.by || "Unknown") }); if (sign.dataset.at) w.setAttributeNS(W, "w:date", sign.dataset.at); m.prepend(w); }
     const id = e.dataset.s && this.styles.has(e.dataset.s) ? e.dataset.s : this.normal;
     this.put(pr, P_ORDER, "pStyle", id === this.normal ? null : this.el("pStyle", { val: id }));
     const was = this.paraCss(old), css = {}; for (const k of ["text-align", "margin-top", "margin-bottom", "margin-left", "margin-right", "text-indent", "line-height"]) css[k] = e.style.getPropertyValue(k);
@@ -502,6 +506,7 @@ export class Docx {
     if (d.cs !== undefined) { to.append(this.el("commentRangeStart", { id: d.cs })); return; }
     if (d.pb !== undefined) { const r = this.el("r"); r.append(this.el("br", { type: "page" })); to.append(r); return; }
     const g = { ...f }, inner = to2 => { for (const c of n.childNodes) this.runs(c, to2, g); };
+    if (n.classList?.contains("end")) return;
     if (t === "INS" || t === "DEL") { const w = this.el(t.toLowerCase(), { id: 90000 + (this.rev = (this.rev || 0) + 1), author: clean(d.by || "Unknown") }); if (d.at) w.setAttributeNS(W, "w:date", d.at); if (t === "DEL") g.del = true; inner(w); if (w.children.length) to.append(w); return; }
     if (t === "A") {
       const h = n.getAttribute("href") || "", old = d.w !== undefined ? this.src[+d.w] : null; let a;
@@ -669,8 +674,14 @@ export class Docx {
     return out;
   }
   /** One change taken in, or taken back. */
-  static settleOne(pieces, take) { for (const e of pieces) if ((e.nodeName === "INS") === take) e.replaceWith(...e.childNodes); else e.remove(); }
-  static settle(page, take) { for (const e of [...page.querySelectorAll("ins,del")]) if ((e.nodeName === "INS") === take) e.replaceWith(...e.childNodes); else e.remove(); page.normalize(); }
+  static settleOne(pieces, take) {
+    for (const e of [...pieces].reverse()) {
+      const goes = (e.nodeName === "INS") !== take, p = e.parentNode; if (!goes) { e.replaceWith(...e.childNodes); continue; } const end = e.classList.contains("end") && !e.nextSibling; e.remove(); if (!end) continue;
+      const next = p.nextElementSibling; if (!next || !/^(P|H[1-6])$/.test(next.nodeName)) continue; // the next paragraph joins on
+      if (!p.textContent && !p.querySelector("img,.fn")) { p.remove(); continue; } if (p.lastChild.nodeName === "BR") p.lastChild.remove(); if (next.textContent || next.querySelector("img,.fn,.end")) p.append(...next.childNodes); next.remove();
+    }
+  }
+  static settle(page, take) { Docx.settleOne([...page.querySelectorAll("ins,del")], take); page.normalize(); }
   close() { for (const m of this.media.values()) URL.revokeObjectURL(m.url); }
 }
 

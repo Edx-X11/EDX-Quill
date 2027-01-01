@@ -219,6 +219,11 @@ public final class EditorWindow extends JFrame {
         if (sm != null) wrong = sm.at(at);
         else if (settings.spelling) for (SpellMarks other : marks) if (wrong == null && other.watches(e)) wrong = other.at(at);
         if (wrong != null) spellingItems(menu, e, wrong);
+        if (e.changeHere() != null) {
+            menu.add(new JMenuItem(actions.get("acceptChange")));
+            menu.add(new JMenuItem(actions.get("rejectChange")));
+            menu.addSeparator();
+        }
         if (e.inlineAt(Picture.class) >= 0) {
             menu.add(new JMenuItem(actions.get("picture")));
             menu.addSeparator();
@@ -359,11 +364,119 @@ public final class EditorWindow extends JFrame {
     private void comment() {
         EditorPane e = view();
         Comment now = e.currentComment();
-        if (settings.author.isEmpty()) settings.author = meta.author().isBlank() ? System.getProperty("user.name", "") : meta.author();
+        me();
         String s = Dialogs.words(this, now == null ? "Add a comment" : "Comment by " + (now.author().isEmpty() ? "someone" : now.author()),
                 "Shows in EDX Quill and Word when you point at the text. It doesn't print. Empty it to delete it.", now == null ? "" : now.text(), "Save comment");
         if (s == null || now == null && s.isEmpty()) return;
         e.setComment(s.isEmpty() ? null : new Comment(now == null ? settings.author : now.author(), s));
+    }
+
+    /** The name that goes on comments and tracked changes. */
+    private String me() {
+        if (settings.author.isEmpty()) settings.author = meta.author().isBlank() ? System.getProperty("user.name", "") : meta.author();
+        return settings.author;
+    }
+
+    // --------------------------------------------------------------------------------- tracked changes
+
+    private JCheckBoxMenuItem trackItem;
+
+    private void toggleTracking() {
+        meta = meta.withTracking(!meta.tracking());
+        applyTracking();
+        dirty = true;
+        updateTitle();
+        caretMoved(null);
+        note(meta.tracking() ? "Changes are tracked from now on, as " + me() : "Changes aren't tracked any more");
+    }
+
+    private void applyTracking() {
+        String who = meta.tracking() ? me() : null;
+        editor.track(who);
+        if (view() != editor) view().track(who);
+        if (trackItem != null) trackItem.setSelected(who != null);
+    }
+
+    /** Selects the next tracked change, in the text or in a table, going round to the start. */
+    private void nextChange() {
+        EditorPane v = view();
+        if (v != editor) {
+            for (QuillDocument.Found f : v.quillDocument().changes()) {
+                if (f.from() >= v.getSelectionEnd() && f.to() > v.getSelectionEnd()) {
+                    v.select(f.from(), Math.min(f.to(), v.getDocument().getLength()));
+                    return;
+                }
+            }
+        }
+        List<QuillDocument.Found> all = doc.changes();
+        if (all.isEmpty()) {
+            note("There are no tracked changes");
+            return;
+        }
+        int next = -1;
+        for (int i = 0; i < all.size() && next < 0; i++) {
+            QuillDocument.Found f = all.get(i);
+            if (v != editor) {
+                if (f.table() == table && (f.row() > table.editingRow() || f.row() == table.editingRow() && f.col() > table.editingColumn())
+                        || table != null && f.from() > table.place()) next = i;
+            } else if (f.from() >= editor.getSelectionEnd()) next = i;
+        }
+        QuillDocument.Found f = all.get(Math.max(0, next));
+        if (f.table() == null) {
+            if (table != null) table.stopEditing();
+            editor.requestFocusInWindow();
+            editor.select(f.from(), Math.min(f.to(), doc.getLength()));
+            return;
+        }
+        editor.setCaretPosition(f.from());
+        f.table().edit(f.row(), f.col(), null);
+        table = f.table();
+        EditorPane cell = f.table().typingPane();
+        for (QuillDocument.Found in : cell.quillDocument().changes()) {
+            cell.select(in.from(), Math.min(in.to(), cell.getDocument().getLength()));
+            break;
+        }
+    }
+
+    private void settleChange(boolean accept) {
+        if (view().settleHere(accept)) {
+            aboutChanges();
+            if (!doc.changes().isEmpty()) nextChange();
+        } else {
+            nextChange();
+        }
+    }
+
+    private void settleChanges(boolean accept) {
+        if (table != null) table.stopEditing();
+        if (doc.changes().isEmpty()) {
+            note("There are no tracked changes");
+            return;
+        }
+        editor.settleAll(accept);
+        aboutChanges();
+        note(accept ? "Every change was accepted" : "Every change was rejected");
+    }
+
+    /** The strip over the page: how many tracked changes there are, and what the file holds that can't be kept. */
+    private void aboutChanges() {
+        List<io.github.edxx11.quill.model.Change> l = currentDoc().changes();
+        StringBuilder b = new StringBuilder();
+        List<Notice.Choice> choices = new ArrayList<>();
+        if (!l.isEmpty()) {
+            List<String> people = l.stream().map(io.github.edxx11.quill.model.Change::by).filter(n -> !n.isEmpty()).distinct().toList();
+            String by = people.isEmpty() ? "" : " by " + (people.size() > 2 ? people.getFirst() + " and " + (people.size() - 1) + " others" : String.join(" and ", people));
+            b.append(l.size()).append(l.size() == 1 ? " tracked change" : " tracked changes").append(by).append(". ");
+            choices.add(new Notice.Choice("Next", this::nextChange));
+            choices.add(new Notice.Choice("Accept all", () -> settleChanges(true)));
+            choices.add(new Notice.Choice("Reject all", () -> settleChanges(false)));
+        }
+        if (extras.any()) {
+            b.append("EDX Quill can't keep this file's ").append(extras.list()).append(". Your original is safe until you save.");
+            choices.add(new Notice.Choice("More", () -> Dialogs.browse(Dialogs.WIKI + "/Working-with-Word")));
+        }
+        if (b.isEmpty()) notice.setVisible(false);
+        else notice.say(b.toString().strip(), choices);
     }
 
     private void insert(Block b) {
@@ -752,6 +865,12 @@ public final class EditorWindow extends JFrame {
         add("nextComment", "Next comment", null, null, "review", () -> {
             if (!editor.nextComment()) note("There are no comments");
         });
+        add("track", "Track changes", key(KeyEvent.VK_E, c | s), null, "review edit suggest revisions markup", this::toggleTracking);
+        add("nextChange", "Next change", null, null, "review tracked revision", this::nextChange);
+        add("acceptChange", "Accept change", null, null, "review tracked revision approve", () -> settleChange(true));
+        add("rejectChange", "Reject change", null, null, "review tracked revision refuse undo", () -> settleChange(false));
+        add("acceptAll", "Accept all changes", null, null, "review tracked revisions approve", () -> settleChanges(true));
+        add("rejectAll", "Reject all changes", null, null, "review tracked revisions refuse", () -> settleChanges(false));
         add("contents", "Table of contents", null, null, "toc index headings", () -> insert(new Block.Contents()));
         add("rule", "Horizontal line", null, null, "rule divider separator", () -> insert(new Block.Rule()));
         add("headerFooter", "Header, footer and page numbers…", null, null, "page setup number top bottom", this::documentSettings);
@@ -870,6 +989,12 @@ public final class EditorWindow extends JFrame {
         items(format, "bullets", "numbers", "checks", "indent", "outdent", null, "left", "center", "right", "justify");
         bar.add(format);
         bar.add(menu("Insert", KeyEvent.VK_I, "image", "table", "link", null, "footnote", "comment", null, "contents", "headerFooter", "pageBreak", "rule", null, "symbols", "date"));
+        JMenu review = menu("Review", KeyEvent.VK_R);
+        trackItem = new JCheckBoxMenuItem(actions.get("track"));
+        review.add(trackItem);
+        review.addSeparator();
+        items(review, "nextChange", "acceptChange", "rejectChange", null, "acceptAll", "rejectAll", null, "comment", "nextComment");
+        bar.add(review);
         bar.add(toolsMenu());
         JMenu view = new JMenu("View");
         view.setMnemonic(KeyEvent.VK_V);
@@ -1635,7 +1760,7 @@ public final class EditorWindow extends JFrame {
         }
         String link = editor.currentLink();
         String linkNote = link == null ? "" : "    " + EditorPane.modKey() + "+click to open " + (link.length() > 48 ? link.substring(0, 47) + "…" : link);
-        status.setText("Page " + pageNo + " of " + page.pages() + "    " + counts + "    " + type + linkNote);
+        status.setText("Page " + pageNo + " of " + page.pages() + "    " + counts + "    " + type + (meta.tracking() ? "    Tracking changes" : "") + linkNote);
         syncZoomControl();
     }
 
@@ -1662,6 +1787,7 @@ public final class EditorWindow extends JFrame {
         marks.forEach(SpellMarks::close);
         marks.clear();
         editor.load(d);
+        applyTracking();
         dirty = false;
         extras = io.github.edxx11.quill.io.WordExtras.NONE;
         notice.setVisible(false);
@@ -1786,7 +1912,8 @@ public final class EditorWindow extends JFrame {
             boolean raw = o.kind() == Formats.Kind.JSON && !isQuillJson(p);
             Path keep = o.kind().writable ? p : null;
             show(o.doc(), keep == null ? null : p, o.kind(), raw);
-            if (keep != null) aboutExtras(p, o.extras(), io.github.edxx11.quill.io.WordExtras.Changes.ACCEPTED);
+            if (keep != null) extras = o.extras();
+            aboutChanges();
             if (keep == null) {
                 file = null;
                 meta = meta.title().isBlank() ? meta.withTitle(stripExtension(p.getFileName().toString())) : meta;
@@ -1815,51 +1942,6 @@ public final class EditorWindow extends JFrame {
             }
         } finally {
             setCursor(Cursor.getDefaultCursor());
-        }
-    }
-
-    /** Says what the file holds that can't be kept, and offers its tracked changes shown other ways. */
-    private void aboutExtras(Path p, io.github.edxx11.quill.io.WordExtras x, io.github.edxx11.quill.io.WordExtras.Changes shown) {
-        extras = x;
-        if (!x.any()) return;
-        StringBuilder b = new StringBuilder();
-        List<Notice.Choice> choices = new ArrayList<>();
-        if (x.changes() > 0) {
-            String by = x.people().isEmpty() ? "" : " by " + (x.people().size() > 2 ? x.people().getFirst() + " and " + (x.people().size() - 1) + " others" : String.join(" and ", x.people()));
-            b.append(x.changes()).append(x.changes() == 1 ? " tracked change" : " tracked changes").append(by).append(switch (shown) {
-                case ACCEPTED -> ", shown as if accepted. ";
-                case ORIGINAL -> ", left out: this is how it read before. ";
-                case MARKED -> ", marked: green was added, red was taken out. ";
-            });
-            if (kind == Formats.Kind.DOCX) {
-                for (var c : io.github.edxx11.quill.io.WordExtras.Changes.values()) {
-                    if (c != shown) choices.add(new Notice.Choice(switch (c) {
-                        case ACCEPTED -> "As accepted";
-                        case ORIGINAL -> "As it was before";
-                        case MARKED -> "Mark the changes";
-                    }, () -> showChanges(p, x, c)));
-                }
-            }
-        }
-        if (!x.lost().isEmpty()) {
-            b.append("EDX Quill can't keep this file's ").append(new io.github.edxx11.quill.io.WordExtras(x.lost(), 0, List.of()).list()).append(". Your original is safe until you save.");
-        }
-        choices.add(new Notice.Choice("More", () -> Dialogs.browse(Dialogs.WIKI + "/Working-with-Word")));
-        notice.say(b.toString().strip(), choices);
-    }
-
-    private void showChanges(Path p, io.github.edxx11.quill.io.WordExtras x, io.github.edxx11.quill.io.WordExtras.Changes how) {
-        if (dirty) {
-            Object[] options = {"Open it again", "Cancel"};
-            if (JOptionPane.showOptionDialog(this, "Showing the changes another way opens the file again,\nwithout what you've typed since.", "Open it again?",
-                    JOptionPane.DEFAULT_OPTION, JOptionPane.WARNING_MESSAGE, null, options, options[1]) != 0) return;
-        }
-        try {
-            Doc d = Formats.openWith(p, how);
-            show(d, p, Formats.Kind.DOCX, false);
-            aboutExtras(p, x, how);
-        } catch (IOException | RuntimeException e) {
-            error("Couldn't open " + p.getFileName(), e);
         }
     }
 
@@ -2093,6 +2175,7 @@ public final class EditorWindow extends JFrame {
 
     private void documentSettings() {
         Doc.Meta m = Dialogs.documentSettings(this, meta);
+        if (m != null) m = m.withTracking(meta.tracking());
         if (m == null || m.equals(meta)) return;
         meta = m;
         dirty = true;

@@ -476,7 +476,7 @@ public final class HtmlReader {
         if (!r.has(Mark.BOLD)) return r;
         EnumSet<Mark> m = EnumSet.copyOf(r.marks());
         m.remove(Mark.BOLD);
-        return new Run(r.text(), m, r.link(), r.font(), r.size(), r.color(), r.highlight(), r.inline(), r.comment());
+        return r.withMarks(m);
     }
 
     private void image(Map<String, String> a) {

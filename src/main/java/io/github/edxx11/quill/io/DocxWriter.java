@@ -3,6 +3,7 @@ package io.github.edxx11.quill.io;
 import io.github.edxx11.quill.model.Align;
 import io.github.edxx11.quill.model.Block;
 import io.github.edxx11.quill.model.Break;
+import io.github.edxx11.quill.model.Change;
 import io.github.edxx11.quill.model.Comment;
 import io.github.edxx11.quill.model.Doc;
 import io.github.edxx11.quill.model.Mark;
@@ -78,8 +79,8 @@ public final class DocxWriter {
             put(zip, "word/numbering.xml", numbering());
             put(zip, "word/settings.xml", """
                     <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-                    <w:settings xmlns:w="%s"><w:defaultTabStop w:val="720"/>%s<w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat></w:settings>
-                    """.formatted(W, notes.isEmpty() ? "" : "<w:footnotePr><w:footnote w:id=\"-1\"/><w:footnote w:id=\"0\"/></w:footnotePr>"));
+                    <w:settings xmlns:w="%s">%s<w:defaultTabStop w:val="720"/>%s<w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat></w:settings>
+                    """.formatted(W, doc.meta().tracking() ? "<w:trackRevisions/>" : "", notes.isEmpty() ? "" : "<w:footnotePr><w:footnote w:id=\"-1\"/><w:footnote w:id=\"0\"/></w:footnotePr>"));
             for (var e : media.entrySet()) {
                 ZipEntry z = new ZipEntry("word/media/" + e.getKey());
                 zip.putNextEntry(z);
@@ -260,6 +261,7 @@ public final class DocxWriter {
             };
             sb.append("<w:jc w:val=\"").append(jc).append("\"/>");
         }
+        if (p.end() != null) sb.append("<w:rPr>").append(change(p.end())).append("/></w:rPr>");
         sb.append("</w:pPr>");
         int mark = p.style().outlineLevel() > 0 && !p.text().isBlank() ? ++headingMarks : 0;
         if (mark > 0) sb.append("<w:bookmarkStart w:id=\"").append(mark).append("\" w:name=\"_Toc").append(mark).append("\"/>");
@@ -301,7 +303,17 @@ public final class DocxWriter {
             Map.entry("008080", "darkCyan"), Map.entry("008000", "darkGreen"), Map.entry("800080", "darkMagenta"), Map.entry("800000", "darkRed"),
             Map.entry("808000", "darkYellow"), Map.entry("808080", "darkGray"), Map.entry("C0C0C0", "lightGray"), Map.entry("000000", "black"));
 
+    private int changes = 90_000;   // well clear of the numbers bookmarks and comments use
+
+    /** The start of a tracked change, without its closing bracket. */
+    private String change(Change c) {
+        return (c.added() ? "<w:ins" : "<w:del") + " w:id=\"" + ++changes + "\" w:author=\"" + attr(c.by().isEmpty() ? "Unknown" : c.by()) + '"'
+                + (c.when().isEmpty() ? "" : " w:date=\"" + attr(c.when()) + '"');
+    }
+
     private void run(StringBuilder sb, Run r, boolean link) {
+        boolean gone = r.change() != null && !r.change().added();
+        if (r.change() != null) sb.append(change(r.change())).append('>');
         sb.append("<w:r>");
         StringBuilder pr = new StringBuilder();   // in the order Word's schema asks for
         if (r.inline() instanceof Note) pr.append("<w:rStyle w:val=\"FootnoteReference\"/>");
@@ -337,10 +349,11 @@ public final class DocxWriter {
             String[] parts = r.text().split("\t", -1);
             for (int i = 0; i < parts.length; i++) {
                 if (i > 0) sb.append("<w:tab/>");
-                if (!parts[i].isEmpty()) sb.append("<w:t xml:space=\"preserve\">").append(text(parts[i])).append("</w:t>");
+                if (!parts[i].isEmpty()) sb.append(gone ? "<w:delText" : "<w:t").append(" xml:space=\"preserve\">").append(text(parts[i])).append(gone ? "</w:delText>" : "</w:t>");
             }
         }
         sb.append("</w:r>");
+        if (r.change() != null) sb.append(gone ? "</w:del>" : "</w:ins>");
     }
 
     // --------------------------------------------------------------------------- pictures, notes, comments
