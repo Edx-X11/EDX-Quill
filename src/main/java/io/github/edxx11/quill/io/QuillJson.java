@@ -99,6 +99,14 @@ public final class QuillJson {
                         rm.put("lineBreak", true);
                     }
                     if (r.inline() instanceof Note n) rm.put("footnote", n.text());
+                    if (r.inline() instanceof io.github.edxx11.quill.model.Formula eq) {
+                        rm.put("text", eq.plain());   // what an older version shows
+                        Map<String, Object> fm = new LinkedHashMap<>();
+                        fm.put("tex", eq.tex());
+                        if (eq.display()) fm.put("display", true);
+                        if (!eq.word().isEmpty()) fm.put("word", eq.word());
+                        rm.put("equation", fm);
+                    }
                     if (r.inline() instanceof Picture pic) {
                         Map<String, Object> pm = new LinkedHashMap<>();
                         pm.put("type", pic.type());
@@ -295,6 +303,7 @@ public final class QuillJson {
                             inline = new Picture(Base64.getMimeDecoder().decode(data), Json.str(pm, "type", ""), number(pm, "width", 72), number(pm, "height", 72), Json.str(pm, "alt", ""));
                         }
                         if (Boolean.TRUE.equals(rm.get("lineBreak"))) inline = Break.LINE;
+                        if (rm.get("equation") instanceof Map<?, ?> fm) inline = new io.github.edxx11.quill.model.Formula(Json.str(fm, "tex", ""), Boolean.TRUE.equals(fm.get("display")), Json.str(fm, "word", ""));
                         Comment comment = rm.get("comment") instanceof Map<?, ?> cm ? new Comment(Json.str(cm, "author", ""), Json.str(cm, "text", "")) : null;
                         runs.add(new Run(text.replace("\r", "").replace("\n", " "), marks, link, font, size,
                                 Json.str(rm, "color", null), Json.str(rm, "highlight", null), inline, comment, change(rm.get("change"))));

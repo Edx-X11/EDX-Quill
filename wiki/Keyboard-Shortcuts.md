@@ -32,6 +32,7 @@ On a Mac, use `Cmd` where this page says `Ctrl` (so `Cmd+S` saves and `Cmd+click
 | Next / previous match | `F3` / `Shift+F3` |
 | Today's date | `Ctrl+Shift+D` |
 | Picture | `Ctrl+Shift+I` |
+| Equation | `Ctrl+Alt+E` |
 | Footnote | `Ctrl+Alt+F` |
 | Comment | `Ctrl+Alt+M` |
 | Track changes, on or off | `Ctrl+Shift+R` |

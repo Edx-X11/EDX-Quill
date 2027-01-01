@@ -112,11 +112,12 @@ public record Run(String text, Set<Mark> marks, String link, String font, float 
         return marks.contains(m);
     }
 
-    /** This run's words: nothing for a footnote, the description for a picture, a new line for a line break, nothing for words taken out. */
+    /** This run's words: nothing for a footnote, an equation as it would be typed, the description for a picture, a new line for a line break, nothing for words taken out. */
     public String plainText() {
         if (change != null && !change.added()) return "";
         if (inline == null) return text;
         if (inline == Break.LINE) return "\n";
+        if (inline instanceof Formula f) return f.plain();
         return inline instanceof Picture p && !p.alt().isEmpty() ? "[" + p.alt() + "]" : "";
     }
 

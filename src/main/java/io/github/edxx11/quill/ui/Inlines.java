@@ -47,6 +47,7 @@ public final class Inlines {
             case Break b -> new BreakIcon();
             case Picture p -> new PictureIcon(p, doc);
             case Note n -> new NoteIcon(n, doc);
+            case io.github.edxx11.quill.model.Formula f -> new FormulaIcon(f, doc);
         };
     }
 
@@ -205,6 +206,64 @@ public final class Inlines {
             g2.setFont(font());
             g2.setColor(doc.paper().heading);
             g2.drawString(text(), x, y + g2.getFontMetrics().getAscent() * 0.9f);
+            g2.dispose();
+        }
+    }
+
+    // ------------------------------------------------------------------------------------ equations
+
+    static final class FormulaIcon implements Item {
+        private final io.github.edxx11.quill.model.Formula formula;
+        private final QuillDocument doc;
+        private io.github.edxx11.quill.math.Setting set;
+        private float size;
+
+        FormulaIcon(io.github.edxx11.quill.model.Formula formula, QuillDocument doc) {
+            this.formula = formula;
+            this.doc = doc;
+        }
+
+        @Override
+        public io.github.edxx11.quill.model.Formula inline() {
+            return formula;
+        }
+
+        /** How it's set at the present zoom. One wider than the text shrinks to fit. */
+        private io.github.edxx11.quill.math.Setting set() {
+            float s = Look.px(Look.BASE_SIZE, doc.zoom());
+            if (set == null || size != s) {
+                size = s;
+                var tree = formula.tree();
+                set = new io.github.edxx11.quill.math.Setting(tree, s, formula.display(), false);
+                float room = Math.max(20, doc.contentWidth() - 6);
+                if (set.width() > room) set = new io.github.edxx11.quill.math.Setting(tree, (float) Math.max(s * 0.3, s * room / set.width()), formula.display(), false);
+            }
+            return set;
+        }
+
+        /** From the top to the line the letters stand on. */
+        int ascent() {
+            return (int) Math.ceil(set().ascent()) + 1;
+        }
+
+        @Override
+        public int getIconWidth() {
+            return Math.max(4, (int) Math.ceil(set().width()) + 2);
+        }
+
+        @Override
+        public int getIconHeight() {
+            return ascent() + (int) Math.ceil(set().descent()) + 1;
+        }
+
+        @Override
+        public void paintIcon(Component c, Graphics g, int x, int y) {
+            Graphics2D g2 = (Graphics2D) g.create();
+            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+            g2.setRenderingHint(RenderingHints.KEY_FRACTIONALMETRICS, RenderingHints.VALUE_FRACTIONALMETRICS_ON);
+            g2.setColor(doc.paper().text);
+            set().draw(g2, x + 1, y + ascent());
             g2.dispose();
         }
     }

@@ -44,6 +44,7 @@ public final class OdtWriter {
     private final Map<String, String> paraStyles = new LinkedHashMap<>();
     private final Map<String, String> cellStyles = new LinkedHashMap<>();
     private final Map<String, String> columnStyles = new LinkedHashMap<>();
+    private final List<io.github.edxx11.quill.model.Formula> formulas = new ArrayList<>();
     private final Map<String, Picture> media = new LinkedHashMap<>();
     private final Doc doc;
     private int tables;
@@ -89,6 +90,17 @@ public final class OdtWriter {
                 zip.write(e.getValue().data());
                 zip.closeEntry();
                 manifest.append(file(e.getKey(), e.getValue().type()));
+            }
+            for (int i = 0; i < formulas.size(); i++) {
+                String o = "Object " + (i + 1) + "/";
+                put(zip, o + "content.xml", XML + formulas.get(i).toMathMl());
+                manifest.append(file(o + "content.xml", "text/xml")).append(file(o, "application/vnd.oasis.opendocument.formula"));
+                // a picture of it, for programs that don't do equations
+                String picture = "ObjectReplacements/Object " + (i + 1);
+                zip.putNextEntry(new ZipEntry(picture));
+                zip.write(picture(formulas.get(i)));
+                zip.closeEntry();
+                manifest.append(file(picture, "image/png"));
             }
             put(zip, "META-INF/manifest.xml", manifest + "</manifest:manifest>\n");
         }
@@ -342,6 +354,15 @@ public final class OdtWriter {
             case null -> text(b, r.text());
             case Break l -> b.append("<text:line-break/>");
             case Picture p -> picture(b, p);
+            case io.github.edxx11.quill.model.Formula f -> {
+                // a little document of its own inside this one
+                formulas.add(f);
+                var size = new io.github.edxx11.quill.math.Setting(f.tree(), 11f, f.display(), false);
+                b.append("<draw:frame draw:name=\"Equation ").append(formulas.size()).append("\" text:anchor-type=\"as-char\" draw:style-name=\"QuillEquation\" svg:width=\"").append(pt((float) Math.max(4, size.width() + 1))).append("\" svg:height=\"").append(pt((float) Math.max(4, size.ascent() + size.descent() + 1)))
+                        .append("\" svg:y=\"").append(pt((float) -size.ascent())).append("\"><draw:object xlink:href=\"./Object ").append(formulas.size())
+                        .append("\" xlink:type=\"simple\" xlink:show=\"embed\" xlink:actuate=\"onLoad\"/><draw:image xlink:href=\"./ObjectReplacements/Object ").append(formulas.size())
+                        .append("\" xlink:type=\"simple\" xlink:show=\"embed\" xlink:actuate=\"onLoad\"/><svg:desc>").append(t(f.plain())).append("</svg:desc></draw:frame>");
+            }
             case Note n -> b.append("<text:note text:id=\"ftn").append(++notes).append("\" text:note-class=\"footnote\"><text:note-citation>").append(notes)
                     .append("</text:note-citation><text:note-body><text:p text:style-name=\"Footnote\"><text:s/>").append(t(n.text())).append("</text:p></text:note-body></text:note>");
         }
@@ -362,6 +383,22 @@ public final class OdtWriter {
             } else plain.append(c);
         }
         b.append(t(plain.toString()));
+    }
+
+    private static byte[] picture(io.github.edxx11.quill.model.Formula f) throws IOException {
+        var s = new io.github.edxx11.quill.math.Setting(f.tree(), 44f, f.display(), false);   // four times its size
+        int w = (int) Math.max(8, Math.min(8000, Math.ceil(s.width()) + 4));
+        int h = (int) Math.max(8, Math.min(8000, Math.ceil(s.ascent() + s.descent()) + 4));
+        var img = new java.awt.image.BufferedImage(w, h, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+        var g = img.createGraphics();
+        g.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON);
+        g.setRenderingHint(java.awt.RenderingHints.KEY_TEXT_ANTIALIASING, java.awt.RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+        g.setColor(java.awt.Color.BLACK);
+        s.draw(g, 2, s.ascent() + 2);
+        g.dispose();
+        var out = new java.io.ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(img, "png", out);
+        return out.toByteArray();
     }
 
     private void picture(StringBuilder b, Picture p) {
@@ -445,6 +482,7 @@ public final class OdtWriter {
         columnStyles.forEach((k, n) -> b.append("<style:style style:name=\"").append(n).append("\" style:family=\"table-column\"><style:table-column-properties").append(k).append("/></style:style>\n"));
         cellStyles.forEach((k, n) -> b.append("<style:style style:name=\"").append(n).append("\" style:family=\"table-cell\"><style:table-cell-properties fo:padding=\"3pt\" fo:border=\"0.5pt solid #8c7480\"")
                 .append(k).append("/></style:style>\n"));
+        if (!formulas.isEmpty()) b.append("<style:style style:name=\"QuillEquation\" style:family=\"graphic\"><style:graphic-properties style:vertical-pos=\"from-top\" style:vertical-rel=\"baseline\" draw:ole-draw-aspect=\"1\"/></style:style>\n");
         b.append("<style:style style:name=\"QuillTable\" style:family=\"table\"><style:table-properties style:width=\"").append(pt(contentPoints())).append("\" table:align=\"left\"/></style:style>\n");
         return b.append("</office:automatic-styles><office:body><office:text>\n").append(tracked()).append(body).append("</office:text></office:body></office:document-content>\n").toString();
     }

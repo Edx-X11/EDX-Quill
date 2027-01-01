@@ -167,6 +167,10 @@ public final class EditorPane extends JTextPane {
     public String getToolTipText(java.awt.event.MouseEvent e) {
         int at = viewToModel2D(e.getPoint());
         for (int p = Math.max(0, at - 1); p <= at; p++) {
+            if (inline(p) instanceof io.github.edxx11.quill.model.Formula) {
+                java.awt.Rectangle r = boxOf(p);
+                if (r != null && r.contains(e.getPoint())) return "Double-click to change this equation";
+            }
             if (inline(p) instanceof Note n) return tip("Footnote: " + n.text(), "Double-click to edit");
         }
         for (QuillDocument.Found f : changed() ? doc.changes() : List.<QuillDocument.Found>of()) {
@@ -953,6 +957,52 @@ public final class EditorPane extends JTextPane {
             int before = doc.getLength();
             doc.insertString(pos, Run.OBJECT, doc.runAttributes(Run.of(object)));
             setCaretPosition(Math.min(doc.getLength(), pos + doc.getLength() - before));
+        } catch (BadLocationException e) {
+            Toolkit.getDefaultToolkit().beep();
+        } finally {
+            endGroup();
+        }
+    }
+
+    /** The words of the paragraph the caret is in. */
+    String paragraphText() {
+        javax.swing.text.Element p = doc.getParagraphElement(getCaretPosition());
+        try {
+            return doc.getText(p.getStartOffset(), p.getEndOffset() - p.getStartOffset());
+        } catch (BadLocationException e) {
+            return "";
+        }
+    }
+
+    /** Where the one character at {@code pos} is drawn, or null. */
+    java.awt.Rectangle boxOf(int pos) {
+        try {
+            java.awt.geom.Rectangle2D a = modelToView2D(pos);
+            java.awt.geom.Rectangle2D b = modelToView2D(pos + 1);
+            if (a == null || b == null) return null;
+            int w = (int) Math.round(b.getX() - a.getX());
+            return new java.awt.Rectangle((int) a.getX(), (int) a.getY(), w > 0 ? w : StyleConstants.getIcon(doc.getCharacterElement(pos).getAttributes()).getIconWidth(), (int) a.getHeight());
+        } catch (BadLocationException e) {
+            return null;
+        }
+    }
+
+    /** Inserts an equation. One that has a line of its own gets a paragraph of its own, in the middle. */
+    void insertFormula(io.github.edxx11.quill.model.Formula f) {
+        beginGroup();
+        try {
+            if (f.display()) {
+                javax.swing.text.Element p = doc.getParagraphElement(getSelectionStart());
+                if (!doc.getText(p.getStartOffset(), getSelectionStart() - p.getStartOffset()).isBlank()) replaceSelection("\n");
+                p = doc.getParagraphElement(getSelectionStart());
+                int at = getSelectionStart();
+                if (!doc.getText(at, Math.max(0, p.getEndOffset() - 1 - at)).isBlank()) {
+                    doc.insertString(at, "\n", getInputAttributes());
+                    setCaretPosition(at);
+                }
+                if (Look.styleOf(doc.getParagraphElement(getCaretPosition()).getAttributes()) == io.github.edxx11.quill.model.Style.NORMAL) setAlign(io.github.edxx11.quill.model.Align.CENTER);
+            }
+            insertInline(f);
         } catch (BadLocationException e) {
             Toolkit.getDefaultToolkit().beep();
         } finally {

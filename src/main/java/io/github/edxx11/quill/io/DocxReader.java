@@ -6,6 +6,8 @@ import io.github.edxx11.quill.model.Break;
 import io.github.edxx11.quill.model.Change;
 import io.github.edxx11.quill.model.Comment;
 import io.github.edxx11.quill.model.Doc;
+import io.github.edxx11.quill.math.Xml;
+import io.github.edxx11.quill.model.Formula;
 import io.github.edxx11.quill.model.Inline;
 import io.github.edxx11.quill.model.Mark;
 import io.github.edxx11.quill.model.Note;
@@ -642,6 +644,23 @@ public final class DocxReader {
                         || n.endsWith("PrChange") || n.equals("tblGridChange")
                         || n.equals("commentReference")))) {
                     skipDepth = 1;
+                    continue;
+                }
+                if (ns != null && ns.endsWith("/math") && (n.equals("oMath") || n.equals("oMathPara"))) {
+                    Xml m = Xml.read(x);   // the reader is at its end now
+                    if (p == null || tocSdt > 0) continue;
+                    boolean own = n.equals("oMathPara");
+                    boolean alone = own && p.runs.isEmpty() && (r == null || r.text.isEmpty());
+                    boolean first = true;
+                    for (Xml one : own ? m.children().stream().filter(c -> c.name().equals("oMath")).toList() : List.of(m)) {
+                        if (!first) p.runs.add(Run.of(Break.LINE).withChange(open.peek()));
+                        first = false;
+                        p.runs.add(new Run(Run.OBJECT, Set.of(), link, null, 0f, null, null, Formula.ofWord(one, own), remark(remarks), open.peek()));
+                    }
+                    if (alone) {   // in the middle, unless it says otherwise
+                        String jc = m.children().stream().filter(c -> c.name().equals("oMathParaPr")).flatMap(c -> c.children().stream()).filter(c -> c.name().equals("jc")).map(c -> c.attributes().get("val")).findFirst().orElse("centerGroup");
+                        p.align = jc.equals("left") ? Align.LEFT : jc.equals("right") ? Align.RIGHT : Align.CENTER;
+                    }
                     continue;
                 }
                 if (!W.equals(ns)) continue;

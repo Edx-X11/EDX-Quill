@@ -6,6 +6,7 @@ import io.github.edxx11.quill.model.Break;
 import io.github.edxx11.quill.model.Change;
 import io.github.edxx11.quill.model.Comment;
 import io.github.edxx11.quill.model.Doc;
+import io.github.edxx11.quill.model.Formula;
 import io.github.edxx11.quill.model.Mark;
 import io.github.edxx11.quill.model.Note;
 import io.github.edxx11.quill.model.ParaFormat;
@@ -228,7 +229,11 @@ public final class DocxWriter {
         sb.append("<w:p><w:r><w:fldChar w:fldCharType=\"end\"/></w:r></w:p>\n</w:sdtContent></w:sdt>\n");
     }
 
+    /** How the paragraph being written lines up. */
+    private Align align = Align.LEFT;
+
     private void para(StringBuilder sb, Block.Para p, int list) {
+        align = p.align();
         sb.append("<w:p><w:pPr>");
         if (p.style() != Style.NORMAL) sb.append("<w:pStyle w:val=\"").append(p.style().id).append("\"/>");
         if (p.style().isList()) {
@@ -313,6 +318,14 @@ public final class DocxWriter {
 
     private void run(StringBuilder sb, Run r, boolean link) {
         boolean gone = r.change() != null && !r.change().added();
+        if (r.inline() instanceof Formula f) {   // equations stand beside the runs, not in them
+            if (r.change() != null) sb.append(change(r.change())).append('>');
+            if (f.display()) sb.append("<m:oMathPara xmlns:m=\"").append(io.github.edxx11.quill.math.Xml.WORD_MATH).append("\"><m:oMathParaPr><m:jc m:val=\"").append(align == Align.LEFT ? "left" : align == Align.RIGHT ? "right" : "center").append("\"/></m:oMathParaPr>");
+            sb.append(f.toWord());
+            if (f.display()) sb.append("</m:oMathPara>");
+            if (r.change() != null) sb.append(gone ? "</w:del>" : "</w:ins>");
+            return;
+        }
         if (r.change() != null) sb.append(change(r.change())).append('>');
         sb.append("<w:r>");
         StringBuilder pr = new StringBuilder();   // in the order Word's schema asks for

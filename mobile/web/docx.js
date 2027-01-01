@@ -1,6 +1,7 @@
 // Word documents. A paragraph, table row or cell that isn't changed goes back into the file exactly as it was read, so
 // what this editor doesn't show (equations, charts, text boxes, whatever comes next) isn't lost by saving.
 import { unzip, zip } from "./zip.js";
+import { mathml } from "./math.js";
 
 export const W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main", R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 const XML = "http://www.w3.org/XML/1998/namespace", PR = "http://schemas.openxmlformats.org/package/2006/relationships", CT = "http://schemas.openxmlformats.org/package/2006/content-types";
@@ -323,7 +324,7 @@ export class Docx {
         case "commentRangeStart": to.append(this.hiddenMark(e)); continue;
         case "commentRangeEnd": to.append(this.hiddenMark(e)); continue;
       }
-      if (n === "oMath" || n === "oMathPara") { const s = this.hiddenMark(e, "x eq"); s.textContent = [...e.getElementsByTagName("*")].filter(t => t.localName === "t").map(t => t.textContent).join("") || "equation"; to.append(s); continue; }
+      if (n === "oMath" || n === "oMathPara") { const s = this.hiddenMark(e, "x eq"), m = mathml(e); if (m) s.append(m); else s.textContent = [...e.getElementsByTagName("*")].filter(t => t.localName === "t").map(t => t.textContent).join("") || "equation"; to.append(s); continue; }
       to.append(this.hiddenMark(e));
     }
   }

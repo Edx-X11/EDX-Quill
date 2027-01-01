@@ -176,6 +176,18 @@ public final class HtmlReader {
             at = skipTag(e);
             return;
         }
+        if (n.equals("math")) {
+            int e = find("</math");
+            int from = s.lastIndexOf('<', at - 1);
+            String whole = s.substring(from, e) + "</math>";
+            at = skipTag(e);
+            // entities with names are for web pages only: XML wants the characters
+            var m = java.util.regex.Pattern.compile("&(?!amp;|lt;|gt;|quot;|apos;|#)\\w+;").matcher(whole);
+            io.github.edxx11.quill.math.Xml x = io.github.edxx11.quill.math.Xml.parse(m.replaceAll(r -> java.util.regex.Matcher.quoteReplacement(HtmlText.decode(r.group()).replace("&", "&amp;"))));
+            begin(open.peek());
+            if (x != null) runs.add(Run.of(io.github.edxx11.quill.model.Formula.ofMathMl(x, "block".equals(x.attributes().get("display")))));
+            return;
+        }
         if (SKIP.contains(n)) {
             at = skipTag(find("</" + n));
             return;

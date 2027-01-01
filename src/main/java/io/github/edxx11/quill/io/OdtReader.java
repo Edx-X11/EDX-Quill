@@ -75,7 +75,7 @@ public final class OdtReader {
             try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(data))) {
                 for (ZipEntry e; (e = zip.getNextEntry()) != null; ) {
                     String n = e.getName();
-                    if (e.isDirectory() || !(n.equals("content.xml") || n.equals("styles.xml") || n.equals("meta.xml") || n.startsWith("Pictures/") || n.startsWith("media/"))) continue;
+                    if (e.isDirectory() || !(n.equals("content.xml") || n.equals("styles.xml") || n.equals("meta.xml") || n.startsWith("Pictures/") || n.matches("[^/]+/content\\.xml") || n.startsWith("media/"))) continue;
                     byte[] b = zip.readNBytes((int) MAX_PART + 1);
                     if (b.length > MAX_PART || (total += b.length) > 4 * MAX_PART) throw new IOException("This .odt is too big to open safely.");
                     parts.put(n, b);
@@ -466,11 +466,29 @@ public final class OdtReader {
         runs.add(new Run(Run.OBJECT, o instanceof Note ? Set.of() : l.marks(), link, null, 0f, null, null, o, remark, change));
     }
 
+    private static io.github.edxx11.quill.math.Xml xml(Element e, int depth) {
+        java.util.Map<String, String> a = new java.util.HashMap<>();
+        for (int i = 0; i < e.getAttributes().getLength(); i++) a.put(e.getAttributes().item(i).getNodeName().replaceFirst(".*:", ""), e.getAttributes().item(i).getNodeValue());
+        List<io.github.edxx11.quill.math.Xml> in = new ArrayList<>();
+        if (depth < 300) for (Element c : children(e)) in.add(xml(c, depth + 1));
+        return new io.github.edxx11.quill.math.Xml("", e.getTagName().replaceFirst(".*:", ""), a, in, in.isEmpty() ? e.getTextContent() : "");
+    }
+
     private void frame(Element e, Look look, String link, List<Run> runs) throws IOException {
         Element desc = find(e, "svg:desc");
         String alt = desc == null ? "" : words(desc);
         float w = HtmlReader.length(e.getAttribute("svg:width"));
         float h = HtmlReader.length(e.getAttribute("svg:height"));
+        for (Element o : children(e)) {
+            if (!o.getTagName().equals("draw:object")) continue;
+            byte[] inside = parts.get(o.getAttribute("xlink:href").replaceFirst("^\\./", "").replaceFirst("/$", "") + "/content.xml");
+            io.github.edxx11.quill.math.Xml math = null;
+            if (inside != null && inside.length < 4_000_000) math = io.github.edxx11.quill.math.Xml.parse(new String(inside, java.nio.charset.StandardCharsets.UTF_8).replaceFirst("(?s)<!DOCTYPE[^>]*>", ""));
+            else if (find(o, "math:math") != null || find(o, "math") != null) math = xml(find(o, "math:math") != null ? find(o, "math:math") : find(o, "math"), 0);
+            if (math == null || !math.name().equals("math")) continue;
+            object(runs, io.github.edxx11.quill.model.Formula.ofMathMl(math, "block".equals(math.attributes().get("display"))), look, link);
+            return;
+        }
         for (Element img : children(e)) {
             if (!img.getTagName().equals("draw:image")) continue;
             String href = img.getAttribute("xlink:href").replaceFirst("^\\./", "");

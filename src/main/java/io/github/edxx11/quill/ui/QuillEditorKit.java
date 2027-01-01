@@ -122,9 +122,41 @@ public final class QuillEditorKit extends StyledEditorKit {
             super(elem);
         }
 
+        // IconView keeps the icon it started with: these look again, as an equation or a picture's size can change
+
+        private javax.swing.Icon icon() {
+            return StyleConstants.getIcon(getElement().getAttributes());
+        }
+
+        @Override
+        public float getPreferredSpan(int axis) {
+            javax.swing.Icon i = icon();
+            return i == null ? super.getPreferredSpan(axis) : axis == X_AXIS ? i.getIconWidth() : i.getIconHeight();
+        }
+
+        @Override
+        public void changedUpdate(javax.swing.event.DocumentEvent e, Shape a, javax.swing.text.ViewFactory f) {
+            super.changedUpdate(e, a, f);
+            preferenceChanged(null, true, true);
+        }
+
+        /** An equation stands on the line like text does, with part of it below; everything else sits on top of it. */
+        @Override
+        public float getAlignment(int axis) {
+            if (axis == Y_AXIS && StyleConstants.getIcon(getElement().getAttributes()) instanceof Inlines.FormulaIcon f) return (float) f.ascent() / Math.max(1, f.getIconHeight());
+            return super.getAlignment(axis);
+        }
+
         @Override
         public void paint(Graphics g, Shape a) {
-            super.paint(g, a);
+            if (!Blocks.printing && getContainer() instanceof javax.swing.text.JTextComponent t && t.getSelectionStart() <= getStartOffset() && t.getSelectionEnd() >= getEndOffset()
+                    && Inlines.of(getElement().getAttributes()) instanceof io.github.edxx11.quill.model.Formula) {
+                Rectangle r = a.getBounds();
+                g.setColor(t.getSelectionColor());
+                g.fillRect(r.x, r.y, r.width, r.height);
+            }
+            Rectangle at = a.getBounds();
+            if (icon() != null) icon().paintIcon(getContainer(), g, at.x, at.y);
             Change c = Look.changeOf(getElement().getAttributes());
             if (c == null || !(getDocument() instanceof QuillDocument doc)) return;
             Rectangle r = a.getBounds();
@@ -292,7 +324,7 @@ public final class QuillEditorKit extends StyledEditorKit {
                 float tallest = 0;
                 for (int i = 0; i < getElement().getElementCount(); i++) {
                     AttributeSet a = getElement().getElement(i).getAttributes();
-                    if (Inlines.of(a) instanceof io.github.edxx11.quill.model.Picture) tallest = Math.max(tallest, StyleConstants.getIcon(a).getIconHeight());
+                    if (Inlines.of(a) instanceof io.github.edxx11.quill.model.Picture || Inlines.of(a) instanceof io.github.edxx11.quill.model.Formula) tallest = Math.max(tallest, StyleConstants.getIcon(a).getIconHeight());
                 }
                 if (tallest > text * 1.5f) line *= text / tallest;
             }

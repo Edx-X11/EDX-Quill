@@ -41,6 +41,8 @@ public record WordExtras(List<String> lost) {
         Set<String> lost = new LinkedHashSet<>();
         try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(file))) {
             long total = 0;
+            Set<String> objects = new LinkedHashSet<>();   // OpenDocument: things made by other programs, and which are equations
+            Set<String> equations = new LinkedHashSet<>();
             for (ZipEntry e; (e = zip.getNextEntry()) != null; ) {
                 String n = e.getName();
                 if (n.endsWith("vbaProject.bin")) lost.add("macros");
@@ -48,10 +50,13 @@ public record WordExtras(List<String> lost) {
                 if (n.equals("word/document.xml") || n.equals("content.xml")) {
                     byte[] b = zip.readNBytes(256 * 1024 * 1024);
                     if ((total += b.length) >= 256L * 1024 * 1024) break;
-                    if (n.equals("content.xml")) scanOdt(b, lost);
+                    if (n.equals("content.xml")) scanOdt(b, lost, objects);
                     else scanWord(b, lost);
+                } else if (n.matches("[^/]+/content\\.xml") && new String(zip.readNBytes(2000), java.nio.charset.StandardCharsets.UTF_8).contains("<math")) {
+                    equations.add(n.substring(0, n.indexOf('/')));
                 }
             }
+            if (!equations.containsAll(objects)) lost.add("charts or other objects");
         } catch (IOException | XMLStreamException | RuntimeException e) {
             return NONE;   // a file too damaged for this is the reader's to complain about
         }
@@ -82,7 +87,6 @@ public record WordExtras(List<String> lost) {
                     String n = x.getAttributeValue(DocxWriter.W, "num");
                     if (n != null && !n.equals("1") && !n.equals("0")) lost.add("columns");
                 }
-                case "oMath" -> lost.add("equations");
                 case "chart" -> lost.add("charts");
                 case "relIds" -> lost.add("diagrams");
                 case "txbxContent" -> lost.add("text boxes");
@@ -99,7 +103,7 @@ public record WordExtras(List<String> lost) {
         if (sections > 1) lost.add("sections with their own page setup");
     }
 
-    private static void scanOdt(byte[] data, Set<String> lost) throws XMLStreamException {
+    private static void scanOdt(byte[] data, Set<String> lost, Set<String> objects) throws XMLStreamException {
         XMLStreamReader x = DocxReader.xml(data);
         int cells = 0;
         while (x.hasNext()) {
@@ -118,7 +122,7 @@ public record WordExtras(List<String> lost) {
                     }
                 }
                 case "text-box" -> lost.add("text boxes");
-                case "object" -> lost.add("charts, equations or other objects");
+                case "object" -> objects.add(String.valueOf(x.getAttributeValue("http://www.w3.org/1999/xlink", "href")).replaceFirst("^\\./", "").replaceFirst("/$", ""));
                 default -> {
                 }
             }

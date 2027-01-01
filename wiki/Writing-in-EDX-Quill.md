@@ -70,6 +70,23 @@ With nothing selected, the formatting applies to what you type next.
 - **Double-click** it for its exact size and its description, which screen readers read aloud.
 - A picture sits in the text like a letter. Centre the paragraph to centre the picture.
 
+## Equations
+
+**Insert → Equation** (`Ctrl+Alt+E`) opens a window with the equation at the top, as it will look. Build it with the buttons (fractions, roots, sums, matrices, signs, Greek letters), or type LaTeX:
+
+| Type | For |
+|---|---|
+| `\frac{a}{b}` | a fraction |
+| `x^2`, `x_1`, `x^{10}` | raised and lowered |
+| `\sqrt{x}`, `\sqrt[3]{x}` | roots |
+| `\sum_{i=1}^{n}`, `\int_a^b` | sums and integrals |
+| `\alpha`, `\leq`, `\to` | letters and signs |
+| `\text{if }` | ordinary words |
+
+If something can't be read, the window says what. Turn on **On a line of its own** for a bigger one in the middle of the page. Double-click an equation to change it.
+
+Equations are real equations in Word and LibreOffice, real text in PDFs, and `$…$` in Markdown. The letters use your computer's mathematics font: Cambria Math on Windows, STIX Two Math on a Mac.
+
 ## Footnotes, comments and contents
 
 - **Insert → Footnote** (`Ctrl+Alt+F`) numbers itself and prints at the foot of its page. Point at the number to read it, double-click to change it.

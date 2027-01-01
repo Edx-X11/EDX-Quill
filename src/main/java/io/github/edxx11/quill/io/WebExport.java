@@ -257,6 +257,7 @@ public final class WebExport {
             String text = switch (r.inline()) {
                 case null -> esc(r.text()).replace("\t", "&emsp;");
                 case Break l -> "<br>";
+                case io.github.edxx11.quill.model.Formula f -> f.toMathMl();
                 case Picture p -> "<img src=\"data:" + esc(p.type()) + ";base64," + Base64.getEncoder().encodeToString(p.data()) + "\" alt=\"" + esc(p.alt())
                         + "\" style=\"width:" + num(p.width()) + "pt;" + (p.width() > 468 ? "height:auto" : "height:" + num(p.height()) + "pt") + "\">";
                 case Note n -> {
@@ -385,6 +386,10 @@ public final class WebExport {
         for (Run r : runs) {
             if (r.inline() == Break.LINE) {
                 b.append("<br>");   // two spaces at the end of a line are too easily lost, and break headings and tables
+                continue;
+            }
+            if (r.inline() instanceof io.github.edxx11.quill.model.Formula f) {
+                b.append(f.display() ? "$$" : "$").append(f.tex()).append(f.display() ? "$$" : "$");   // GitHub and most notes apps know these
                 continue;
             }
             if (r.inline() instanceof Note n) {

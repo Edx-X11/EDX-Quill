@@ -197,6 +197,11 @@ public final class DocTab extends JPanel {
                 if (m.getClickCount() != 2 || !SwingUtilities.isLeftMouseButton(m)) return;
                 int at = e.viewToModel2D(m.getPoint());
                 for (int p = Math.max(0, at - 1); p <= at; p++) {
+                    if (e.inline(p) instanceof io.github.edxx11.quill.model.Formula) {
+                        e.select(p, p + 1);
+                        equation();
+                        return;
+                    }
                     if (e.inline(p) instanceof Note n) {
                         editNote(e, p, n);
                         return;
@@ -212,6 +217,10 @@ public final class DocTab extends JPanel {
         if (!m.isPopupTrigger()) return;
         int at = Math.max(0, e.viewToModel2D(m.getPoint()));
         if (at < e.getSelectionStart() || at > e.getSelectionEnd()) e.setCaretPosition(at);
+        for (int p = Math.max(0, at - 1); p <= at; p++) {
+            java.awt.Rectangle r = e.inline(p) instanceof io.github.edxx11.quill.model.Formula ? e.boxOf(p) : null;
+            if (r != null && r.contains(m.getPoint())) e.select(p, p + 1);
+        }
         e.requestFocusInWindow();
         javax.swing.JPopupMenu menu = new javax.swing.JPopupMenu();
         SpellMarks sm = e == editor ? pageMarks : null;
@@ -222,6 +231,12 @@ public final class DocTab extends JPanel {
         if (e.changeHere() != null) {
             menu.add(new JMenuItem(actions.get("acceptChange")));
             menu.add(new JMenuItem(actions.get("rejectChange")));
+            menu.addSeparator();
+        }
+        if (e.getSelectionEnd() - e.getSelectionStart() == 1 && e.inlineAt(io.github.edxx11.quill.model.Formula.class) >= 0) {
+            JMenuItem change = new JMenuItem("Change equation…");
+            change.addActionListener(a -> equation());
+            menu.add(change);
             menu.addSeparator();
         }
         if (e.inlineAt(Picture.class) >= 0) {
@@ -354,6 +369,22 @@ public final class DocTab extends JPanel {
         }
         String s = Dialogs.words(this, "Footnote", "Prints at the foot of the page. The number is worked out for you.", "", "Add footnote");
         if (s != null && !s.isEmpty()) editor.insertInline(new Note(s));
+    }
+
+    /** A new equation at the caret, or changes the one that's selected. */
+    private void equation() {
+        EditorPane e = view();
+        int at = e.getSelectionEnd() - e.getSelectionStart() == 1 ? e.inlineAt(io.github.edxx11.quill.model.Formula.class) : -1;
+        if (at >= 0) {
+            var was = (io.github.edxx11.quill.model.Formula) e.inline(at);
+            var f = FormulaDialog.ask(this, was, was.display());
+            if (f != null && !f.equals(was)) e.replaceInline(at, f);
+            return;
+        }
+        String line = e.paragraphText();
+        var f = FormulaDialog.ask(this, null, line.isBlank());
+        if (f != null) e.insertFormula(f);
+        e.requestFocusInWindow();
     }
 
     private void editNote(EditorPane e, int at, Note n) {
@@ -850,6 +881,7 @@ public final class DocTab extends JPanel {
 
         add("image", "Picture…", key(KeyEvent.VK_I, c | s), Icons.IMAGE, "image photo insert embed png jpg", this::insertPictures);
         add("picture", "Picture size and description…", null, null, "image resize alt text", this::pictureSettings);
+        add("equation", "Equation…", key(KeyEvent.VK_E, c | alt), null, "formula maths mathematics latex fraction root sum integral insert", this::equation);
         add("footnote", "Footnote…", key(KeyEvent.VK_F, c | alt), null, "note reference citation source", this::footnote);
         add("comment", "Comment…", key(KeyEvent.VK_M, c | alt), Icons.COMMENT, "remark note review annotate", this::comment);
         add("nextComment", "Next comment", null, null, "review", () -> {
@@ -978,7 +1010,7 @@ public final class DocTab extends JPanel {
         format.add(menu("Change case", 0, "upper", "lower", "titleCase"));
         items(format, "bullets", "numbers", "checks", "indent", "outdent", null, "left", "center", "right", "justify");
         bar.add(format);
-        bar.add(menu("Insert", KeyEvent.VK_I, "image", "table", "link", null, "footnote", "comment", null, "contents", "headerFooter", "pageBreak", "rule", null, "symbols", "date"));
+        bar.add(menu("Insert", KeyEvent.VK_I, "image", "table", "equation", "link", null, "footnote", "comment", null, "contents", "headerFooter", "pageBreak", "rule", null, "symbols", "date"));
         JMenu review = menu("Review", KeyEvent.VK_R);
         trackItem = new JCheckBoxMenuItem(actions.get("track"));
         review.add(trackItem);

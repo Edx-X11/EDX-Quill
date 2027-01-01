@@ -9,7 +9,6 @@ Ideas for EDX Quill, roughly in order. None are promised; [open an issue](https:
 
 ## Later
 
-- Equations.
 - Columns.
 
 ## Done
