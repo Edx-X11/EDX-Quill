@@ -1,6 +1,8 @@
 # Installing on Linux
 
-EDX Quill runs on **64-bit (x86_64) Linux**. Java is built into every Linux download. Pick one:
+EDX Quill runs on **64-bit Linux**, on a PC (x86_64) or on ARM (aarch64, such as a Raspberry Pi 3 or newer with a 64-bit system). Java is built into every Linux download. Not sure which you have? Run `uname -m`.
+
+These are the PC names. On ARM, take the AppImage or `.tar.gz` with `aarch64` in its name, or the `.deb` with `arm64`; everything else on this page is the same. The Flatpak and snap are for PCs only. Pick one:
 
 | File | Best for |
 |---|---|

@@ -114,7 +114,7 @@ public final class Main {
                     out.println("kind: " + in.kind());
                     out.println("root: " + in.root());
                     out.println("launcher: " + in.launcher());
-                    out.println("download: *" + in.kind().suffix);
+                    out.println("download: *" + in.kind().ending());
                     out.println("updates itself: " + (in.canUpdateItself() ? "yes" : "no (" + in.whyNot() + ")"));
                     return 0;
                 }

@@ -30,12 +30,28 @@ public record Install(Kind kind, Path root, Path launcher) {
         DEVELOPMENT("development build", null);
 
         public final String label;
-        /** The end of the release file's name that replaces this kind of install. */
-        public final String suffix;
+        /** The end of the release file's name that replaces this kind of install, on a PC or Mac. See {@link #ending}. */
+        private final String suffix;
 
         Kind(String label, String suffix) {
             this.label = label;
             this.suffix = suffix;
+        }
+
+        /** The end of the release file's name that replaces this kind of install on this computer, or null. */
+        public String ending() {
+            return ending(System.getProperty("os.arch", ""));
+        }
+
+        /** The same for a given processor: Linux has its own downloads for ARM. */
+        String ending(String arch) {
+            if (!arch.equals("aarch64") && !arch.equals("arm64")) return suffix;
+            return switch (this) {
+                case APPIMAGE -> "aarch64.AppImage";
+                case LINUX_FOLDER -> "linux-aarch64.tar.gz";
+                case DEB -> "_arm64.deb";
+                default -> suffix;
+            };
         }
 
         public boolean isMac() {

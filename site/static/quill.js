@@ -48,6 +48,7 @@
     var p = ((navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || navigator.userAgent || '').toLowerCase();
     if (p.indexOf('win') >= 0) return 'windows';
     if (p.indexOf('mac') >= 0) return 'mac';
+    if (p.indexOf('linux aarch64') >= 0 || p.indexOf('linux arm') >= 0) return 'linux-arm';
     if (p.indexOf('linux') >= 0 || p.indexOf('x11') >= 0 || p.indexOf('cros') >= 0) return 'linux';
     return null;
   }
