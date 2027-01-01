@@ -377,6 +377,15 @@ public final class EditorWindow extends JFrame {
         return settings.author;
     }
 
+    private void yourName() {
+        Object s = JOptionPane.showInputDialog(this, "The name that goes on your comments and tracked changes:", "Your name", JOptionPane.PLAIN_MESSAGE, null, null, me());
+        if (s == null || s.toString().isBlank()) return;
+        settings.author = s.toString().strip();
+        settings.save();
+        applyTracking();
+        note("Your changes and comments are by " + settings.author);
+    }
+
     // --------------------------------------------------------------------------------- tracked changes
 
     private JCheckBoxMenuItem trackItem;
@@ -866,6 +875,7 @@ public final class EditorWindow extends JFrame {
             if (!editor.nextComment()) note("There are no comments");
         });
         add("track", "Track changes", key(KeyEvent.VK_E, c | s), null, "review edit suggest revisions markup", this::toggleTracking);
+        add("yourName", "Your name…", null, null, "review author user comments changes identity", this::yourName);
         add("nextChange", "Next change", null, null, "review tracked revision", this::nextChange);
         add("acceptChange", "Accept change", null, null, "review tracked revision approve", () -> settleChange(true));
         add("rejectChange", "Reject change", null, null, "review tracked revision refuse undo", () -> settleChange(false));
@@ -993,7 +1003,7 @@ public final class EditorWindow extends JFrame {
         trackItem = new JCheckBoxMenuItem(actions.get("track"));
         review.add(trackItem);
         review.addSeparator();
-        items(review, "nextChange", "acceptChange", "rejectChange", null, "acceptAll", "rejectAll", null, "comment", "nextComment");
+        items(review, "nextChange", "acceptChange", "rejectChange", null, "acceptAll", "rejectAll", null, "comment", "nextComment", null, "yourName");
         bar.add(review);
         bar.add(toolsMenu());
         JMenu view = new JMenu("View");
