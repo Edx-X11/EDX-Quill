@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' quill:; img-src 'self' quill: blob: data:; style-src 'self' quill: 'unsafe-inline'; connect-src 'self' quill:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="theme-color" content="#160c12">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black"><meta name="apple-mobile-web-app-title" content="EDX Quill">
+<title>EDX Quill</title>
+<link rel="icon" href="icon.png"><link rel="apple-touch-icon" href="icon.png"><link rel="manifest" href="app.webmanifest">
+<link rel="stylesheet" href="app.css">
+<style id="styles"></style><style id="paper"></style>
+</head>
+<body>
+<div id="home" class="view"></div>
+<div id="work" class="view" hidden>
+  <header class="top"><button data-do="home" aria-label="Back to documents"><i data-i="back"></i></button><button id="name" data-do="rename"><b></b><small></small></button><button data-do="undo" aria-label="Undo"><i data-i="undo"></i></button><button data-do="redo" aria-label="Redo"><i data-i="redo"></i></button><button data-do="save" id="save" hidden>Save</button><button data-do="share" aria-label="Share"><i data-i="share"></i></button><button data-do="menu" aria-label="More"><i data-i="more"></i></button></header>
+  <div id="finder" hidden></div>
+  <div id="notice" hidden></div>
+  <div class="scroll"><div id="sheet"><div id="page" role="textbox" aria-multiline="true" aria-label="Document"></div></div></div>
+  <div id="tools" role="toolbar" aria-label="Formatting"></div>
+</div>
+<div id="toast" role="status" hidden></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>

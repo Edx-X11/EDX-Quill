@@ -19,11 +19,20 @@ Word's styles map to EDX Quill's:
 
 Bold, italic, underline, strikethrough, fonts, sizes, alignment, links, tables, tabs, line breaks and page breaks all come through. Text in content controls, smart tags and fields (dates, page references) shows as its last result.
 
-Pictures, footnotes, comments, text colours, highlighting, headers and footers come across and go back. **Tracked changes** open as if accepted: deleted text is gone and inserted text is there. Merged table cells open as separate cells, and columns, charts and equations are left out. [File formats](File-Formats) has the full list.
+Pictures, footnotes, comments, text colours, highlighting, headers and footers come across and go back. So do merged table cells. Columns, charts and equations are left out. [File formats](File-Formats) has the full list.
+
+## Tracked changes
+
+A document with tracked changes opens as if they were accepted, and a strip above the page says how many there are and who made them. It has two other ways to show them:
+
+- **As it was before**: without any of the changes.
+- **Mark the changes**: added words underlined in green, deleted words struck through in red.
+
+Marked changes are ordinary formatting from then on: Word won't offer to accept or reject them. EDX Quill doesn't track the changes you make yourself.
 
 ## Opening an old .doc (Word 97 to 2003)
 
-EDX Quill reads the old binary format itself, with no Word or LibreOffice needed: styles, lists, tables, bold and friends, fonts and sizes. It can't open files from Word 6 or Word 95 (from before 1997), or password-protected ones.
+EDX Quill reads the old binary format itself, with no Word or LibreOffice needed: styles, lists, tables with merged cells, pictures, footnotes, comments, links, colours, fonts, spacing, paper and headers. Drawings are left out. It can't open files from Word 6 or Word 95 (from before 1997), or password-protected ones.
 
 A `.doc` is never changed. The status bar says **Word 97–2003**, and **Save** asks for a name for a new `.docx` next to it. Some files called `.doc` are really web pages or RTF (many websites and older programs saved them that way); EDX Quill notices and opens those too.
 
@@ -49,10 +58,14 @@ Paper size and direction, margins, header, footer, the title and the author from
 
 ## Going back and forth
 
-You can open the same `.docx` in EDX Quill and Word as often as you like. Each time EDX Quill saves, it writes the document as it sees it, which means **anything EDX Quill doesn't keep yet is dropped from that file** (tracked changes, columns, charts, equations and merged table cells). If someone sends you a document full of those:
+You can open the same `.docx` in EDX Quill and Word as often as you like. Each time EDX Quill saves, it writes the document as it sees it, which means **anything EDX Quill doesn't keep yet is dropped from that file** (tracked changes, columns, charts and equations). 
 
-- Use **Save as** with a new name, so their original stays complete.
-- Or keep your notes in EDX Quill and paste the finished text into their document.
+EDX Quill tells you when it opens such a file, and asks before the first save over it:
+
+- **Save and keep the original too** copies the untouched file beside it first, as `Report (original).docx`.
+- **Save as a new file** leaves the original alone.
+
+**Save by itself** waits until you've chosen; your work is kept as a recovery draft meanwhile.
 
 Line and page breaks fall in slightly different places in each program, because each draws text its own way. It's the same as moving a document between Word and LibreOffice.
 

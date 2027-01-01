@@ -9,12 +9,14 @@ on:
       - 'src/**'
       - 'pom.xml'
       - 'packaging/**'
+      - 'mobile/**'
       - '.github/workflows/release.yml'
       - '.github/workflows/package.yml'
   workflow_dispatch:
 
 permissions:
   contents: write
+  actions: read
 
 concurrency:
   group: release
@@ -32,25 +34,48 @@ jobs:
           series=$(sed -n 's:.*<revision>\(.*\)</revision>.*:\1:p' pom.xml | head -1 | sed 's/-dev$//')
           [ -n "$series" ] || { echo "No <revision> in pom.xml"; exit 1; }
           echo "version=$series.${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
+      - name: The key the Android app is signed with, made the first time
+        env:
+          PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          [ -n "$PASS" ] || { echo "::warning::No ANDROID_KEY_PASSWORD secret, so phones will want the old app removed, and its documents with it, before each update. The wiki's Phones page shows how to add one."; exit 0; }
+          [ -f packaging/android-key.enc ] && exit 0
+          [ ${#PASS} -ge 20 ] || { echo "::error::ANDROID_KEY_PASSWORD needs at least 20 characters: the key it protects is kept in public"; exit 1; }
+          keytool -genkeypair -storetype PKCS12 -keystore "$RUNNER_TEMP/key.p12" -alias edx -storepass:env PASS -keyalg RSA -keysize 4096 -validity 14600 -dname "CN=EDX Quill, O=E_DX"
+          openssl enc -aes-256-cbc -pbkdf2 -iter 600000 -salt -pass env:PASS -in "$RUNNER_TEMP/key.p12" -out packaging/android-key.enc
+          git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add packaging/android-key.enc; git commit -qm "The Android signing key, encrypted"; git push origin HEAD:main
 
   package:
     needs: version
     uses: ./.github/workflows/package.yml
     with:
       version: ${{ needs.version.outputs.version }}
+    secrets: inherit
 
   publish:
     needs: [version, package]
+    # A Mac that GitHub never found a machine for doesn't hold up everybody else: "Try again" builds it later, and this
+    # runs again to add it.
+    if: ${{ always() && needs.version.result == 'success' && needs.package.result != 'skipped' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           path: artifacts
+      - name: See what went wrong, if anything did
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # a job that ran and failed means something is broken: no release
+          bad=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" --jq '[.jobs[] | select(.conclusion == "failure" and (.runner_name // "") != "" and (.name | test("snap|flatpak"; "i") | not))] | map(.name) | join(", ")')
+          [ -z "$bad" ] || { echo "Not releasing: $bad failed"; exit 1; }
       - name: Gather the files
         run: |
           mkdir -p release
-          cp artifacts/packages-linux/* artifacts/packages-windows/* artifacts/packages-mac-apple-silicon/* artifacts/packages-mac-intel/* release/
+          cp artifacts/packages-linux/* artifacts/packages-windows/* release/
+          for k in mac-apple-silicon mac-intel android ios; do cp artifacts/packages-$k/* release/ 2>/dev/null || echo "::warning::no $k yet"; done
           cp artifacts/jar/edx-quill.jar "release/edx-quill-${{ needs.version.outputs.version }}.jar"
           # the snap and Flatpak can't hold up a release: added when they built
           for k in snap flatpak; do cp artifacts/packages-$k/* release/ 2>/dev/null || echo "no $k this time"; done
@@ -68,6 +93,8 @@ jobs:
           | Windows 10 and 11 | \`EDX-Quill-$v-windows-x64.msi\` (installer, no admin needed) or \`...-portable.zip\` |
           | Mac with Apple silicon (M1 and later, 2020 on) | \`EDX-Quill-$v-mac-apple-silicon.dmg\` |
           | Mac with an Intel processor | \`EDX-Quill-$v-mac-intel.dmg\` |
+          | Android 8 and later | \`EDX-Quill-$v-android.apk\`: open it on the phone |
+          | iPhone and iPad, iOS 15 and later | \`EDX-Quill-$v-ios-unsigned.ipa\`, with [AltStore or Sideloadly](https://github.com/${GITHUB_REPOSITORY}/wiki/Phones), or use it [in the browser](https://quill.etworks.xyz/app/) with nothing to install |
           | Linux, any distribution | \`EDX-Quill-$v-x86_64.AppImage\`: make it executable and double-click it |
           | Debian, Ubuntu, Mint | \`edx-quill_${v}_amd64.deb\` |
           | Linux, as a Flatpak | \`EDX-Quill-$v-x86_64.flatpak\`: \`flatpak install --user EDX-Quill-$v-x86_64.flatpak\` |
@@ -79,4 +106,8 @@ jobs:
           The [wiki](https://github.com/${GITHUB_REPOSITORY}/wiki) explains everything else.
 
           NOTES
+          if gh release view "v$v" >/dev/null 2>&1; then
+            gh release upload "v$v" release/* --clobber   # a Mac download that came late
+            exit 0
+          fi
           gh release create "v$v" release/* --title "EDX Quill $v" --notes-file notes.md --generate-notes --latest

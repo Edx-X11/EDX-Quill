@@ -38,7 +38,7 @@ public final class QuillEditorKit extends StyledEditorKit {
             case AbstractDocument.ParagraphElementName -> new QuillParagraphView(elem);
             case AbstractDocument.SectionElementName -> new BoxView(elem, View.Y_AXIS);
             case StyleConstants.ComponentElementName -> new ComponentView(elem);
-            case StyleConstants.IconElementName -> new IconView(elem);
+            case StyleConstants.IconElementName -> Inlines.of(elem.getAttributes()) instanceof io.github.edxx11.quill.model.Break ? new BreakView(elem) : new IconView(elem);
             default -> new QuillLabelView(elem);
         };
     }
@@ -112,6 +112,60 @@ public final class QuillEditorKit extends StyledEditorKit {
             }
         }
         return sb.toString();
+    }
+
+    /** A line break: as tall as the text around it, next to no width, and nothing fits on the line after it. */
+    static final class BreakView extends LabelView {
+        BreakView(Element elem) {
+            super(elem);
+        }
+
+        @Override
+        public int getBreakWeight(int axis, float pos, float len) {
+            return axis == X_AXIS ? ForcedBreakWeight : super.getBreakWeight(axis, pos, len);
+        }
+
+        @Override
+        public View breakView(int axis, int p0, float pos, float len) {
+            return this;
+        }
+
+        @Override
+        public View createFragment(int p0, int p1) {
+            return this;
+        }
+
+        @Override
+        public float getPreferredSpan(int axis) {
+            return axis == X_AXIS ? 1f : super.getPreferredSpan(axis);
+        }
+
+        @Override
+        public float getMinimumSpan(int axis) {
+            return getPreferredSpan(axis);
+        }
+
+        @Override
+        public float getMaximumSpan(int axis) {
+            return getPreferredSpan(axis);
+        }
+
+        @Override
+        public void paint(java.awt.Graphics g, java.awt.Shape a) {
+            // nothing to see
+        }
+
+        @Override
+        public java.awt.Shape modelToView(int pos, java.awt.Shape a, javax.swing.text.Position.Bias b) {
+            java.awt.Rectangle r = a.getBounds();
+            return new java.awt.Rectangle(pos > getStartOffset() ? r.x + r.width : r.x, r.y, 0, r.height);
+        }
+
+        @Override
+        public int viewToModel(float x, float y, java.awt.Shape a, javax.swing.text.Position.Bias[] bias) {
+            bias[0] = javax.swing.text.Position.Bias.Forward;
+            return getStartOffset();
+        }
     }
 
     /** Text: raised and lowered text is two thirds size, and commented text has a tint and a line under it. */

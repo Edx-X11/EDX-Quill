@@ -57,7 +57,10 @@ class DocxTest {
     void lineBreaksKeepFormatting() throws Exception {
         String body = "<w:p><w:r><w:rPr><w:b/><w:sz w:val=\"28\"/></w:rPr><w:t>one</w:t><w:br/><w:t>two</w:t></w:r></w:p>";
         Doc d = read(handMade(body));
-        Run two = ((Block.Para) d.body().get(1)).runs().getFirst();
+        assertEquals(1, d.body().size(), "a line break doesn't end the paragraph");
+        List<Run> runs = ((Block.Para) d.body().getFirst()).runs();
+        assertEquals(List.of("one", "\n", "two"), runs.stream().map(Run::plainText).toList());
+        Run two = runs.getLast();
         assertTrue(two.has(Mark.BOLD));
         assertEquals(14f, two.size());
     }
@@ -160,7 +163,7 @@ class DocxTest {
                 """;
         Doc d = read(handMade(body));
         List<String> texts = d.body().stream().map(b -> ((Block.Para) b).text()).toList();
-        assertEquals(List.of("Page 7 added", "not bold", "line one", "line two", "after field", "[image]"), texts);
+        assertEquals(List.of("Page 7 added", "not bold", "line one\nline two", "after field", "[image]"), texts);
         assertTrue(((Block.Para) d.body().get(1)).runs().getFirst().marks().isEmpty());
     }
 

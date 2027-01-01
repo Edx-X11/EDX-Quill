@@ -948,6 +948,7 @@ public final class EditorPane extends JTextPane {
     private void bindKeys() {
         int ctrl = menuMask();
         bind(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0), "quill.enter", this::enter);
+        bind(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, InputEvent.SHIFT_DOWN_MASK), "quill.newLine", this::newLine);
         bind(KeyStroke.getKeyStroke(KeyEvent.VK_TAB, 0), "quill.tab", () -> {
             if (!indent(1)) replaceSelection("\t");
         });
@@ -997,6 +998,24 @@ public final class EditorPane extends JTextPane {
     }
 
     /** Enter: ends an empty list item's list; after a heading, the next paragraph is body text. */
+    /** Shift+Enter: a new line in the same paragraph, in the formatting being typed in. */
+    void newLine() {
+        beginGroup();
+        try {
+            SimpleAttributeSet a = new SimpleAttributeSet(getInputAttributes());
+            StyleConstants.setIcon(a, Inlines.icon(io.github.edxx11.quill.model.Break.LINE, doc));
+            int pos = getSelectionStart();
+            if (getSelectionEnd() > pos) doc.remove(pos, getSelectionEnd() - pos);
+            int before = doc.getLength();
+            doc.insertString(pos, Run.OBJECT, a);
+            setCaretPosition(Math.min(doc.getLength(), pos + doc.getLength() - before));
+        } catch (BadLocationException e) {
+            Toolkit.getDefaultToolkit().beep();
+        } finally {
+            endGroup();
+        }
+    }
+
     private void enter() {
         Element para = currentParagraph();
         Style s = Look.styleOf(para.getAttributes());

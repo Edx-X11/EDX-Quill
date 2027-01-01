@@ -1,6 +1,7 @@
 package io.github.edxx11.quill.ui;
 
 import io.github.edxx11.quill.io.Pictures;
+import io.github.edxx11.quill.model.Break;
 import io.github.edxx11.quill.model.Inline;
 import io.github.edxx11.quill.model.Note;
 import io.github.edxx11.quill.model.Picture;
@@ -43,6 +44,7 @@ public final class Inlines {
 
     static Item icon(Inline in, QuillDocument doc) {
         return switch (in) {
+            case Break b -> new BreakIcon();
             case Picture p -> new PictureIcon(p, doc);
             case Note n -> new NoteIcon(n, doc);
         };
@@ -132,6 +134,29 @@ public final class Inlines {
             g2.setFont(Theme.ui(Font.PLAIN, 11 * doc.zoom()));
             g2.drawString(picture.alt().isEmpty() ? broken : picture.alt(), x + 6, y + Math.min(h - 4, g2.getFontMetrics().getAscent() + 5));
             g2.dispose();
+        }
+    }
+
+    /** A line break shows nothing: its view just ends the line. Each is an object of its own, so that two in a row stay two. */
+    static final class BreakIcon implements Item {
+        @Override
+        public Break inline() {
+            return Break.LINE;
+        }
+
+        @Override
+        public int getIconWidth() {
+            return 1;
+        }
+
+        @Override
+        public int getIconHeight() {
+            return 1;
+        }
+
+        @Override
+        public void paintIcon(Component c, Graphics g, int x, int y) {
+            // nothing to see
         }
     }
 

@@ -259,6 +259,7 @@ public final class Blocks {
         /** Column shares of the width, or empty for equal columns. */
         private List<Float> widths = List.of();
         private List<List<String>> fills = List.of();
+        private List<Block.Table.Merge> merges = List.of();
         private Theme.Paper paper = Theme.Paper.NIGHT;
         private float zoom = 1f;
         private int width = 600;
@@ -308,17 +309,113 @@ public final class Blocks {
             c.getActionMap().put(name, EditorPane.action(r));
         }
 
-        /** JTable draws the grid over everything; this one also shows where a column can be dragged. */
-        private static final class Grid extends JTable {
+        /** The merged cell covering a place, or null. */
+        private Block.Table.Merge mergeAt(int r, int c) {
+            for (Block.Table.Merge m : merges) if (m.covers(r, c)) return m;
+            return null;
+        }
+
+        private boolean covered(int r, int c) {
+            Block.Table.Merge m = mergeAt(r, c);
+            return m != null && !m.starts(r, c);
+        }
+
+        /** JTable knows nothing of merged cells: this one draws them, and takes every place in one for its first. */
+        private final class Grid extends JTable {
             Grid(DefaultTableModel m) {
                 super(m);
             }
 
             @Override
             public boolean isCellEditable(int r, int c) {
-                return true;
+                return !covered(r, c);
+            }
+
+            private Block.Table.Merge over(java.awt.Point p) {
+                int r = super.rowAtPoint(p);
+                int c = super.columnAtPoint(p);
+                return merges == null || r < 0 || c < 0 ? null : mergeAt(r, c);
+            }
+
+            @Override
+            public int rowAtPoint(java.awt.Point p) {
+                Block.Table.Merge m = over(p);
+                return m == null ? super.rowAtPoint(p) : m.row();
+            }
+
+            @Override
+            public int columnAtPoint(java.awt.Point p) {
+                Block.Table.Merge m = over(p);
+                return m == null ? super.columnAtPoint(p) : m.col();
+            }
+
+            @Override
+            public java.awt.Rectangle getCellRect(int r, int c, boolean spacing) {
+                Block.Table.Merge m = merges == null ? null : mergeAt(r, c);
+                return m != null && m.starts(r, c) ? whole(m, spacing) : super.getCellRect(r, c, spacing);
+            }
+
+            private java.awt.Rectangle whole(Block.Table.Merge m, boolean spacing) {
+                return super.getCellRect(m.row(), m.col(), spacing).union(super.getCellRect(m.row() + m.rows() - 1, m.col() + m.cols() - 1, spacing));
+            }
+
+            /** The arrow keys step over a merged cell rather than into what it hides. */
+            @Override
+            public void changeSelection(int r, int c, boolean toggle, boolean extend) {
+                Block.Table.Merge m = extend || merges == null ? null : mergeAt(r, c);
+                if (m != null && !m.starts(r, c)) {
+                    int fromR = getSelectionModel().getLeadSelectionIndex();
+                    int fromC = getColumnModel().getSelectionModel().getLeadSelectionIndex();
+                    boolean out = m.covers(fromR, fromC);
+                    int toC = out && c > fromC ? m.col() + m.cols() : m.col();
+                    int toR = out && r > fromR ? m.row() + m.rows() : m.row();
+                    if (toC < getColumnCount() && toR < getRowCount()) {
+                        Block.Table.Merge n = mergeAt(toR, toC);
+                        r = n == null ? toR : n.row();
+                        c = n == null ? toC : n.col();
+                    } else {
+                        r = m.row();
+                        c = m.col();
+                    }
+                }
+                super.changeSelection(r, c, toggle, extend);
+            }
+
+            /** While the plain grid is drawn: Swing would otherwise squeeze the editor into one column of a merged cell. */
+            private boolean drawing;
+
+            @Override
+            public boolean isEditing() {
+                return super.isEditing() && !(drawing && mergeAt(getEditingRow(), getEditingColumn()) != null);
+            }
+
+            @Override
+            protected void paintComponent(java.awt.Graphics g) {
+                drawing = true;
+                try {
+                    super.paintComponent(g);
+                } finally {
+                    drawing = false;
+                }
+                for (Block.Table.Merge m : merges) {
+                    java.awt.Rectangle a = whole(m, true);
+                    if (!g.hitClip(a.x, a.y, a.width, a.height)) continue;
+                    g.setColor(background(m.row(), m.col()));
+                    g.fillRect(a.x, a.y, a.width, a.height);
+                    g.setColor(getGridColor());
+                    g.drawLine(a.x, a.y + a.height - 1, a.x + a.width - 1, a.y + a.height - 1);
+                    g.drawLine(a.x + a.width - 1, a.y, a.x + a.width - 1, a.y + a.height - 1);
+                    if (isEditing() && m.starts(getEditingRow(), getEditingColumn())) continue;   // the editor shows it
+                    java.awt.Rectangle in = whole(m, false);
+                    boolean chosen = false;
+                    for (int r = m.row(); r < m.row() + m.rows(); r++) for (int c = m.col(); c < m.col() + m.cols(); c++) chosen |= isCellSelected(r, c);
+                    Component cell = getDefaultRenderer(Object.class).getTableCellRendererComponent(this, getValueAt(m.row(), m.col()), chosen && !isPaintingForPrint(), false, m.row(), m.col());
+                    SwingUtilities.paintComponent(g, cell, rendererHome, in);
+                }
             }
         }
+
+        private final javax.swing.CellRendererPane rendererHome = new javax.swing.CellRendererPane();
 
         // -------------------------------------------------------------------------------- contents
 
@@ -338,6 +435,7 @@ public final class Blocks {
                 header = t.header();
                 widths = t.widths();
                 fills = t.fills();
+                merges = t.merges();
             } finally {
                 quiet = false;
             }
@@ -372,7 +470,7 @@ public final class Blocks {
                 for (int c = 0; c < model.getColumnCount(); c++) row.add(cell(r, c));
                 rows.add(row);
             }
-            return new Block.Table(rows, header, widths, fills);
+            return new Block.Table(rows, header, widths, fills, merges);
         }
 
         /** The table as it is now, with anything still being typed. */
@@ -443,6 +541,26 @@ public final class Blocks {
             m.add(item("Delete column", () -> deleteColumn(selCol())));
             m.add(item("Delete table", this::deleteTable));
             m.addSeparator();
+            JMenuItem merge = item("Merge cells", this::mergeSelected);
+            JMenuItem split = item("Split cell", this::splitSelected);
+            m.add(merge);
+            m.add(split);
+            m.addPopupMenuListener(new javax.swing.event.PopupMenuListener() {
+                @Override
+                public void popupMenuWillBecomeVisible(javax.swing.event.PopupMenuEvent e) {
+                    merge.setEnabled(canMerge());
+                    split.setEnabled(canSplit());
+                }
+
+                @Override
+                public void popupMenuWillBecomeInvisible(javax.swing.event.PopupMenuEvent e) {
+                }
+
+                @Override
+                public void popupMenuCanceled(javax.swing.event.PopupMenuEvent e) {
+                }
+            });
+            m.addSeparator();
             m.add(item("Heading row on or off", () -> setHeader(!header)));
             m.add(item("Cell colour…", () -> {
                 String c = ColorPicker.ask(this, "Cell colour", selectedFill(), true);
@@ -480,12 +598,17 @@ public final class Blocks {
             List<List<String>> f = grownFills();
             f.add(pos, blankFills(model.getColumnCount()));
             fills = f;
+            merges = merges.stream().map(m -> m.row() >= pos ? new Block.Table.Merge(m.row() + 1, m.col(), m.rows(), m.cols())
+                    : pos < m.row() + m.rows() ? new Block.Table.Merge(m.row(), m.col(), m.rows() + 1, m.cols()) : m).toList();
             changed();
         }
 
         void deleteRow(int at) {
             stopEditing();
             if (model.getRowCount() > 1 && at >= 0 && at < model.getRowCount()) {
+                for (Block.Table.Merge m : merges) if (m.row() == at && m.rows() > 1) model.setValueAt(cell(at, m.col()), at + 1, m.col());   // its words stay
+                merges = merges.stream().map(m -> at < m.row() ? new Block.Table.Merge(m.row() - 1, m.col(), m.rows(), m.cols())
+                        : at < m.row() + m.rows() ? new Block.Table.Merge(m.row(), m.col(), m.rows() - 1, m.cols()) : m).filter(m -> m.rows() * m.cols() > 1).toList();
                 model.removeRow(at);
                 List<List<String>> f = grownFills(model.getRowCount() + 1, model.getColumnCount());
                 f.remove(at);
@@ -502,7 +625,8 @@ public final class Blocks {
             f.forEach(r -> r.add(pos, ""));
             List<Float> w = new ArrayList<>(widths);
             if (!w.isEmpty()) w.add(pos, 1f / (cols + 1));
-            columns(cols + 1, c -> c == pos ? -1 : c > pos ? c - 1 : c, w, f);
+            columns(cols + 1, c -> c == pos ? -1 : c > pos ? c - 1 : c, w, f, merges.stream().map(m -> m.col() >= pos ? new Block.Table.Merge(m.row(), m.col() + 1, m.rows(), m.cols())
+                    : pos < m.col() + m.cols() ? new Block.Table.Merge(m.row(), m.col(), m.rows(), m.cols() + 1) : m).toList());
         }
 
         void deleteColumn(int at) {
@@ -513,11 +637,15 @@ public final class Blocks {
             f.forEach(r -> r.remove(at));
             List<Float> w = new ArrayList<>(widths);
             if (!w.isEmpty()) w.remove(at);
-            columns(cols - 1, c -> c >= at ? c + 1 : c, w, f);
+            quiet = true;
+            for (Block.Table.Merge m : merges) if (m.col() == at && m.cols() > 1) model.setValueAt(cell(m.row(), at), m.row(), at + 1);
+            quiet = false;
+            columns(cols - 1, c -> c >= at ? c + 1 : c, w, f, merges.stream().map(m -> at < m.col() ? new Block.Table.Merge(m.row(), m.col() - 1, m.rows(), m.cols())
+                    : at < m.col() + m.cols() ? new Block.Table.Merge(m.row(), m.col(), m.rows(), m.cols() - 1) : m).filter(m -> m.rows() * m.cols() > 1).toList());
         }
 
         /** Rebuilds with {@code n} columns, each taken from an old one (or blank for -1). */
-        private void columns(int n, java.util.function.IntUnaryOperator from, List<Float> w, List<List<String>> f) {
+        private void columns(int n, java.util.function.IntUnaryOperator from, List<Float> w, List<List<String>> f, List<Block.Table.Merge> joined) {
             Block.Table t = snapshot();
             List<List<List<Block.Para>>> rows = new ArrayList<>();
             for (var row : t.rows()) {
@@ -528,7 +656,82 @@ public final class Blocks {
                 }
                 rows.add(r);
             }
-            put(new Block.Table(rows, header, w, f));
+            put(new Block.Table(rows, header, w, f, joined));
+            changed();
+        }
+
+        /** The selected cells, grown to take in the whole of any merged cell they touch. */
+        private Block.Table.Merge chosen() {
+            int[] rs = grid.getSelectedRows();
+            int[] cs = grid.getSelectedColumns();
+            if (rs.length == 0 || cs.length == 0) return null;
+            int top = rs[0];
+            int left = cs[0];
+            int bottom = rs[rs.length - 1];
+            int right = cs[cs.length - 1];
+            for (boolean grew = true; grew; ) {
+                grew = false;
+                for (Block.Table.Merge m : merges) {
+                    int b = m.row() + m.rows() - 1;
+                    int r = m.col() + m.cols() - 1;
+                    if (m.row() > bottom || b < top || m.col() > right || r < left) continue;
+                    if (m.row() >= top && b <= bottom && m.col() >= left && r <= right) continue;
+                    top = Math.min(top, m.row());
+                    left = Math.min(left, m.col());
+                    bottom = Math.max(bottom, b);
+                    right = Math.max(right, r);
+                    grew = true;
+                }
+            }
+            return new Block.Table.Merge(top, left, bottom - top + 1, right - left + 1);
+        }
+
+        boolean canMerge() {
+            Block.Table.Merge m = chosen();
+            return m != null && m.rows() * m.cols() > 1 && !merges.contains(m);
+        }
+
+        boolean canSplit() {
+            Block.Table.Merge m = chosen();
+            return m != null && merges.stream().anyMatch(x -> m.covers(x.row(), x.col()));
+        }
+
+        /** Joins the selected cells into one that holds all their words. */
+        void mergeSelected() {
+            stopEditing();
+            Block.Table.Merge m = chosen();
+            if (m == null || m.rows() * m.cols() < 2) return;
+            List<Block.Para> all = new ArrayList<>();
+            quiet = true;
+            for (int r = m.row(); r < m.row() + m.rows(); r++) {
+                for (int c = m.col(); c < m.col() + m.cols(); c++) {
+                    boolean words = cell(r, c).stream().anyMatch(p -> !p.runs().isEmpty());
+                    if (words) all.addAll(cell(r, c));
+                    model.setValueAt(blank(), r, c);
+                }
+            }
+            if (!all.isEmpty()) model.setValueAt(all, m.row(), m.col());
+            quiet = false;
+            List<Block.Table.Merge> l = new ArrayList<>(merges);
+            l.removeIf(x -> m.covers(x.row(), x.col()));
+            l.add(m);
+            merges = List.copyOf(l);
+            changed();
+            grid.changeSelection(m.row(), m.col(), false, false);
+        }
+
+        /** Takes the selected merged cells apart. The words stay in the first. */
+        void splitSelected() {
+            stopEditing();
+            Block.Table.Merge m = chosen();
+            if (m == null) return;
+            List<List<String>> f = grownFills();
+            for (Block.Table.Merge x : merges) {
+                if (!m.covers(x.row(), x.col())) continue;
+                for (int r = x.row(); r < x.row() + x.rows(); r++) for (int c = x.col(); c < x.col() + x.cols(); c++) f.get(r).set(c, f.get(x.row()).get(x.col()));
+            }
+            fills = f;
+            merges = merges.stream().filter(x -> !m.covers(x.row(), x.col())).toList();
             changed();
         }
 
@@ -551,6 +754,10 @@ public final class Blocks {
         /** Sorts the rows below a heading row: by number if both cells are numbers, else by letters. */
         void sort(int col, boolean down) {
             stopEditing();
+            if (merges.stream().anyMatch(m -> m.rows() > 1 && m.row() + m.rows() > (header ? 1 : 0))) {
+                javax.swing.JOptionPane.showMessageDialog(this, "Some cells here are joined across rows, so the rows can't be sorted.\nSplit those cells first.", "Can't sort this table", javax.swing.JOptionPane.INFORMATION_MESSAGE);
+                return;
+            }
             Block.Table t = snapshot();
             List<Integer> order = new ArrayList<>();
             for (int r = header ? 1 : 0; r < t.rows().size(); r++) order.add(r);
@@ -573,7 +780,8 @@ public final class Blocks {
                 rows.add(t.rows().get(r));
                 f.add(old.get(r));
             }
-            put(new Block.Table(rows, header, widths, f));
+            List<Block.Table.Merge> moved = merges.stream().map(m -> new Block.Table.Merge(order.indexOf(m.row()), m.col(), 1, m.cols())).toList();
+            put(new Block.Table(rows, header, widths, f, moved));
             changed();
         }
 
@@ -653,6 +861,7 @@ public final class Blocks {
             try {
                 for (int r : rows) {
                     for (int c : cols) {
+                        if (covered(r, c)) continue;
                         load(typing, r, c);
                         typing.selectAll();
                         op.accept(typing);
@@ -732,7 +941,16 @@ public final class Blocks {
             int total = 1;
             for (int r = 0; r < grid.getRowCount(); r++) {
                 int h = Math.round(Look.px(Look.BASE_SIZE * 1.9f, zoom));
-                for (int c = 0; c < grid.getColumnCount(); c++) h = Math.max(h, height(r, c));
+                for (int c = 0; c < grid.getColumnCount(); c++) {
+                    Block.Table.Merge m = mergeAt(r, c);
+                    if (m == null || m.rows() == 1 && m.starts(r, c)) h = Math.max(h, height(r, c));
+                    // a cell down several rows: the last one takes up whatever the others don't
+                    if (m != null && m.rows() > 1 && r == m.row() + m.rows() - 1 && c == m.col()) {
+                        int above = 0;
+                        for (int k = m.row(); k < r; k++) above += grid.getRowHeight(k);
+                        h = Math.max(h, height(m.row(), c) - above);
+                    }
+                }
                 if (grid.getRowHeight(r) != h) grid.setRowHeight(r, h);
                 total += h;
             }
@@ -743,15 +961,23 @@ public final class Blocks {
 
         private int height(int r, int c) {
             if (grid.isEditing() && grid.getEditingRow() == r && grid.getEditingColumn() == c) {
-                return tall(typing, grid.getColumnModel().getColumn(c).getWidth() - 1);
+                return tall(typing, wide(r, c) - 1);
             }
             Object v = model.getValueAt(r, c);
             Integer known = heights.get(v);
             if (known != null) return known;
             load(painter, r, c);
-            int h = tall(painter, grid.getColumnModel().getColumn(c).getWidth() - 1);
+            int h = tall(painter, wide(r, c) - 1);
             heights.put(v, h);
             return h;
+        }
+
+        /** How wide a cell is, with every column it covers. */
+        private int wide(int r, int c) {
+            Block.Table.Merge m = mergeAt(r, c);
+            int w = 0;
+            for (int k = c; k < (m != null && m.starts(r, c) ? c + m.cols() : c + 1); k++) w += grid.getColumnModel().getColumn(k).getWidth();
+            return w;
         }
 
         private static int tall(EditorPane p, int w) {
@@ -761,7 +987,7 @@ public final class Blocks {
 
         /** Puts one cell's paragraphs into a cell editor, laid out at that column's width. */
         private void load(EditorPane p, int r, int c) {
-            int w = grid.getColumnModel().getColumn(c).getWidth() - 1 - 2 * PAD_X;
+            int w = wide(r, c) - 1 - 2 * PAD_X;
             p.quillDocument().prepare(paper, zoom, Math.max(10, w));
             p.load(new Doc(null, new ArrayList<>(cell(r, c))));
             p.setBackground(background(r, c));
@@ -821,6 +1047,7 @@ public final class Blocks {
         private void step(int by) {
             int cols = grid.getColumnCount();
             int at = grid.getEditingRow() * cols + grid.getEditingColumn() + by;
+            while (at >= 0 && at < grid.getRowCount() * cols && covered(at / cols, at % cols)) at += by;
             stopEditing();
             if (at < 0) {
                 leave();
@@ -855,18 +1082,27 @@ public final class Blocks {
             private boolean selecting;
             private java.awt.Point pressed;
 
-            private int edgeAt(int x) {
+            private int edgeAt(int x, int y) {
                 int right = 0;
+                int r = Math.max(0, Math.min(grid.getRowCount() - 1, row(y)));
                 for (int c = 0; c < grid.getColumnCount() - 1; c++) {
                     right += grid.getColumnModel().getColumn(c).getWidth();
-                    if (Math.abs(x - right) <= 4) return c;
+                    if (Math.abs(x - right) > 4) continue;
+                    Block.Table.Merge m = mergeAt(r, c);
+                    if (m == null || !m.covers(r, c + 1)) return c;
                 }
                 return -1;
             }
 
+            private int row(int y) {
+                int r = 0;
+                for (int h = grid.getRowHeight(0); h <= y && r < grid.getRowCount() - 1; ) h += grid.getRowHeight(++r);
+                return r;
+            }
+
             @Override
             public void mouseMoved(MouseEvent e) {
-                grid.setCursor(java.awt.Cursor.getPredefinedCursor(edgeAt(e.getX()) >= 0 ? java.awt.Cursor.E_RESIZE_CURSOR : java.awt.Cursor.TEXT_CURSOR));
+                grid.setCursor(java.awt.Cursor.getPredefinedCursor(edgeAt(e.getX(), e.getY()) >= 0 ? java.awt.Cursor.E_RESIZE_CURSOR : java.awt.Cursor.TEXT_CURSOR));
             }
 
             @Override
@@ -878,7 +1114,7 @@ public final class Blocks {
                     if (!grid.isCellSelected(r, c)) grid.changeSelection(r, c, false, false);
                     return;
                 }
-                edge = edgeAt(e.getX());
+                edge = edgeAt(e.getX(), e.getY());
                 from = e.getX();
                 pressed = e.getPoint();
                 selecting = false;

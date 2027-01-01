@@ -106,6 +106,10 @@ public final class EditorWindow extends JFrame {
     private final Timer autosave;
     private final Timer layout;
 
+    /** A strip over the page about the file that was opened. */
+    private final Notice notice = new Notice();
+    /** What saving over the file would lose, until the person has said what to do about it. */
+    private io.github.edxx11.quill.io.WordExtras extras = io.github.edxx11.quill.io.WordExtras.NONE;
     private Path file;
     private Formats.Kind kind = Formats.Kind.DOCX;
     /** True when the file is JSON that isn't an EDX Quill document: it's edited and saved as text. */
@@ -507,7 +511,11 @@ public final class EditorWindow extends JFrame {
         buildToolbar();
 
         JPanel center = new JPanel(new BorderLayout());
-        center.add(findBar, BorderLayout.NORTH);
+        JPanel bars = new JPanel(new BorderLayout());
+        bars.setOpaque(false);
+        bars.add(notice, BorderLayout.NORTH);
+        bars.add(findBar, BorderLayout.CENTER);
+        center.add(bars, BorderLayout.NORTH);
         center.add(scroll, BorderLayout.CENTER);
         JPanel body = new JPanel(new BorderLayout());
         body.add(outline, BorderLayout.WEST);
@@ -552,7 +560,7 @@ public final class EditorWindow extends JFrame {
 
         autosave = new Timer(30_000, e -> {
             if (!dirty) return;
-            if (settings.autoSave && file != null && kind.writable && !rawJson && kind != Formats.Kind.TXT) writeTo(file, kind);
+            if (settings.autoSave && file != null && kind.writable && !rawJson && kind != Formats.Kind.TXT && !extras.any()) writeTo(file, kind);
             else recovery.write(currentDoc(), file);
         });
         autosave.start();
@@ -1655,6 +1663,8 @@ public final class EditorWindow extends JFrame {
         marks.clear();
         editor.load(d);
         dirty = false;
+        extras = io.github.edxx11.quill.io.WordExtras.NONE;
+        notice.setVisible(false);
         recovery.clear();
         outline.rebuild();
         updateTitle();
@@ -1776,6 +1786,7 @@ public final class EditorWindow extends JFrame {
             boolean raw = o.kind() == Formats.Kind.JSON && !isQuillJson(p);
             Path keep = o.kind().writable ? p : null;
             show(o.doc(), keep == null ? null : p, o.kind(), raw);
+            if (keep != null) aboutExtras(p, o.extras(), io.github.edxx11.quill.io.WordExtras.Changes.ACCEPTED);
             if (keep == null) {
                 file = null;
                 meta = meta.title().isBlank() ? meta.withTitle(stripExtension(p.getFileName().toString())) : meta;
@@ -1805,6 +1816,76 @@ public final class EditorWindow extends JFrame {
         } finally {
             setCursor(Cursor.getDefaultCursor());
         }
+    }
+
+    /** Says what the file holds that can't be kept, and offers its tracked changes shown other ways. */
+    private void aboutExtras(Path p, io.github.edxx11.quill.io.WordExtras x, io.github.edxx11.quill.io.WordExtras.Changes shown) {
+        extras = x;
+        if (!x.any()) return;
+        StringBuilder b = new StringBuilder();
+        List<Notice.Choice> choices = new ArrayList<>();
+        if (x.changes() > 0) {
+            String by = x.people().isEmpty() ? "" : " by " + (x.people().size() > 2 ? x.people().getFirst() + " and " + (x.people().size() - 1) + " others" : String.join(" and ", x.people()));
+            b.append(x.changes()).append(x.changes() == 1 ? " tracked change" : " tracked changes").append(by).append(switch (shown) {
+                case ACCEPTED -> ", shown as if accepted. ";
+                case ORIGINAL -> ", left out: this is how it read before. ";
+                case MARKED -> ", marked: green was added, red was taken out. ";
+            });
+            if (kind == Formats.Kind.DOCX) {
+                for (var c : io.github.edxx11.quill.io.WordExtras.Changes.values()) {
+                    if (c != shown) choices.add(new Notice.Choice(switch (c) {
+                        case ACCEPTED -> "As accepted";
+                        case ORIGINAL -> "As it was before";
+                        case MARKED -> "Mark the changes";
+                    }, () -> showChanges(p, x, c)));
+                }
+            }
+        }
+        if (!x.lost().isEmpty()) {
+            b.append("EDX Quill can't keep this file's ").append(new io.github.edxx11.quill.io.WordExtras(x.lost(), 0, List.of()).list()).append(". Your original is safe until you save.");
+        }
+        choices.add(new Notice.Choice("More", () -> Dialogs.browse(Dialogs.WIKI + "/Working-with-Word")));
+        notice.say(b.toString().strip(), choices);
+    }
+
+    private void showChanges(Path p, io.github.edxx11.quill.io.WordExtras x, io.github.edxx11.quill.io.WordExtras.Changes how) {
+        if (dirty) {
+            Object[] options = {"Open it again", "Cancel"};
+            if (JOptionPane.showOptionDialog(this, "Showing the changes another way opens the file again,\nwithout what you've typed since.", "Open it again?",
+                    JOptionPane.DEFAULT_OPTION, JOptionPane.WARNING_MESSAGE, null, options, options[1]) != 0) return;
+        }
+        try {
+            Doc d = Formats.openWith(p, how);
+            show(d, p, Formats.Kind.DOCX, false);
+            aboutExtras(p, x, how);
+        } catch (IOException | RuntimeException e) {
+            error("Couldn't open " + p.getFileName(), e);
+        }
+    }
+
+    /** Before the first save over a file that holds more than EDX Quill can keep. True if it's all right to go on. */
+    private boolean minded() {
+        if (!extras.any() || file == null || !Files.isRegularFile(file)) return true;
+        Object[] options = {"Save and keep the original too", "Save as a new file…", "Cancel"};
+        int r = JOptionPane.showOptionDialog(this,
+                "<html><div style='width:380px'>This file holds " + extras.list() + ", which EDX Quill can't keep.<br><br>It can put a copy of the original beside it first, named \u201c"
+                        + stripExtension(file.getFileName().toString()).replace("&", "&amp;").replace("<", "&lt;") + " (original)\u201d.</div></html>",
+                "Keep the original?", JOptionPane.DEFAULT_OPTION, JOptionPane.WARNING_MESSAGE, null, options, options[0]);
+        if (r == 1) {
+            saveTo(chooseFile(false, file.resolveSibling(stripExtension(file.getFileName().toString()) + " (edited)" + kind.extension)));
+            return false;
+        }
+        if (r != 0) return false;
+        try {
+            Path to = Formats.keepOriginal(file);
+            SwingUtilities.invokeLater(() -> note("The original is kept as " + to.getFileName()));
+        } catch (IOException e) {
+            error("Couldn't copy the original, so nothing was saved", e);
+            return false;
+        }
+        extras = io.github.edxx11.quill.io.WordExtras.NONE;
+        notice.setVisible(false);
+        return true;
     }
 
     /** Where Save As suggests saving, for documents opened from formats EDX Quill can't write. */
@@ -1843,6 +1924,9 @@ public final class EditorWindow extends JFrame {
             if (r != 0) return false;
             warnedPlain = true;
         }
+        if (extras.any()) {
+            if (!minded()) return !dirty && !extras.any();   // true if it was saved under another name instead
+        }
         return writeTo(file, kind);
     }
 
@@ -1861,11 +1945,14 @@ public final class EditorWindow extends JFrame {
         if (k == null) return false;
         boolean raw = k == Formats.Kind.JSON && rawJson;
         if (!confirmPlainText(k)) return false;
+        if (file != null && extras.any() && sameFile(p, file) && !minded()) return false;
         boolean wasRaw = rawJson;
         rawJson = raw;
         if (writeTo(p, k)) {
             file = p;
             kind = k;
+            extras = io.github.edxx11.quill.io.WordExtras.NONE;   // the file they were in is untouched
+            notice.setVisible(false);
             suggested = null;
             settings.addRecent(p);
             updateTitle();

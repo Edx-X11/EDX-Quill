@@ -3,6 +3,7 @@ package io.github.edxx11.quill.io;
 import io.github.edxx11.quill.Main;
 import io.github.edxx11.quill.model.Align;
 import io.github.edxx11.quill.model.Block;
+import io.github.edxx11.quill.model.Break;
 import io.github.edxx11.quill.model.Doc;
 import io.github.edxx11.quill.model.Mark;
 import io.github.edxx11.quill.model.Note;
@@ -197,9 +198,14 @@ public final class WebExport {
             String tag = r == 0 && t.header() ? "th" : "td";
             b.append("  <tr>");
             for (int c = 0; c < row.size(); c++) {
+                Block.Table.Merge m = t.merge(r, c);
+                if (m != null && !m.starts(r, c)) continue;
                 List<Block.Para> cell = row.get(c);
                 String fill = t.fill(r, c);
-                b.append('<').append(tag).append(fill == null ? "" : " style=\"background-color:#" + fill + "\"").append('>');
+                b.append('<').append(tag);
+                if (m != null && m.cols() > 1) b.append(" colspan=\"").append(m.cols()).append('"');
+                if (m != null && m.rows() > 1) b.append(" rowspan=\"").append(m.rows()).append('"');
+                b.append(fill == null ? "" : " style=\"background-color:#" + fill + "\"").append('>');
                 boolean paras = cell.size() > 1 || !look(cell.getFirst()).isEmpty();
                 for (Block.Para p : cell) {
                     if (paras) b.append("<p").append(look(p)).append('>');
@@ -248,6 +254,7 @@ public final class WebExport {
             if (r.has(Mark.SUBSCRIPT)) wrap(open, close, "sub", "sub");
             String text = switch (r.inline()) {
                 case null -> esc(r.text()).replace("\t", "&emsp;");
+                case Break l -> "<br>";
                 case Picture p -> "<img src=\"data:" + esc(p.type()) + ";base64," + Base64.getEncoder().encodeToString(p.data()) + "\" alt=\"" + esc(p.alt())
                         + "\" style=\"width:" + num(p.width()) + "pt;" + (p.width() > 468 ? "height:auto" : "height:" + num(p.height()) + "pt") + "\">";
                 case Note n -> {
@@ -373,6 +380,10 @@ public final class WebExport {
 
     private static void mdRuns(StringBuilder b, List<Run> runs, List<Note> notes) {
         for (Run r : runs) {
+            if (r.inline() == Break.LINE) {
+                b.append("<br>");   // two spaces at the end of a line are too easily lost, and break headings and tables
+                continue;
+            }
             if (r.inline() instanceof Note n) {
                 notes.add(n);
                 b.append("[^").append(notes.size()).append(']');

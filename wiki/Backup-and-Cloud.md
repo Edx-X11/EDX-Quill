@@ -28,6 +28,21 @@ EDX Quill keeps the newest 30 of each document (you can change that) and makes n
 
 **File → Google Drive, OneDrive and more** opens from, and saves to, those same folders directly.
 
+## Your own drive: EDX Drive, a NAS or Nextcloud
+
+Backups can go straight to a drive of your own, with no cloud company involved. In **File → Backup and cloud**, choose **Connect** beside *EDX Drive, NAS or Nextcloud* and give its WebDAV address, your name and password.
+
+| Drive | Address |
+|---|---|
+| [EDX Drive](https://edx-x11.github.io/edx-cloud/) | **Settings → On your other devices** there, such as `https://192.168.1.20:8443/dav/` |
+| Nextcloud | `https://cloud.example.com/remote.php/dav/files/NAME/` |
+| A NAS | its WebDAV address, from its own settings |
+
+- With two-step sign-in, make an **app password** on the drive for EDX Quill.
+- A drive at home usually makes its own certificate. EDX Quill shows its fingerprint once so you can compare it, remembers it, and refuses if it changes.
+- The address has to be `https://`, so your password and documents are encrypted on the way.
+- The password is kept in `webdav.json` in EDX Quill's settings folder, readable only by you. **Disconnect** deletes it.
+
 ## Version history
 
 **File → Version history** lists every version kept of a document: on this computer (the last 60, whether or not you use a cloud), and in each place you back up to. Open one and it comes up as a copy, so nothing you have now is replaced.

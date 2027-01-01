@@ -24,7 +24,7 @@ Pick a style from the toolbar's style box or **Format → Paragraph style**:
 | Numbered list | `Ctrl+Shift+7` | `1.` then space |
 | Checklist | `Ctrl+Shift+9` | `[]` then space |
 
-Markdown shortcuts work at the start of a body text paragraph. Pressing Enter at the end of a heading or quote starts a body text paragraph.
+Markdown shortcuts work at the start of a body text paragraph. Pressing Enter at the end of a heading or quote starts a body text paragraph. `Shift+Enter` starts a new line in the same paragraph, for an address or a poem.
 
 ## Lists
 
@@ -68,7 +68,7 @@ With nothing selected, the formatting applies to what you type next.
 
 ## Tables
 
-Click a cell and type; everything on the toolbar works inside it. **Tab** goes to the next cell and makes a new row at the end, and **Escape** goes back to the page. Drag across cells to format or colour several at once, drag a column's edge to resize it, and right-click for rows, columns, a heading row, cell colours and sorting. **Undo** covers all of it.
+Click a cell and type; everything on the toolbar works inside it. **Tab** goes to the next cell and makes a new row at the end, and **Escape** goes back to the page. Drag across cells to format or colour several at once, drag a column's edge to resize it, and right-click for rows, columns, a heading row, cell colours and sorting. To join cells, drag across them, right-click and choose **Merge cells**; **Split cell** undoes it. A table is one object on the page: put the cursor just after it and press Backspace to delete all of it. **Undo** covers all of it.
 
 ## Spacing and indents
 
@@ -100,16 +100,6 @@ Select text and press `Ctrl+K` (or **Insert → Link**). Type an address: `examp
 Point at a link to see its address. **Ctrl+click** it to open it in your browser (a plain click just puts the cursor there, so you can edit the text). With the cursor in a link, the status bar shows where it goes.
 
 Like Word, typing straight after a link, or pressing Enter at its end, carries on in plain text; typing inside a link keeps it linked.
-
-## Tables
-
-**Insert → Table** asks for rows and columns.
-
-- **Click** a cell to type in it. **Tab** moves to the next cell, and adds a row at the end. **Enter** finishes the cell; **Shift+Enter** starts a new line inside it. **Esc** goes back to the page.
-- **Right-click** a cell to insert or delete rows and columns.
-- A table is one object on the page: put the cursor just after it and press Backspace to delete the whole table.
-
-Cells you don't change keep their original formatting when you save. Cells you type in are saved as plain text.
 
 ## Page breaks
 

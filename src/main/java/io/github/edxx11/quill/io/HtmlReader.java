@@ -2,6 +2,7 @@ package io.github.edxx11.quill.io;
 
 import io.github.edxx11.quill.model.Align;
 import io.github.edxx11.quill.model.Block;
+import io.github.edxx11.quill.model.Break;
 import io.github.edxx11.quill.model.Doc;
 import io.github.edxx11.quill.model.Mark;
 import io.github.edxx11.quill.model.ParaFormat;
@@ -63,6 +64,8 @@ public final class HtmlReader {
     private static final class Table {
         final List<List<List<Block.Para>>> rows = new ArrayList<>();
         final List<List<String>> fills = new ArrayList<>();
+        /** Each cell's {columns, rows}. */
+        final List<List<int[]>> spans = new ArrayList<>();
         boolean header;
         /** Where the text outside the table was being collected. */
         List<Block> outer;
@@ -186,7 +189,8 @@ public final class HtmlReader {
         Look now = open.peek();
         switch (n) {
             case "br" -> {
-                if (now.pre || !runs.isEmpty() || paraStyle != null) endPara();
+                if (!now.pre && !runs.isEmpty()) runs.add(Run.of(Break.LINE));
+                else if (now.pre || paraStyle != null) endPara();
                 else out.add(Block.Para.of(""));
                 return;
             }
@@ -273,6 +277,7 @@ public final class HtmlReader {
                 if (!tables.isEmpty()) {
                     tables.peek().rows.add(new ArrayList<>());
                     tables.peek().fills.add(new ArrayList<>());
+                    tables.peek().spans.add(new ArrayList<>());
                 }
             }
             case "td", "th" -> {
@@ -282,6 +287,7 @@ public final class HtmlReader {
                     if (t.rows.isEmpty()) {
                         t.rows.add(new ArrayList<>());
                         t.fills.add(new ArrayList<>());
+                        t.spans.add(new ArrayList<>());
                     }
                     if (n.equals("th") && t.rows.size() == 1) t.header = true;
                     String bg = property(a.get("style"), "background-color");
@@ -289,6 +295,7 @@ public final class HtmlReader {
                     if (bg == null) bg = a.get("bgcolor");
                     String fill = color(bg);
                     t.fills.getLast().add(fill == null ? "" : fill);
+                    t.spans.getLast().add(new int[]{span(a.get("colspan")), span(a.get("rowspan"))});
                     out = new ArrayList<>();
                 }
             }
@@ -359,11 +366,60 @@ public final class HtmlReader {
         List<Block> stray = out;   // text in a table but in no cell (a caption)
         out = t.outer;
         for (Block b : stray) if (b instanceof Block.Para p && !p.runs().isEmpty()) out.add(p);
-        t.rows.removeIf(List::isEmpty);
-        t.fills.removeIf(List::isEmpty);
+        // HTML leaves out the cells a merged one covers: put them back, so that every row has every column
+        List<List<List<Block.Para>>> rows = new ArrayList<>();
+        List<List<String>> fills = new ArrayList<>();
+        List<Block.Table.Merge> merges = new ArrayList<>();
+        List<int[]> open = new ArrayList<>();   // {column, columns, rows still to cover}
+        int cells = 0;
+        for (int i = 0; i < t.rows.size(); i++) {
+            List<List<Block.Para>> row = new ArrayList<>();
+            List<String> fill = new ArrayList<>();
+            List<int[]> next = new ArrayList<>();
+            for (int k = 0; ; k++) {
+                for (int[] o; (o = over(open, row.size())) != null; ) pad(row, fill, o[0] + o[1]);
+                if (k >= t.rows.get(i).size()) break;
+                int[] s = k < t.spans.get(i).size() ? t.spans.get(i).get(k) : new int[]{1, 1};
+                int down = Math.min(s[1], t.rows.size() - i);
+                if (s[0] > 1 || down > 1) merges.add(new Block.Table.Merge(rows.size(), row.size(), down, s[0]));
+                if (down > 1) next.add(new int[]{row.size(), s[0], down});
+                int end = row.size() + s[0];
+                row.add(t.rows.get(i).get(k));
+                fill.add(k < t.fills.get(i).size() ? t.fills.get(i).get(k) : "");
+                pad(row, fill, end);
+                cells++;
+            }
+            for (int[] o : open) pad(row, fill, o[0] + o[1]);
+            open.addAll(next);
+            open.replaceAll(o -> new int[]{o[0], o[1], o[2] - 1});
+            open.removeIf(o -> o[2] < 1);
+            if (row.isEmpty()) continue;
+            rows.add(row);
+            fills.add(fill);
+        }
         // a single cell is a page layout trick, not a table
-        if (t.rows.size() == 1 && t.rows.getFirst().size() == 1) out.addAll(t.rows.getFirst().getFirst());
-        else if (!t.rows.isEmpty()) out.add(new Block.Table(t.rows, t.header, List.of(), t.fills));
+        if (cells == 1) for (var row : t.rows) for (var c : row) out.addAll(c);
+        else if (!rows.isEmpty()) out.add(new Block.Table(rows, t.header, List.of(), fills, merges));
+    }
+
+    private static int[] over(List<int[]> open, int col) {
+        for (int[] o : open) if (col >= o[0] && col < o[0] + o[1]) return o;
+        return null;
+    }
+
+    private static void pad(List<List<Block.Para>> row, List<String> fill, int to) {
+        while (row.size() < to) {
+            row.add(new ArrayList<>());
+            fill.add("");
+        }
+    }
+
+    private static int span(String s) {
+        try {
+            return s == null ? 1 : Math.max(1, Math.min(64, Integer.parseInt(s.strip())));
+        } catch (NumberFormatException e) {
+            return 1;
+        }
     }
 
     // ------------------------------------------------------------------------------------------- text

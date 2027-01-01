@@ -4,6 +4,7 @@ import io.github.edxx11.quill.cloud.Backups;
 import io.github.edxx11.quill.cloud.CloudStore;
 import io.github.edxx11.quill.cloud.OnlineStore;
 import io.github.edxx11.quill.cloud.SyncedFolders;
+import io.github.edxx11.quill.cloud.WebDavStore;
 import io.github.edxx11.quill.io.Formats;
 
 import javax.swing.BorderFactory;
@@ -111,6 +112,18 @@ final class CloudDialog extends JDialog {
         Settings settings = Settings.get();
         row("folder", "Another folder", settings.backupFolder.isBlank() ? "Any folder: a USB drive, a network drive, or another sync app's" : settings.backupFolder,
                 button(settings.backupFolder.isBlank() ? "Choose…" : "Change…", this::chooseFolder));
+        heading("Your own drive");
+        WebDavStore drive = cloud.drive();
+        row(drive == null ? null : WebDavStore.ID, drive == null ? "EDX Drive, NAS or Nextcloud" : drive.label(),
+                drive == null ? "Any drive with a WebDAV address" : "Connected", drive == null ? button("Connect…", this::connectDrive) : button("Disconnect", () -> {
+                    try {
+                        WebDavStore.save(Settings.folder(), null);
+                    } catch (java.io.IOException e) {
+                        JOptionPane.showMessageDialog(this, e.getMessage(), "Couldn't disconnect", JOptionPane.WARNING_MESSAGE);
+                    }
+                    cloud.set(WebDavStore.ID, false);
+                    fill();
+                }));
         heading("Connected directly");
         text("Without the service's app on this computer. You sign in on the service's own web page, and EDX Quill can only reach the folder it makes.", Theme.DIM);
         for (OnlineStore o : cloud.online()) {
@@ -212,6 +225,65 @@ final class CloudDialog extends JDialog {
         Settings.get().backupFolder = c.getSelectedFile().getAbsolutePath();
         cloud.set("folder", true);
         fill();
+    }
+
+    /** Asks for an EDX Drive's or other WebDAV drive's address, and tries it. */
+    private void connectDrive() {
+        JTextField url = new JTextField("https://", 30);
+        JTextField user = new JTextField(30);
+        javax.swing.JPasswordField pass = new javax.swing.JPasswordField(30);
+        JPanel p = new JPanel(new GridLayout(0, 1, 0, 6));
+        p.add(new JLabel("<html><div style='width:360px'>In EDX Drive, the address is in Settings, under \u201cOn your other devices\u201d. It ends in /dav/. If you use two-step sign-in there, make an app password for EDX Quill.</div></html>"));
+        p.add(new JLabel("Address"));
+        p.add(url);
+        p.add(new JLabel("Name"));
+        p.add(user);
+        p.add(new JLabel("Password"));
+        p.add(pass);
+        while (Dialogs.ask(this, "Connect your own drive", p, "Connect")) {
+            if (tryDrive(new WebDavStore.Account(url.getText().strip(), user.getText().strip(), new String(pass.getPassword()), ""))) return;
+        }
+    }
+
+    private boolean tryDrive(WebDavStore.Account a) {
+        JDialog d = new JOptionPane("Connecting\u2026", JOptionPane.INFORMATION_MESSAGE, JOptionPane.DEFAULT_OPTION, null, new Object[]{"Cancel"}).createDialog(this, "Your own drive");
+        SwingWorker<WebDavStore.Account, Void> w = new SwingWorker<>() {
+            @Override
+            protected WebDavStore.Account doInBackground() throws Exception {
+                return WebDavStore.connect(a);
+            }
+
+            @Override
+            protected void done() {
+                d.dispose();
+            }
+        };
+        w.execute();
+        d.setVisible(true);
+        if (!w.isDone()) {
+            w.cancel(true);
+            return false;
+        }
+        try {
+            WebDavStore.save(Settings.folder(), w.get());
+            cloud.set(WebDavStore.ID, true);
+            fill();
+            return true;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } catch (ExecutionException e) {
+            if (e.getCause() instanceof WebDavStore.Stranger s) {
+                Object[] options = {"It matches", "Cancel"};
+                int r = JOptionPane.showOptionDialog(this, "<html><div style='width:400px'>Nobody vouches for this drive's certificate, which is normal at home. Check that EDX Drive's Settings show the same fingerprint:<br><br><code>"
+                        + s.fingerprint.replace(":", ":\u200b") + "</code><br><br>It's remembered, so you'll be told if it ever changes.</div></html>", "Is this your drive?",
+                        JOptionPane.DEFAULT_OPTION, JOptionPane.QUESTION_MESSAGE, null, options, options[1]);
+                return r == 0 && tryDrive(new WebDavStore.Account(a.url(), a.user(), a.password(), s.fingerprint));
+            }
+            JOptionPane.showMessageDialog(this, e.getCause().getMessage(), "Couldn't connect", JOptionPane.WARNING_MESSAGE);
+        } catch (java.io.IOException e) {
+            JOptionPane.showMessageDialog(this, e.getMessage(), "Couldn't save that", JOptionPane.WARNING_MESSAGE);
+        }
+        return false;
     }
 
     /** Asks for the person's own app key, for services this copy came without one for. */

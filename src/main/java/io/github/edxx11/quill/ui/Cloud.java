@@ -5,6 +5,7 @@ import io.github.edxx11.quill.cloud.CloudStore;
 import io.github.edxx11.quill.cloud.FolderStore;
 import io.github.edxx11.quill.cloud.OnlineStore;
 import io.github.edxx11.quill.cloud.SyncedFolders;
+import io.github.edxx11.quill.cloud.WebDavStore;
 import io.github.edxx11.quill.io.QuillJson;
 import io.github.edxx11.quill.model.Doc;
 
@@ -89,12 +90,23 @@ final class Cloud {
         settings.save();
     }
 
+    /** The WebDAV drive that's been set up, or null. */
+    WebDavStore drive() {
+        WebDavStore.Account a = WebDavStore.load(Settings.folder());
+        try {
+            return a == null ? null : new WebDavStore(a);
+        } catch (IOException e) {
+            return null;
+        }
+    }
+
     /** The places that are switched on and can be reached. */
     List<CloudStore> stores() {
         List<CloudStore> out = new ArrayList<>();
         for (SyncedFolders.Synced s : synced) if (on(s.id())) out.add(store(s));
         if (!settings.backupFolder.isBlank() && on("folder")) out.add(new FolderStore("folder", "Your folder", Path.of(settings.backupFolder, "EDX Quill Backups")));
         for (OnlineStore o : online) if (on(o.id()) && o.auth().configured() && o.auth().signedIn()) out.add(o);
+        if (on(WebDavStore.ID) && drive() instanceof WebDavStore d) out.add(d);
         return out;
     }
 

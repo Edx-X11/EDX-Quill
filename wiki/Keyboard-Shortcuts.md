@@ -58,6 +58,7 @@ On a Mac, use `Cmd` where this page says `Ctrl` (so `Cmd+S` saves and `Cmd+click
 | Numbered list | `Ctrl+Shift+7` |
 | Indent / outdent a list item | `Tab` / `Shift+Tab` |
 | Align left, centre, right, justify | `Ctrl+L`, `Ctrl+E`, `Ctrl+R`, `Ctrl+J` |
+| New line in the same paragraph | `Shift+Enter` |
 | Page break | `Ctrl+Enter` |
 
 ## View

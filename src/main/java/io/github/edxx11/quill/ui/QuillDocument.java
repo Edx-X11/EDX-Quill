@@ -441,7 +441,15 @@ public final class QuillDocument extends DefaultStyledDocument {
 
     String textOf(Element para) {
         try {
-            return getText(para.getStartOffset(), para.getEndOffset() - para.getStartOffset()).replace(Run.OBJECT, "").strip();
+            int from = para.getStartOffset();
+            StringBuilder text = new StringBuilder(getText(from, para.getEndOffset() - from));
+            for (int i = text.length() - 1; i >= 0; i--) {
+                if (text.charAt(i) != Run.OBJECT.charAt(0)) continue;
+                // a heading on two lines is still one heading: the break reads as a space
+                boolean line = Inlines.of(getCharacterElement(from + i).getAttributes()) == io.github.edxx11.quill.model.Break.LINE;
+                text.replace(i, i + 1, line ? " " : "");
+            }
+            return text.toString().strip();
         } catch (BadLocationException e) {
             return "";
         }

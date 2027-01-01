@@ -43,6 +43,8 @@
 
   // ---------------------------------------------------------------- the right download first
   function guess() {
+    if (/android/i.test(navigator.userAgent)) return 'android';
+    if (/iphone|ipad/i.test(navigator.userAgent)) return 'ios';
     var p = ((navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || navigator.userAgent || '').toLowerCase();
     if (p.indexOf('win') >= 0) return 'windows';
     if (p.indexOf('mac') >= 0) return 'mac';

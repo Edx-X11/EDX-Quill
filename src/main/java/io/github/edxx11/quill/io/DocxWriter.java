@@ -2,6 +2,7 @@ package io.github.edxx11.quill.io;
 
 import io.github.edxx11.quill.model.Align;
 import io.github.edxx11.quill.model.Block;
+import io.github.edxx11.quill.model.Break;
 import io.github.edxx11.quill.model.Comment;
 import io.github.edxx11.quill.model.Doc;
 import io.github.edxx11.quill.model.Mark;
@@ -330,6 +331,8 @@ public final class DocxWriter {
             sb.append("<w:footnoteReference w:id=\"").append(notes.size()).append("\"/>");
         } else if (r.inline() instanceof Picture p) {
             drawing(sb, p);
+        } else if (r.inline() == Break.LINE) {
+            sb.append("<w:br/>");
         } else {
             String[] parts = r.text().split("\t", -1);
             for (int i = 0; i < parts.length; i++) {
@@ -427,9 +430,15 @@ public final class DocxWriter {
             boolean head = r == 0 && t.header();
             sb.append("<w:tr>").append(head ? "<w:trPr><w:tblHeader/></w:trPr>" : "");
             for (int c = 0; c < cols; c++) {
-                List<Block.Para> cell = c < row.size() ? row.get(c) : List.of();
-                sb.append("<w:tc><w:tcPr><w:tcW w:w=\"").append(width[c]).append("\" w:type=\"dxa\"/>");
-                String fill = t.fill(r, c);
+                Block.Table.Merge m = t.merge(r, c);
+                int wide = m == null ? 1 : m.cols();
+                int w = 0;
+                for (int i = 0; i < wide; i++) w += width[c + i];
+                List<Block.Para> cell = c < row.size() && (m == null || r == m.row()) ? row.get(c) : List.of();
+                sb.append("<w:tc><w:tcPr><w:tcW w:w=\"").append(w).append("\" w:type=\"dxa\"/>");
+                if (wide > 1) sb.append("<w:gridSpan w:val=\"").append(wide).append("\"/>");
+                if (m != null && m.rows() > 1) sb.append(r == m.row() ? "<w:vMerge w:val=\"restart\"/>" : "<w:vMerge/>");
+                String fill = t.fill(m == null ? r : m.row(), c);
                 if (fill == null && head) fill = HEADER_FILL;
                 if (fill != null) sb.append("<w:shd w:val=\"clear\" w:color=\"auto\" w:fill=\"").append(fill).append("\"/>");
                 sb.append("</w:tcPr>");
@@ -446,6 +455,7 @@ public final class DocxWriter {
                     para(sb, p, Math.max(0, list));
                 }
                 sb.append("</w:tc>");
+                c += wide - 1;
             }
             sb.append("</w:tr>\n");
         }

@@ -36,7 +36,8 @@ public sealed interface Block permits Block.Para, Block.Table, Block.PageBreak, 
         public String text() {
             StringBuilder sb = new StringBuilder();
             for (Run r : runs) sb.append(r.plainText());
-            return sb.toString();
+            // headings are listed and linked to by their words, on one line
+            return style.isHeading() ? sb.toString().replace('\n', ' ') : sb.toString();
         }
 
         public Para withStyle(Style s) {
@@ -68,17 +69,21 @@ public sealed interface Block permits Block.Para, Block.Table, Block.PageBreak, 
      * @param header whether the first row is a heading row (shaded, and repeated on each page by Word)
      * @param widths each column's share of the width, adding up to 1; empty for equal columns
      * @param fills  each cell's background colour as six hex digits, or "" for none; empty for no fills at all
+     * @param merges cells joined into one; the first holds the words and the ones it covers are blank
      */
-    record Table(List<List<List<Para>>> rows, boolean header, List<Float> widths, List<List<String>> fills) implements Block {
+    record Table(List<List<List<Para>>> rows, boolean header, List<Float> widths, List<List<String>> fills, List<Merge> merges) implements Block {
         public Table {
             List<List<List<Para>>> copy = new ArrayList<>();
             int cols = 0;
+            for (List<List<Para>> row : rows) cols = Math.max(cols, row.size());
+            merges = fit(merges, rows.size(), cols);
             for (List<List<Para>> row : rows) {
                 List<List<Para>> r = new ArrayList<>();
                 // every cell holds at least one paragraph, as in Word
                 for (List<Para> cell : row) r.add(cell.isEmpty() ? List.of(Para.of("")) : List.copyOf(cell));
+                // merged cells need the whole grid to be there
+                while (!merges.isEmpty() && r.size() < cols) r.add(List.of(Para.of("")));
                 copy.add(List.copyOf(r));
-                cols = Math.max(cols, r.size());
             }
             rows = List.copyOf(copy);
             widths = shares(widths, cols);
@@ -87,6 +92,51 @@ public sealed interface Block permits Block.Para, Block.Table, Block.PageBreak, 
 
         public Table(List<List<List<Para>>> rows) {
             this(rows, false, List.of(), List.of());
+        }
+
+        public Table(List<List<List<Para>>> rows, boolean header, List<Float> widths, List<List<String>> fills) {
+            this(rows, header, widths, fills, List.of());
+        }
+
+        /** Cells joined into one: the first one's place, and how many rows and columns it covers. */
+        public record Merge(int row, int col, int rows, int cols) {
+            public boolean covers(int r, int c) {
+                return r >= row && r < row + rows && c >= col && c < col + cols;
+            }
+
+            public boolean starts(int r, int c) {
+                return r == row && c == col;
+            }
+
+            boolean meets(Merge o) {
+                return row < o.row + o.rows && o.row < row + rows && col < o.col + o.cols && o.col < col + cols;
+            }
+        }
+
+        /** The merges that fit the table and don't overlap an earlier one, in reading order. */
+        private static List<Merge> fit(List<Merge> in, int rows, int cols) {
+            if (in == null || in.isEmpty()) return List.of();
+            List<Merge> out = new ArrayList<>();
+            for (Merge m : in) {
+                if (m.row < 0 || m.col < 0 || m.row >= rows || m.col >= cols) continue;
+                Merge cut = new Merge(m.row, m.col, Math.min(m.rows, rows - m.row), Math.min(m.cols, cols - m.col));
+                if (cut.rows < 1 || cut.cols < 1 || cut.rows * cut.cols < 2 || out.stream().anyMatch(cut::meets)) continue;
+                out.add(cut);
+            }
+            out.sort(java.util.Comparator.comparingInt(Merge::row).thenComparingInt(Merge::col));
+            return List.copyOf(out);
+        }
+
+        /** The merged cell covering a place, or null. */
+        public Merge merge(int row, int col) {
+            for (Merge m : merges) if (m.covers(row, col)) return m;
+            return null;
+        }
+
+        /** Whether a place is hidden under a merged cell that starts elsewhere. */
+        public boolean covered(int row, int col) {
+            Merge m = merge(row, col);
+            return m != null && !m.starts(row, col);
         }
 
         /** Widths as shares of 1, rounded; none if they don't fit the table or are all the same anyway. */
@@ -146,7 +196,7 @@ public sealed interface Block permits Block.Para, Block.Table, Block.PageBreak, 
             StringBuilder sb = new StringBuilder();
             for (Para p : cell) {
                 if (!sb.isEmpty() && !p.text().isEmpty()) sb.append(' ');
-                sb.append(p.text());
+                sb.append(p.text().replace('\n', ' '));
             }
             return sb.toString();
         }
