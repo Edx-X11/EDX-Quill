@@ -2,6 +2,7 @@ package io.github.edxx11.quill.io;
 
 import io.github.edxx11.quill.model.Align;
 import io.github.edxx11.quill.model.Block;
+import io.github.edxx11.quill.model.Break;
 import io.github.edxx11.quill.model.Doc;
 import io.github.edxx11.quill.model.Mark;
 import io.github.edxx11.quill.model.Run;
@@ -555,7 +556,7 @@ public final class DocReader {
                 continue;
             }
             char out = switch (c) {
-                case 0x0B -> '\n';     // line break: becomes a new paragraph below
+                case 0x0B -> '\n';     // a new line in the same paragraph
                 case 0x1E -> '-';      // non-breaking hyphen
                 case 0x09 -> '\t';
                 default -> c;
@@ -571,8 +572,7 @@ public final class DocReader {
             if (out == '\n') {
                 if (!buf.isEmpty()) runs.add(run(buf.toString(), bufMarks));
                 buf.setLength(0);
-                body.add(new Block.Para(Style.NORMAL, Align.LEFT, 0, runs));
-                runs = new ArrayList<>();
+                runs.add(Run.of(Break.LINE));
                 continue;
             }
             buf.append(out);

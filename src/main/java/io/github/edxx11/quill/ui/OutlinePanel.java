@@ -76,12 +76,8 @@ public final class OutlinePanel extends JPanel {
             Element p = root.getElement(i);
             Style s = Look.styleOf(p.getAttributes());
             if (!s.isHeading()) continue;
-            try {
-                String text = doc.getText(p.getStartOffset(), p.getEndOffset() - p.getStartOffset()).strip();
-                if (!text.isEmpty()) model.addElement(new Entry(text, s.outlineLevel(), p.getStartOffset()));
-            } catch (BadLocationException ignored) {
-                // changed while reading
-            }
+            String text = doc.textOf(p);
+            if (!text.isEmpty()) model.addElement(new Entry(text, s.outlineLevel(), p.getStartOffset()));
         }
         Component c = ((BorderLayout) getLayout()).getLayoutComponent(BorderLayout.SOUTH);
         if (model.isEmpty() && c == null) add(empty, BorderLayout.SOUTH);

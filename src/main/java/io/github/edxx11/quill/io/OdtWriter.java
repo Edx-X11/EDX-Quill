@@ -2,6 +2,7 @@ package io.github.edxx11.quill.io;
 
 import io.github.edxx11.quill.model.Align;
 import io.github.edxx11.quill.model.Block;
+import io.github.edxx11.quill.model.Break;
 import io.github.edxx11.quill.model.Comment;
 import io.github.edxx11.quill.model.Doc;
 import io.github.edxx11.quill.model.Mark;
@@ -241,6 +242,7 @@ public final class OdtWriter {
         if (!props.isEmpty()) b.append("<text:span text:style-name=\"").append(name(textStyles, "T", props.toString())).append("\">");
         switch (r.inline()) {
             case null -> text(b, r.text());
+            case Break l -> b.append("<text:line-break/>");
             case Picture p -> picture(b, p);
             case Note n -> b.append("<text:note text:id=\"ftn").append(++notes).append("\" text:note-class=\"footnote\"><text:note-citation>").append(notes)
                     .append("</text:note-citation><text:note-body><text:p text:style-name=\"Footnote\"><text:s/>").append(t(n.text())).append("</text:p></text:note-body></text:note>");
@@ -288,10 +290,18 @@ public final class OdtWriter {
             boolean head = r == 0 && t.header();
             b.append(head ? "<table:table-header-rows>" : "").append("<table:table-row>");
             for (int c = 0; c < cols; c++) {
+                Block.Table.Merge m = t.merge(r, c);
+                if (m != null && !m.starts(r, c)) {
+                    b.append("<table:covered-table-cell/>");
+                    continue;
+                }
                 String fill = t.fill(r, c);
                 if (fill == null && head) fill = DocxWriter.HEADER_FILL;
                 String props = fill == null ? "" : " fo:background-color=\"#" + fill.toLowerCase(Locale.ROOT) + "\"";
-                b.append("<table:table-cell table:style-name=\"").append(name(cellStyles, "Ce", props)).append("\" office:value-type=\"string\">");
+                b.append("<table:table-cell table:style-name=\"").append(name(cellStyles, "Ce", props)).append("\"");
+                if (m != null && m.cols() > 1) b.append(" table:number-columns-spanned=\"").append(m.cols()).append('"');
+                if (m != null && m.rows() > 1) b.append(" table:number-rows-spanned=\"").append(m.rows()).append('"');
+                b.append(" office:value-type=\"string\">");
                 List<Block.Para> cell = c < t.rows().get(r).size() ? t.rows().get(r).get(c) : List.of(Block.Para.of(""));
                 inCell = true;
                 blocks(b, List.copyOf(cell));

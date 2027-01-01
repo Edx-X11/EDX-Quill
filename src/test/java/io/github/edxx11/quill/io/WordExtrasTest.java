@@ -75,8 +75,8 @@ class WordExtrasTest {
         assertEquals(7, x.changes());
         assertEquals(List.of("Ana", "Ben"), x.people());
         assertEquals("tracked changes", x.list());
-        x = WordExtras.of(word("<w:p><m:oMath/></w:p><w:tbl><w:tr><w:tc><w:tcPr><w:vMerge/></w:tcPr><w:p/></w:tc></w:tr></w:tbl><w:sectPr><w:cols w:num=\"2\"/></w:sectPr>"), Formats.Kind.DOCX);
-        assertEquals("equations, merged table cells and columns", x.list());
+        x = WordExtras.of(word("<w:p><m:oMath/></w:p><w:tbl><w:tr><w:tc><w:tbl><w:tr><w:tc><w:p/></w:tc></w:tr></w:tbl><w:p/></w:tc></w:tr></w:tbl><w:sectPr><w:cols w:num=\"2\"/></w:sectPr>"), Formats.Kind.DOCX);
+        assertEquals("equations, tables inside tables and columns", x.list());
         assertTrue(x.any());
     }
 

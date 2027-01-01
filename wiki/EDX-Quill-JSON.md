@@ -43,7 +43,7 @@ EDX Quill's own format is the document written out as JSON. Nothing is lost, it'
 | `checked` | *2.* `true` for a ticked checklist item | `false` |
 | `runs` | Pieces of text with the same formatting | none (an empty paragraph) |
 
-A run's `text` can hold tabs but no line breaks: each line is its own paragraph. `marks` can be `bold`, `italic`, `underline`, `strike` and `code`. `link` is a web or `mailto:` address. `font` is a font family name chosen by hand, and `size` a size in points (1 to 1638, in half points, like `10.5`); leave them out to use the paragraph style's font and size.
+A run's `text` can hold tabs but no line breaks: each line is its own paragraph, or a `lineBreak` run. `marks` can be `bold`, `italic`, `underline`, `strike` and `code`. `link` is a web or `mailto:` address. `font` is a font family name chosen by hand, and `size` a size in points (1 to 1638, in half points, like `10.5`); leave them out to use the paragraph style's font and size.
 
 ```json
 { "text": "Big Georgia", "font": "Georgia", "size": 20 }
@@ -57,6 +57,7 @@ Version 2 adds to runs:
 | `color`, `highlight` | Six hex digits, like `"C46B78"` |
 | `comment` | `{ "author": "…", "text": "…" }` |
 | `footnote` | The footnote's text; the run's `text` is then empty |
+| `lineBreak` | `true` for a new line in the same paragraph; the run's `text` is then a space |
 | `picture` | `{ "type": "image/png", "width": 240, "height": 120, "alt": "…", "data": "base64…" }`, sizes in points |
 
 ### Table
@@ -70,7 +71,7 @@ Version 2 adds to runs:
 ] }
 ```
 
-`rows` is a list of rows; each row a list of cells; each cell a list of paragraphs (at least one). Version 2 adds `headerRow` (`true`), `widths` (each column's share, adding up to 1) and `fills` (a grid of cell colours, `""` for none).
+`rows` is a list of rows; each row a list of cells; each cell a list of paragraphs (at least one). Version 2 adds `headerRow` (`true`), `widths` (each column's share, adding up to 1), `fills` (a grid of cell colours, `""` for none) and `merged` (joined cells, each `[row, column, rows, columns]` counting from 0; the cells they cover stay in `rows`, empty).
 
 ### Page break
 

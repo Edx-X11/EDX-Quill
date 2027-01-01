@@ -2,6 +2,7 @@ package io.github.edxx11.quill.io;
 
 import io.github.edxx11.quill.model.Align;
 import io.github.edxx11.quill.model.Block;
+import io.github.edxx11.quill.model.Break;
 import io.github.edxx11.quill.model.Comment;
 import io.github.edxx11.quill.model.Doc;
 import io.github.edxx11.quill.model.Inline;
@@ -87,6 +88,10 @@ public final class QuillJson {
                     rm.put("text", r.inline() == null ? r.text() : "");
                     newer[0] |= r.inline() != null || r.color() != null || r.highlight() != null || r.comment() != null
                             || r.has(Mark.SUPERSCRIPT) || r.has(Mark.SUBSCRIPT);
+                    if (r.inline() == Break.LINE) {
+                        rm.put("text", " ");   // what an older version shows
+                        rm.put("lineBreak", true);
+                    }
                     if (r.inline() instanceof Note n) rm.put("footnote", n.text());
                     if (r.inline() instanceof Picture pic) {
                         Map<String, Object> pm = new LinkedHashMap<>();
@@ -137,6 +142,12 @@ public final class QuillJson {
                     m.put("widths", w);
                 }
                 if (!t.fills().isEmpty()) m.put("fills", new ArrayList<Object>(t.fills()));
+                if (!t.merges().isEmpty()) {
+                    List<Object> l = new ArrayList<>();
+                    for (Block.Table.Merge c : t.merges()) l.add(List.<Object>of(c.row(), c.col(), c.rows(), c.cols()));
+                    m.put("merged", l);
+                    newer[0] = true;
+                }
                 newer[0] |= t.header() || !t.widths().isEmpty() || !t.fills().isEmpty();
             }
             case Block.PageBreak pb -> m.put("type", "pageBreak");
@@ -229,7 +240,16 @@ public final class QuillJson {
                         fills.add(row);
                     }
                 }
-                yield new Block.Table(rows, Boolean.TRUE.equals(m.get("headerRow")), widths, fills);
+                List<Block.Table.Merge> merges = new ArrayList<>();
+                if (m.get("merged") instanceof List<?> ml) {
+                    for (Object j : ml) {
+                        if (j instanceof List<?> q && q.size() == 4 && q.stream().allMatch(Number.class::isInstance)) {
+                            int[] n = q.stream().mapToInt(v -> ((Number) v).intValue()).toArray();
+                            merges.add(new Block.Table.Merge(n[0], n[1], n[2], n[3]));
+                        }
+                    }
+                }
+                yield new Block.Table(rows, Boolean.TRUE.equals(m.get("headerRow")), widths, fills, merges);
             }
             default -> {
                 List<Run> runs = new ArrayList<>();
@@ -253,6 +273,7 @@ public final class QuillJson {
                         if (rm.get("picture") instanceof Map<?, ?> pm && pm.get("data") instanceof String data) {
                             inline = new Picture(Base64.getMimeDecoder().decode(data), Json.str(pm, "type", ""), number(pm, "width", 72), number(pm, "height", 72), Json.str(pm, "alt", ""));
                         }
+                        if (Boolean.TRUE.equals(rm.get("lineBreak"))) inline = Break.LINE;
                         Comment comment = rm.get("comment") instanceof Map<?, ?> cm ? new Comment(Json.str(cm, "author", ""), Json.str(cm, "text", "")) : null;
                         runs.add(new Run(text.replace("\r", "").replace("\n", " "), marks, link, font, size,
                                 Json.str(rm, "color", null), Json.str(rm, "highlight", null), inline, comment));

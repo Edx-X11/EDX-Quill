@@ -2,6 +2,7 @@ package io.github.edxx11.quill.io;
 
 import io.github.edxx11.quill.model.Align;
 import io.github.edxx11.quill.model.Block;
+import io.github.edxx11.quill.model.Break;
 import io.github.edxx11.quill.model.Doc;
 import io.github.edxx11.quill.model.Mark;
 import io.github.edxx11.quill.model.Run;
@@ -202,7 +203,11 @@ final class RtfReader {
                 return st.uc;
             }
             case "par" -> endParagraph(false);
-            case "line" -> endParagraph(false);
+            case "line" -> {
+                if (!buf.isEmpty()) runs.add(new Run(buf.toString(), bufMarks, null, null, bufSize / 2f));
+                buf.setLength(0);
+                runs.add(Run.of(Break.LINE));
+            }
             case "page" -> {
                 endParagraph(false);
                 body.add(new Block.PageBreak());

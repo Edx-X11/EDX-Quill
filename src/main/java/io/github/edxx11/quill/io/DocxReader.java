@@ -2,6 +2,7 @@ package io.github.edxx11.quill.io;
 
 import io.github.edxx11.quill.model.Align;
 import io.github.edxx11.quill.model.Block;
+import io.github.edxx11.quill.model.Break;
 import io.github.edxx11.quill.model.Comment;
 import io.github.edxx11.quill.model.Doc;
 import io.github.edxx11.quill.model.Inline;
@@ -549,6 +550,37 @@ public final class DocxReader {
         /** The cell being read: columns it covers, its colour. */
         int span = 1;
         String fill = "";
+        /** Whether it's joined to the one above: 1 starts a merged cell, 2 carries one on. */
+        int down;
+        /** Merged cells so far as {row, column, rows, columns}, those still growing by column, and this row's cells. */
+        final List<int[]> merges = new ArrayList<>();
+        Map<Integer, int[]> growing = new HashMap<>();
+        final List<int[]> row = new ArrayList<>();
+
+        void endRow() {
+            Map<Integer, int[]> next = new HashMap<>();
+            int at = rows.size() - 1;
+            for (int[] c : row) {   // {column, columns, down}
+                int[] up = growing.get(c[0]);
+                if (c[2] == 2 && up != null && up[3] == c[1]) {
+                    up[2]++;
+                    next.put(c[0], up);
+                    List<List<Block.Para>> cells = rows.getLast();
+                    cells.set(c[0], List.of());   // Word hides what's in these
+                } else if (c[2] > 0 || c[1] > 1) {
+                    int[] m = {at, c[0], 1, c[1]};
+                    merges.add(m);
+                    if (c[2] > 0) next.put(c[0], m);
+                }
+            }
+            growing = next;
+        }
+
+        Block.Table build() {
+            List<Block.Table.Merge> l = new ArrayList<>();
+            for (int[] m : merges) l.add(new Block.Table.Merge(m[0], m[1], m[2], m[3]));
+            return new Block.Table(rows, header, widths, fills, l);
+        }
     }
 
     private Doc readBody(byte[] data, Doc.Meta meta) throws XMLStreamException {
@@ -649,6 +681,7 @@ public final class DocxReader {
                             rows.push(new ArrayList<>());
                             tables.peek().fills.add(new ArrayList<>());
                             tables.peek().rowGone = false;
+                            tables.peek().row.clear();
                         }
                     }
                     case "gridCol" -> {
@@ -662,6 +695,9 @@ public final class DocxReader {
                     case "gridSpan" -> {
                         if (!tables.isEmpty()) tables.peek().span = Math.max(1, Math.min(63, parseInt(val(x), 1)));
                     }
+                    case "vMerge" -> {
+                        if (inCellProps && !tables.isEmpty()) tables.peek().down = "restart".equals(val(x)) ? 1 : 2;
+                    }
                     case "shd" -> {
                         String fill = Run.hex(x.getAttributeValue(W, "fill"));
                         if (inCellProps && !tables.isEmpty()) tables.peek().fill = fill == null ? "" : fill;
@@ -671,6 +707,7 @@ public final class DocxReader {
                         if (!rows.isEmpty()) cells.push(new ArrayList<>());
                         if (!tables.isEmpty()) {
                             tables.peek().span = 1;
+                            tables.peek().down = 0;
                             tables.peek().fill = "";
                         }
                     }
@@ -802,6 +839,7 @@ public final class DocxReader {
                     case "br", "cr" -> {
                         if (r == null || p == null) break;
                         String type = x.getAttributeValue(W, "type");
+                        if (fields.contains(Boolean.TRUE)) break;
                         flushRun(p, r, link, remark(remarks));
                         r = r.next();
                         if ("page".equals(type)) {
@@ -809,9 +847,7 @@ public final class DocxReader {
                             p.done.add(new Block.PageBreak());
                             p.runs.clear();
                         } else if (!"column".equals(type)) {
-                            // a line break: the next line becomes its own paragraph of the same style
-                            p.done.add(p.build());
-                            p.runs.clear();
+                            p.runs.add(Run.of(Break.LINE));
                         }
                     }
                     case "fldChar" -> {
@@ -892,8 +928,9 @@ public final class DocxReader {
                     }
                     case "tc" -> {
                         if (cells.isEmpty() || rows.isEmpty()) break;
-                        rows.peek().add(cells.pop());
                         T t = tables.peek();
+                        t.row.add(new int[]{rows.peek().size(), t.span, t.down});
+                        rows.peek().add(cells.pop());
                         t.fills.getLast().add(t.fill);
                         // a cell across several columns: empty cells after it keep the columns lined up
                         for (int i = 1; i < t.span; i++) {
@@ -907,7 +944,10 @@ public final class DocxReader {
                         T t = tables.peek();
                         List<List<Block.Para>> row = rows.pop();
                         if (t.rowGone) t.fills.removeLast();
-                        else t.rows.add(row);
+                        else {
+                            t.rows.add(row);
+                            t.endRow();
+                        }
                     }
                     case "tbl" -> {
                         if (tables.isEmpty()) break;
@@ -925,7 +965,7 @@ public final class DocxReader {
                                 List<String> first = t.fills.getFirst();
                                 first.replaceAll(f -> f.equals(DocxWriter.HEADER_FILL) ? "" : f);
                             }
-                            body.add(new Block.Table(t.rows, t.header, t.widths, t.fills));
+                            body.add(t.build());
                         }
                     }
                     default -> {

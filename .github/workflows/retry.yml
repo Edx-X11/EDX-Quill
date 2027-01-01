@@ -4,7 +4,7 @@ name: Try again
 # again, up to five times. A job that ran and failed is left alone: that needs a person.
 on:
   workflow_run:
-    workflows: [Release]
+    workflows: [Release, Stores]
     types: [completed]
 
 permissions:

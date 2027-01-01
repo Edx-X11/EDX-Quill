@@ -74,7 +74,7 @@ The [Command line](https://github.com/Edx-X11/EDX-Quill/wiki/Command-Line) page 
 
 ## How well does it handle Word files?
 
-Text, styles, lists, fonts, sizes and colours, spacing and indents, pictures, footnotes, comments, links, tables, page breaks, headers and footers come through both ways. Tracked changes can be shown as accepted, as before, or marked in colour; merged table cells open unmerged; columns, text boxes, charts and equations aren't kept, and EDX Quill offers to keep the original before saving over a file that has them. The [File formats](https://github.com/Edx-X11/EDX-Quill/wiki/File-Formats) page has the details for every format.
+Text, styles, lists, fonts, sizes and colours, spacing and indents, pictures, footnotes, comments, links, tables, page breaks, headers and footers come through both ways. Tracked changes can be shown as accepted, as before, or marked in colour; merged table cells stay merged; columns, text boxes, charts and equations aren't kept, and EDX Quill offers to keep the original before saving over a file that has them. The [File formats](https://github.com/Edx-X11/EDX-Quill/wiki/File-Formats) page has the details for every format.
 
 ## Building it yourself
 

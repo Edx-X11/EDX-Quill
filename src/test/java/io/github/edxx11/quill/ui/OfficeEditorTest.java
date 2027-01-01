@@ -48,6 +48,25 @@ class OfficeEditorTest {
     }
 
     @Test
+    void newLinesInOneParagraph() throws Exception {
+        EditorPane e = editor();
+        e.setSize(400, 400);
+        e.replaceSelection("one");
+        e.newLine();
+        e.newLine();
+        e.replaceSelection("two");
+        assertEquals("one\n\ntwo", para(e, 0).text());
+        assertEquals(1, doc(e).body().size());
+        var one = e.modelToView2D(0);
+        var two = e.modelToView2D(5);
+        assertEquals(one.getX(), two.getX(), 1, "a new line starts at the left");
+        assertTrue(two.getY() > one.getY() + 1.8 * one.getHeight() * 0.8, "two lines down");
+        Doc d = doc(e);
+        e.load(d);
+        assertEquals(d.body(), doc(e).body());
+    }
+
+    @Test
     void picturesInsertResizeUndo() {
         EditorPane e = editor();
         e.replaceSelection("ab");
@@ -310,5 +329,57 @@ class OfficeEditorTest {
             }
         });
         for (int i = 0; i < 60; i++) assertTrue(all.indexOf("Line " + i + "\n") >= 0 && all.indexOf("Note " + i + " ") >= 0, "line and note " + i);
+    }
+
+    @Test
+    void mergingAndSplittingCells() throws Exception {
+        javax.swing.SwingUtilities.invokeAndWait(() -> {
+            List<List<List<Block.Para>>> rows = new java.util.ArrayList<>();
+            for (int r = 0; r < 3; r++) {
+                List<List<Block.Para>> row = new java.util.ArrayList<>();
+                for (int c = 0; c < 3; c++) row.add(List.of(Block.Para.of("r" + r + "c" + c)));
+                rows.add(row);
+            }
+            Blocks.Table t = new Blocks.Table(new Block.Table(rows), Theme.Paper.WHITE, 1f, 500, () -> {
+            });
+            javax.swing.JTable g = t.grid();
+            g.changeSelection(0, 0, false, false);
+            assertFalse(t.canMerge());
+            g.changeSelection(1, 1, false, true);
+            assertTrue(t.canMerge());
+            t.mergeSelected();
+            var m = new Block.Table.Merge(0, 0, 2, 2);
+            assertEquals(List.of(m), t.toBlock().merges());
+            assertEquals("r0c0 r0c1 r1c0 r1c1", t.cellText(0, 0));
+            java.awt.Rectangle a = g.getCellRect(0, 0, true);
+            assertEquals(g.getCellRect(0, 2, true).x, a.x + a.width);
+            assertEquals(g.getCellRect(2, 0, true).y, a.y + a.height);
+            java.awt.Point in = new java.awt.Point(a.x + a.width - 5, a.y + a.height - 3);
+            assertEquals(0, g.rowAtPoint(in));
+            assertEquals(0, g.columnAtPoint(in));
+            g.changeSelection(0, 0, false, false);
+            g.changeSelection(0, 1, false, false);   // the right arrow
+            assertEquals(2, g.getSelectedColumn());
+            g.changeSelection(1, 1, false, false);   // and back again
+            assertEquals(0, g.getSelectedColumn());
+
+            t.insertRow(1);
+            t.insertColumn(1);
+            assertEquals(List.of(new Block.Table.Merge(0, 0, 3, 3)), t.toBlock().merges());
+            t.insertColumn(0);
+            assertEquals(List.of(new Block.Table.Merge(0, 1, 3, 3)), t.toBlock().merges());
+            t.deleteColumn(0);
+            t.deleteRow(0);   // the words move down with what's left of it
+            assertEquals("r0c0 r0c1 r1c0 r1c1", t.cellText(0, 0));
+            t.deleteColumn(0);
+            assertEquals("r0c0 r0c1 r1c0 r1c1", t.cellText(0, 0));
+            assertEquals(List.of(new Block.Table.Merge(0, 0, 2, 2)), t.toBlock().merges());
+
+            g.changeSelection(0, 0, false, false);
+            assertTrue(t.canSplit());
+            t.splitSelected();
+            assertEquals(List.of(), t.toBlock().merges());
+            assertEquals("r0c0 r0c1 r1c0 r1c1", t.cellText(0, 0));
+        });
     }
 }

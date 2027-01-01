@@ -7,7 +7,8 @@ import java.util.Objects;
 import java.util.Set;
 
 /**
- * A stretch of text with the same formatting. Text may contain tabs; never newlines (those split paragraphs).
+ * A stretch of text with the same formatting. Text may contain tabs; never newlines: a new line in the same
+ * paragraph is a {@link Break}.
  *
  * @param link      a web address the text links to, or null
  * @param font      a font family chosen by hand, or null for the paragraph style's font
@@ -98,9 +99,10 @@ public record Run(String text, Set<Mark> marks, String link, String font, float 
         return marks.contains(m);
     }
 
-    /** This run's words: nothing for a footnote, the description for a picture. */
+    /** This run's words: nothing for a footnote, the description for a picture, a new line for a line break. */
     public String plainText() {
         if (inline == null) return text;
+        if (inline == Break.LINE) return "\n";
         return inline instanceof Picture p && !p.alt().isEmpty() ? "[" + p.alt() + "]" : "";
     }
 

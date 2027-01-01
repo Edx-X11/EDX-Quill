@@ -16,7 +16,7 @@ import java.util.zip.ZipInputStream;
  * What's in a document that EDX Quill can't keep when it saves, and the changes tracked in it, found before anybody
  * saves over the only copy.
  *
- * @param lost    what saving would drop, in words, such as "merged table cells"
+ * @param lost    what saving would drop, in words, such as "text boxes"
  * @param changes how many insertions and deletions are tracked
  * @param people  who made them
  */
@@ -80,9 +80,11 @@ public record WordExtras(List<String> lost, int changes, List<String> people) {
     private static void scanWord(byte[] data, Set<String> lost, Set<String> people, int[] changes) throws XMLStreamException {
         XMLStreamReader x = DocxReader.xml(data);
         int sections = 0;
+        int cells = 0;
         while (x.hasNext()) {
-            if (x.next() != XMLStreamConstants.START_ELEMENT) continue;
-            String val = x.getAttributeValue(DocxWriter.W, "val");
+            int ev = x.next();
+            if (ev == XMLStreamConstants.END_ELEMENT && x.getLocalName().equals("tc")) cells--;
+            if (ev != XMLStreamConstants.START_ELEMENT) continue;
             switch (x.getLocalName()) {
                 case "ins", "del", "moveFrom", "moveTo", "rPrChange", "pPrChange" -> {
                     if (!DocxWriter.W.equals(x.getNamespaceURI())) break;
@@ -90,10 +92,10 @@ public record WordExtras(List<String> lost, int changes, List<String> people) {
                     String who = x.getAttributeValue(DocxWriter.W, "author");
                     if (who != null && !who.isBlank()) people.add(who.strip());
                 }
-                case "gridSpan" -> {
-                    if (val != null && !val.equals("1")) lost.add("merged table cells");
+                case "tbl" -> {
+                    if (cells > 0) lost.add("tables inside tables");
                 }
-                case "vMerge", "hMerge" -> lost.add("merged table cells");
+                case "tc" -> cells++;
                 case "cols" -> {
                     String n = x.getAttributeValue(DocxWriter.W, "num");
                     if (n != null && !n.equals("1") && !n.equals("0")) lost.add("columns");
@@ -117,14 +119,20 @@ public record WordExtras(List<String> lost, int changes, List<String> people) {
 
     private static void scanOdt(byte[] data, Set<String> lost, Set<String> people, int[] changes) throws XMLStreamException {
         XMLStreamReader x = DocxReader.xml(data);
+        int cells = 0;
         while (x.hasNext()) {
-            if (x.next() != XMLStreamConstants.START_ELEMENT) continue;
+            int ev = x.next();
+            if (ev == XMLStreamConstants.END_ELEMENT && x.getLocalName().equals("table-cell")) cells--;
+            if (ev != XMLStreamConstants.START_ELEMENT) continue;
             switch (x.getLocalName()) {
                 case "changed-region" -> changes[0]++;
                 case "creator" -> {
                     if (changes[0] > 0) people.add(x.getElementText().strip());
                 }
-                case "covered-table-cell" -> lost.add("merged table cells");
+                case "table" -> {
+                    if (cells > 0) lost.add("tables inside tables");
+                }
+                case "table-cell" -> cells++;
                 case "columns" -> {
                     for (int i = 0; i < x.getAttributeCount(); i++) {
                         if (x.getAttributeLocalName(i).equals("column-count") && !x.getAttributeValue(i).matches("[01]")) lost.add("columns");

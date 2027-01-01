@@ -2,6 +2,7 @@ package io.github.edxx11.quill.io;
 
 import io.github.edxx11.quill.model.Align;
 import io.github.edxx11.quill.model.Block;
+import io.github.edxx11.quill.model.Break;
 import io.github.edxx11.quill.model.Comment;
 import io.github.edxx11.quill.model.Doc;
 import io.github.edxx11.quill.model.Inline;
@@ -384,7 +385,7 @@ public final class OdtReader {
                 }
                 case "text:s" -> add(runs, " ".repeat((int) Math.max(1, Math.min(1000, num(e.getAttribute("text:c"), 1)))), look, link);
                 case "text:tab" -> add(runs, "\t", look, link);
-                case "text:line-break" -> lineBreak.run();
+                case "text:line-break" -> runs.add(Run.of(Break.LINE));
                 case "text:soft-page-break", "text:bookmark", "text:bookmark-start", "text:bookmark-end", "text:change", "text:change-start", "text:change-end", "text:tracked-changes" -> {
                 }
                 case "text:note" -> {
@@ -458,7 +459,8 @@ public final class OdtReader {
         List<List<List<Block.Para>>> rows = new ArrayList<>();
         List<List<String>> fills = new ArrayList<>();
         boolean[] header = {false};
-        rows(e, widths, rows, fills, header, false);
+        List<Block.Table.Merge> merges = new ArrayList<>();
+        rows(e, widths, rows, fills, merges, header, false);
         if (rows.isEmpty()) return;
         if (header[0]) fills.getFirst().replaceAll(f -> DocxWriter.HEADER_FILL.equals(Run.hex(f)) ? "" : f);
         if (out != body) {   // a table in a table cell: its text
@@ -469,16 +471,16 @@ public final class OdtReader {
             }
             return;
         }
-        out.add(new Block.Table(rows, header[0], widths, fills));
+        out.add(new Block.Table(rows, header[0], widths, fills, merges));
     }
 
-    private void rows(Element in, List<Float> widths, List<List<List<Block.Para>>> rows, List<List<String>> fills, boolean[] header, boolean head) throws IOException {
+    private void rows(Element in, List<Float> widths, List<List<List<Block.Para>>> rows, List<List<String>> fills, List<Block.Table.Merge> merges, boolean[] header, boolean head) throws IOException {
         for (Element k : children(in)) {
             switch (k.getTagName()) {
-                case "table:table-columns", "table:table-header-columns", "table:table-column-group", "table:table-rows", "table:table-row-group" -> rows(k, widths, rows, fills, header, head);
+                case "table:table-columns", "table:table-header-columns", "table:table-column-group", "table:table-rows", "table:table-row-group" -> rows(k, widths, rows, fills, merges, header, head);
                 case "table:table-header-rows" -> {
                     header[0] = rows.isEmpty();
-                    rows(k, widths, rows, fills, header, true);
+                    rows(k, widths, rows, fills, merges, header, true);
                 }
                 case "table:table-column" -> {
                     Props p = styles.get("table-column/" + k.getAttribute("table:style-name"));
@@ -490,6 +492,10 @@ public final class OdtReader {
                     List<String> fill = new ArrayList<>();
                     for (Element c : children(k)) {
                         if (!c.getTagName().endsWith("table-cell")) continue;
+                        int across = (int) num(c.getAttribute("table:number-columns-spanned"), 1);
+                        int down = (int) num(c.getAttribute("table:number-rows-spanned"), 1);
+                        if (across > 1 || down > 1) merges.add(new Block.Table.Merge(rows.size(), row.size(), Math.max(1, down), Math.max(1, across)));
+                        boolean hidden = c.getTagName().equals("table:covered-table-cell");
                         Props p = styles.get("table-cell/" + c.getAttribute("table:style-name"));
                         String bg = p == null ? null : Run.hex(p.other.get("fo:background-color"));
                         for (int i = 0; i < Math.min(64, num(c.getAttribute("table:number-columns-repeated"), 1)); i++) {
@@ -497,7 +503,7 @@ public final class OdtReader {
                             out = new ArrayList<>();
                             blocks(c, -1, null);
                             List<Block.Para> cell = new ArrayList<>();
-                            for (Block b : out) if (b instanceof Block.Para para) cell.add(para);
+                            for (Block b : out) if (b instanceof Block.Para para && !hidden) cell.add(para);
                             out = keep;
                             row.add(cell);
                             fill.add(bg == null ? "" : bg);

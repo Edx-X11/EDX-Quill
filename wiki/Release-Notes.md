@@ -13,7 +13,8 @@ Every change to `main` becomes a release: the full list, with downloads, is on t
 - **Tracked changes** can be shown as accepted, as it was before, or marked in colour.
 - **Footnotes, comments, a table of contents, headers and footers**, all kept in Word files both ways.
 - **Text colour, highlight, superscript, subscript, line spacing, indents, checklists**, a format painter and changing case.
-- **Tables** hold formatted text and pictures in every cell, with heading rows, cell colours, sorting and columns you drag to size. Undo now covers tables.
+- **Tables** hold formatted text and pictures in every cell, with merged cells, heading rows, cell colours, sorting and columns you drag to size. Undo now covers tables.
+- **New lines inside a paragraph** with `Shift+Enter`, as in an address. Word files that have them no longer open with each line as a paragraph of its own.
 - **Spelling** checked as you type, British and American.
 - **Page setup**: eight paper sizes, portrait or landscape, and each margin on its own.
 - **Pasting** from the web, Word and Google Docs keeps the formatting, and copying to them does too.

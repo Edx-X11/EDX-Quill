@@ -19,7 +19,7 @@ Word's styles map to EDX Quill's:
 
 Bold, italic, underline, strikethrough, fonts, sizes, alignment, links, tables, tabs, line breaks and page breaks all come through. Text in content controls, smart tags and fields (dates, page references) shows as its last result.
 
-Pictures, footnotes, comments, text colours, highlighting, headers and footers come across and go back. Merged table cells open as separate cells, and columns, charts and equations are left out. [File formats](File-Formats) has the full list.
+Pictures, footnotes, comments, text colours, highlighting, headers and footers come across and go back. So do merged table cells. Columns, charts and equations are left out. [File formats](File-Formats) has the full list.
 
 ## Tracked changes
 
