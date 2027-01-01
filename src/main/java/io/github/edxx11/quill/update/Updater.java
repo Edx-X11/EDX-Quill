@@ -52,11 +52,15 @@ public final class Updater {
 
     /** The release file that replaces this install, or null if the release has none. */
     public static Asset pick(List<Asset> assets, Install install) {
-        if (install.kind().suffix == null) return null;
+        return pick(assets, install, install.kind().ending());
+    }
+
+    static Asset pick(List<Asset> assets, Install install, String ending) {
+        if (ending == null) return null;
         for (Asset a : assets) {
             String n = a.name().toLowerCase(Locale.ROOT);
             if (install.kind() == Install.Kind.WINDOWS_MSI && n.endsWith("portable.zip")) continue;
-            if (n.endsWith(install.kind().suffix.toLowerCase(Locale.ROOT))) return a;
+            if (n.endsWith(ending.toLowerCase(Locale.ROOT))) return a;
         }
         return null;
     }

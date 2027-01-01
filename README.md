@@ -30,6 +30,7 @@ Get the newest version from **[Releases](https://github.com/Edx-X11/EDX-Quill/re
 | iPhone and iPad | `EDX-Quill-…-ios-unsigned.ipa`, or [in the browser](https://quill.etworks.xyz/app/) | The file needs AltStore or Sideloadly. The browser version needs nothing. See [Phones](https://github.com/Edx-X11/EDX-Quill/wiki/Phones). |
 | Linux, any distribution | `EDX-Quill-…-x86_64.AppImage` | Make it executable (`chmod +x`, or Properties → Allow executing), then double-click it. |
 | Debian, Ubuntu, Mint | `edx-quill_…_amd64.deb` | `sudo apt install ./edx-quill_…_amd64.deb` |
+| Linux on ARM, 64-bit (Raspberry Pi and others) | `EDX-Quill-…-aarch64.AppImage` or `edx-quill_…_arm64.deb` | The same as the two above. |
 | Linux, as a Flatpak | `EDX-Quill-…-x86_64.flatpak` | `flatpak install --user EDX-Quill-…-x86_64.flatpak` |
 | Linux, as a snap | `edx-quill_…_amd64.snap` | `sudo snap install --dangerous edx-quill_…_amd64.snap` |
 | Anything with Java 21 | `edx-quill-….jar` | `java -jar edx-quill-….jar` |

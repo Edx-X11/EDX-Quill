@@ -31,6 +31,9 @@ KINDS = [
     ("x86_64.AppImage", "linux", "Linux, any distribution", "AppImage. Make it executable, then double-click it."),
     ("_amd64.deb", "linux", "Debian, Ubuntu, Mint", "sudo apt install ./ the file, then find it under Office."),
     ("linux-x86_64.tar.gz", "linux", "Linux, portable", "Unpack it and run edx-quill/bin/edx-quill."),
+    ("aarch64.AppImage", "linux-arm", "Linux on ARM", "For a Raspberry Pi and others, 64-bit. Make it executable, then double-click it."),
+    ("_arm64.deb", "linux-arm", "Raspberry Pi OS, Debian or Ubuntu on ARM", "sudo apt install ./ the file, then find it under Office."),
+    ("linux-aarch64.tar.gz", "linux-arm", "Linux on ARM, portable", "Unpack it and run edx-quill/bin/edx-quill."),
     ("x86_64.flatpak", "linux", "Linux, as a Flatpak", "flatpak install --user the file. It fetches the runtime from Flathub by itself."),
     ("_amd64.snap", "linux", "Linux, as a snap", "sudo snap install --dangerous the file."),
     (".jar", "java", "Anything with Java 21", "java -jar the file. No Java bundled."),
@@ -135,6 +138,7 @@ def build(out, release, repo):
     for k, v in {
         "{{PRIMARY_WINDOWS}}": primary("windows", "Download for Windows"),
         "{{PRIMARY_LINUX}}": primary("linux", "Download for Linux"),
+        "{{PRIMARY_LINUX_ARM}}": primary("linux-arm", "Download for Linux on ARM"),
         "{{PRIMARY_ANDROID}}": primary("android", "Download for Android"),
         "{{PRIMARY_MAC}}": mac_buttons(),
         "{{VERSION_LINE}}": version_line,
