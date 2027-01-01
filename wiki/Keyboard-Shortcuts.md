@@ -6,13 +6,16 @@ On a Mac, use `Cmd` where this page says `Ctrl` (so `Cmd+S` saves and `Cmd+click
 
 | Action | Keys |
 |---|---|
-| New document (new window) | `Ctrl+N` |
+| New document (a tab) | `Ctrl+N` |
+| New window | `Ctrl+Alt+N` |
 | Open | `Ctrl+O` |
 | Save | `Ctrl+S` |
 | Save as | `Ctrl+Shift+S` |
 | Export to RBI crate | `Ctrl+Shift+E` |
 | Print | `Ctrl+P` |
-| Close the window | `Ctrl+W` |
+| Next or previous document | `Ctrl+Tab`, `Ctrl+Shift+Tab` (or `Ctrl+Page Down`, `Ctrl+Page Up`) |
+| Close the document | `Ctrl+W` |
+| Close the window | `Ctrl+Shift+W` |
 | Exit | `Ctrl+Q` |
 
 ## Editing
@@ -31,7 +34,7 @@ On a Mac, use `Cmd` where this page says `Ctrl` (so `Cmd+S` saves and `Cmd+click
 | Picture | `Ctrl+Shift+I` |
 | Footnote | `Ctrl+Alt+F` |
 | Comment | `Ctrl+Alt+M` |
-| Track changes, on or off | `Ctrl+Shift+E` |
+| Track changes, on or off | `Ctrl+Shift+R` |
 | Next spelling mistake | `F7` |
 | Superscript / subscript | `Ctrl+.` / `Ctrl+,` |
 | Highlight | `Ctrl+Alt+H` |

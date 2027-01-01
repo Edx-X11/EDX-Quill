@@ -21,7 +21,46 @@ public final class QuillApp {
         System.setProperty("awt.useSystemAAFontSettings", "lcd");
         System.setProperty("swing.aatext", "true");
         System.setProperty("sun.java2d.uiScale.enabled", "true");
+        Handoff.Start s = Handoff.begin(Settings.folder(), files);
+        if (s.given()) return;
+        handoff = s.listening();
         SwingUtilities.invokeLater(() -> start(files));
+        if (handoff != null) handoff.listen(QuillApp::taken);
+    }
+
+    /** Listens for files opened while this is running, or null if that didn't work out. */
+    private static Handoff handoff;
+    private static boolean started;
+    private static boolean ending;
+    private static final List<List<Path>> EARLY = new java.util.ArrayList<>();
+
+    /** EDX Quill was started again, with these files or none: they're opened here. False if this one is just closing. */
+    private static boolean taken(List<Path> files) {
+        boolean[] yes = {false};
+        try {
+            SwingUtilities.invokeAndWait(() -> {
+                yes[0] = !ending;
+                if (ending) return;
+                if (started) SwingUtilities.invokeLater(() -> openHere(files));
+                else EARLY.add(files);
+            });
+        } catch (InterruptedException | java.lang.reflect.InvocationTargetException e) {
+            return false;
+        }
+        return yes[0];
+    }
+
+    private static void openHere(List<Path> files) {
+        if (files.isEmpty()) newWindow();
+        else files.forEach(QuillApp::openAnywhere);
+        EditorWindow w = EditorWindow.latest();
+        if (w == null) return;
+        if ((w.getExtendedState() & java.awt.Frame.ICONIFIED) != 0) w.setExtendedState(w.getExtendedState() & ~java.awt.Frame.ICONIFIED);
+        // some systems don't let a program come forward by itself, but do let it be on top for a moment
+        w.setAlwaysOnTop(true);
+        w.toFront();
+        w.setAlwaysOnTop(false);
+        w.requestFocus();
     }
 
     private static void start(List<Path> files) {
@@ -51,13 +90,13 @@ public final class QuillApp {
             if (d != null && d.isSupported(Desktop.Action.APP_QUIT_HANDLER)) {
                 d.setQuitHandler((e, response) -> SwingUtilities.invokeLater(() -> {
                     exitAll();
-                    if (EditorWindow.OPEN.isEmpty()) response.performQuit();
+                    if (DocTab.OPEN.isEmpty()) response.performQuit();
                     else response.cancelQuit();
                 }));
             }
             if (d != null && d.isSupported(Desktop.Action.APP_ABOUT)) {
                 d.setAboutHandler(e -> SwingUtilities.invokeLater(() ->
-                        Dialogs.about(EditorWindow.OPEN.isEmpty() ? null : EditorWindow.OPEN.getLast())));
+                        Dialogs.about(EditorWindow.latest())));
             }
         } catch (RuntimeException ignored) {
             // only macOS has an app menu
@@ -72,7 +111,7 @@ public final class QuillApp {
                     Main.NAME, JOptionPane.DEFAULT_OPTION, JOptionPane.QUESTION_MESSAGE, null, options, options[0]);
             for (Recovery.Draft d : drafts) {
                 if (r == 0) {
-                    EditorWindow w = newWindow();
+                    DocTab w = newDocument(null);
                     w.showDraft(d);
                     any = true;
                 }
@@ -84,33 +123,49 @@ public final class QuillApp {
             any = true;
         }
         if (!any) newWindow();
+        started = true;
+        EARLY.forEach(QuillApp::openHere);
+        EARLY.clear();
     }
 
     private static void openAnywhere(Path p) {
-        for (EditorWindow w : EditorWindow.OPEN) {
-            if (w.isPristine()) {
-                w.openFile(p);
-                return;
-            }
+        EditorWindow w = EditorWindow.latest();
+        if (w != null) {
+            w.front().openFile(p);
+            return;
         }
         newWindow().load(p);
     }
 
-    public static EditorWindow newWindow() {
+    /** An empty document in a window of its own. */
+    public static DocTab newWindow() {
         EditorWindow w = new EditorWindow();
+        DocTab t = new DocTab();
+        w.add(t);
         w.setVisible(true);
-        return w;
+        t.bring();
+        return t;
     }
 
-    /** Closes every window (asking about unsaved work); stops if one is cancelled. */
+    /** An empty document: a tab in this window (or the one used last), or a new window if that's how the person likes it. */
+    static DocTab newDocument(EditorWindow in) {
+        EditorWindow w = in != null ? in : EditorWindow.latest();
+        if (w == null || !Settings.get().tabs) return newWindow();
+        DocTab t = new DocTab();
+        w.add(t);
+        return t;
+    }
+
+    /** Closes every window. Asks about unsaved work first; if one of those is cancelled, everything stays open. */
     public static void exitAll() {
-        for (EditorWindow w : List.copyOf(EditorWindow.OPEN)) {
-            w.close();
-            if (EditorWindow.OPEN.contains(w)) return;
-        }
+        List<EditorWindow> all = List.copyOf(EditorWindow.WINDOWS);
+        for (EditorWindow w : all) if (!w.agreed()) return;
+        for (EditorWindow w : all) w.tabs().forEach(DocTab::discard);
     }
 
     static void lastWindowClosed() {
+        ending = true;
+        if (handoff != null) handoff.close();
         Settings.get().save();
         // away from the event thread: making a last backup needs it free
         Thread t = new Thread(() -> {

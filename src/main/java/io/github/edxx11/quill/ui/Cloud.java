@@ -142,7 +142,7 @@ final class Cloud {
     /** A history folder's name: the file's, and a few digits of its full path so two "notes.docx" stay apart. */
     static String key(Path file) {
         String full = file.toAbsolutePath().normalize().toString();
-        return EditorWindow.stripExtension(file.getFileName().toString()) + " " + String.format("%08x", full.hashCode());
+        return DocTab.stripExtension(file.getFileName().toString()) + " " + String.format("%08x", full.hashCode());
     }
 
     /** Lets uploads under way finish before EDX Quill closes. */

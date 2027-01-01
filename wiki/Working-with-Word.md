@@ -26,7 +26,7 @@ Pictures, footnotes, comments, text colours, highlighting, headers and footers c
 Tracked changes from Word and LibreOffice open as tracked changes: what was added is green and underlined, what was taken out is red and struck through, and a ¶ sign shows where the end of a paragraph was added or taken out. Point at one to see who made it and when. They stay in the file when you save, for the next person to decide on.
 
 - **Deciding**: right-click a change and choose **Accept change** or **Reject change**, or use **Next** in the strip above the page (or **Review → Next change**) to go through them in order, tables included. **Accept all** and **Reject all** settle everything. Undo takes any of it back.
-- **Tracking your own**: turn on **Review → Track changes** (`Ctrl+Shift+E`). The document remembers it, so whoever opens it next, in Word too, has their changes tracked as well. **Review → Your name** sets the name that goes on them.
+- **Tracking your own**: turn on **Review → Track changes** (`Ctrl+Shift+R`). The document remembers it, so whoever opens it next, in Word too, has their changes tracked as well. **Review → Your name** sets the name that goes on them.
 - **Sending it out**: PDFs, printed pages, web pages, Markdown and plain text show the document with every change accepted, and nobody's name.
 
 Typing, deleting, pictures and the ends of paragraphs are tracked. Formatting, and adding or removing tables and their rows, happen straight away. Changes to formatting that were tracked in Word come across as accepted, and EDX Quill says so before the first save.

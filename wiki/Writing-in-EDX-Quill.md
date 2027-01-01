@@ -9,6 +9,17 @@
 
 In a narrow window the toolbar wraps onto a second row, so every button stays reachable.
 
+## Several documents at once
+
+Open or start another document and it gets a tab at the top of the window. Opening a file from your file manager puts it there too.
+
+- **Switch** with a click, or `Ctrl+Tab`. An orange dot marks a document with unsaved changes.
+- **Reorder** by dragging a tab along the row.
+- **Side by side**: drag a tab out of the row, or choose **View → Move to a window of its own**. Drag it onto another window's tabs to put it back, or choose **View → Bring every window's documents here**.
+- **Close** with the ×, the middle mouse button or `Ctrl+W`.
+
+Rather have a window for each document? Turn off **View → Open documents in tabs**.
+
 ## Paragraph styles
 
 Pick a style from the toolbar's style box or **Format → Paragraph style**:

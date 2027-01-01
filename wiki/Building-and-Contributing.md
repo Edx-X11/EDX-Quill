@@ -19,7 +19,7 @@ EDX Quill has no runtime dependencies: it uses only the JDK (Swing for the windo
 |---|---|
 | `io.github.edxx11.quill.model` | The document: `Doc`, `Block` (paragraph, table, page break), `Run`, `Style`, `Mark`, `Align`. Immutable records. |
 | `io.github.edxx11.quill.io` | File formats: `DocxReader` and `DocxWriter`, `DocReader` (Word 97–2003 through `Cfb`, plus `RtfReader` and `HtmlText`), `TextIO`, `QuillJson`, `CrateExport`, and `Formats`, which picks the right one. |
-| `io.github.edxx11.quill.ui` | The editor: `EditorWindow`, `EditorPane` (typing, shortcuts, undo, clipboard), `QuillDocument` (Swing's text model and the conversion to and from `Doc`), `QuillEditorKit` (list markers, quote bars, code panels), `Blocks` (tables and page breaks), `PageView`, `FindBar`, `OutlinePanel`, `CommandPalette`, `Theme` (E_DX Rose), `Recovery`, `Settings`. |
+| `io.github.edxx11.quill.ui` | The editor: `EditorWindow` (a window with its `TabStrip`), `DocTab` (one open document), `Handoff` (a second start gives its files to the first), `EditorPane` (typing, shortcuts, undo, clipboard), `QuillDocument` (Swing's text model and the conversion to and from `Doc`), `QuillEditorKit` (list markers, quote bars, code panels), `Blocks` (tables and page breaks), `PageView`, `FindBar`, `OutlinePanel`, `CommandPalette`, `Theme` (E_DX Rose), `Recovery`, `Settings`. |
 
 ## Tests
 
