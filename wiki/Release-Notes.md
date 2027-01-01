@@ -4,6 +4,7 @@ Every change to `main` becomes a release: the full list, with downloads, is on t
 
 ## 1.1
 
+- **Copy, cut and paste work again**, from the menu and the keyboard. They did nothing in earlier versions.
 - **Pictures**: insert, paste or drop them, drag to resize, and give them descriptions. Kept in Word, OpenDocument, JSON, PDF, web page and Markdown files.
 - **OpenDocument**: opens and saves `.odt`, the format LibreOffice uses.
 - **Backup and cloud**: a dated copy in your Google Drive, OneDrive, Dropbox or iCloud Drive folder each time you save, and direct sign-in for the first three with an app key. **Version history** brings back any earlier version.
