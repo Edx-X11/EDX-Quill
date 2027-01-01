@@ -4,9 +4,9 @@
 
 Nothing, unless you ask it to. There's no account to make, no analytics and no crash reporting.
 
-**Backups** go only where you tick a place in **File → Backup and cloud**. Copies in a synced folder are uploaded by that service's own app. If you connect Google Drive, OneDrive or Dropbox directly, EDX Quill talks to that service alone, can only reach the folder it makes there, and keeps the sign-in in a file on your computer that only your account can read. It never sees your password.
+**Backups** go only where you tick a place in **File → Backup and cloud**. Copies in a synced folder are uploaded by that service's own app. If you connect Google Drive, OneDrive or Dropbox directly, EDX Quill talks to that service alone, can only reach what it put there itself, and keeps the sign-in in a file on your computer that only your account can read. It never sees your password.
 
-Opening a Google Docs link downloads that document from Google.
+Opening a Google Docs link downloads that document from Google. **File → Save to Google Docs** sends the document to your own Google account, only when you choose it.
 
 The other network traffic is for updates:
 

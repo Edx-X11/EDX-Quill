@@ -467,4 +467,45 @@ class EditorTest {
         assertEquals("iv", QuillEditorKit.roman(4));
         assertEquals("xiv", QuillEditorKit.roman(14));
     }
+
+    /** With the menu's commands in the action map, as in the app: they once called each other for ever. */
+    @Test
+    void copyCutAndPasteAsTheMenuDoesThem() throws Exception {
+        javax.swing.SwingUtilities.invokeAndWait(() -> {
+            EditorPane e = new EditorPane(new QuillDocument(Theme.Paper.WHITE, 1f, 600));
+            e.load(new Doc(Doc.Meta.DEFAULT, List.of(Block.Para.of(Style.NORMAL, "one two three"))));
+            e.getActionMap().put("copy", command(e::copy));
+            e.getActionMap().put("cut", command(e::cut));
+            e.getActionMap().put("paste", command(e::paste));
+            e.select(0, 4);
+            run(e, "copy");
+            e.setCaretPosition(e.getDocument().getLength());
+            run(e, "paste");
+            assertEquals("one two threeone ", e.getText().replace("\n", ""));
+            e.select(0, 4);
+            run(e, "cut");
+            assertEquals("two threeone ", e.getText().replace("\n", ""));
+            e.setCaretPosition(4);
+            run(e, "paste");
+            assertEquals("two one threeone ", e.getText().replace("\n", ""));
+            e.setEditable(false);
+            e.select(0, 4);
+            run(e, "cut");
+            run(e, "paste");
+            assertEquals("two one threeone ", e.getText().replace("\n", ""));
+        });
+    }
+
+    private static void run(EditorPane e, String command) {
+        e.getActionMap().get(command).actionPerformed(new java.awt.event.ActionEvent(e, java.awt.event.ActionEvent.ACTION_PERFORMED, command));
+    }
+
+    private static javax.swing.Action command(Runnable r) {
+        return new javax.swing.AbstractAction() {
+            @Override
+            public void actionPerformed(java.awt.event.ActionEvent x) {
+                r.run();
+            }
+        };
+    }
 }

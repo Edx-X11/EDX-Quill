@@ -111,6 +111,8 @@ public final class DocTab extends JPanel {
     /** What saving over the file would lose, until the person has said what to do about it. */
     private io.github.edxx11.quill.io.WordExtras extras = io.github.edxx11.quill.io.WordExtras.NONE;
     private Path file;
+    /** The Google Doc this was sent to or came from, or null. */
+    private GoogleLinks.Link google;
     private Formats.Kind kind = Formats.Kind.DOCX;
     /** True when the file is JSON that isn't an EDX Quill document: it's edited and saved as text. */
     private boolean rawJson;
@@ -781,6 +783,7 @@ public final class DocTab extends JPanel {
         int s = InputEvent.SHIFT_DOWN_MASK;
         int alt = InputEvent.ALT_DOWN_MASK;
         add("new", "New document", key(KeyEvent.VK_N, c), Icons.NEW, "blank create tab", () -> QuillApp.newDocument(window()));
+        add("toGoogle", "Save to Google Docs…", null, null, "google docs drive upload send share online export", this::toGoogle);
         add("openGoogle", "Open Google Doc…", null, null, "google docs drive link url gdoc download", this::openGoogleDialog);
         add("open", "Open…", key(KeyEvent.VK_O, c), Icons.OPEN, "file load docx doc txt json", this::open);
         add("save", "Save", key(KeyEvent.VK_S, c), Icons.SAVE, "write", this::save);
@@ -996,7 +999,7 @@ public final class DocTab extends JPanel {
             }
         });
         file.addSeparator();
-        items(file, "save", "saveAs");
+        items(file, "save", "saveAs", "toGoogle");
         JCheckBoxMenuItem auto = new JCheckBoxMenuItem("Save by itself while you work", settings.autoSave);
         auto.setToolTipText("Saves twice a minute once the document has a file. Version history keeps what was there before.");
         auto.addActionListener(e -> {
@@ -1779,14 +1782,16 @@ public final class DocTab extends JPanel {
 
     String displayName() {
         if (file != null) return file.getFileName().toString();
+        if (google != null) return google.name();
         if (!meta.title().isBlank()) return meta.title();
         return "Untitled";
     }
 
     private void updateTitle() {
         if (window() != null) window().renamed(this);
-        state.setText(dirty ? "Edited" : file == null ? "Not saved yet" : "Saved");
-        state.setForeground(dirty ? Theme.SUNSET : file == null ? Theme.FOG : Theme.CLEAR);
+        boolean kept = file != null || google != null;
+        state.setText(dirty ? "Edited" : !kept ? "Not saved yet" : file == null ? "Saved in Google Docs" : "Saved");
+        state.setForeground(dirty ? Theme.SUNSET : !kept ? Theme.FOG : Theme.CLEAR);
     }
 
     private int words;
@@ -1861,7 +1866,7 @@ public final class DocTab extends JPanel {
 
     /** True if this holds nothing and nothing was typed: opening a file can reuse it. */
     boolean isPristine() {
-        return file == null && !dirty && doc.getLength() <= 1;
+        return file == null && google == null && !dirty && doc.getLength() <= 1;
     }
 
     Doc currentDoc() {
@@ -1872,6 +1877,7 @@ public final class DocTab extends JPanel {
     void show(Doc d, Path from, Formats.Kind as, boolean raw) {
         meta = d.meta();
         file = from;
+        google = from == null ? null : GoogleLinks.get(from);
         kind = as;
         rawJson = raw;
         drawnPaper = settings.paper;
@@ -1919,16 +1925,128 @@ public final class DocTab extends JPanel {
         } catch (Exception ignored) {
             // nothing usable copied
         }
-        Object answer = JOptionPane.showInputDialog(this,
-                "Paste the link to a Google Doc. It needs to be shared with \"Anyone with the link\".\n"
-                        + "For a private document, use File → Download → Microsoft Word (.docx) in Google Docs instead.",
-                "Open a Google Doc", JOptionPane.PLAIN_MESSAGE, null, null, copied);
-        if (answer == null || answer.toString().isBlank()) return;
-        openGoogle(answer.toString(), null);
+        GoogleDialog.Choice c = GoogleDialog.choose(this, copied);
+        if (c == null) return;
+        if (c.mine() != null) openMine(c.mine());
+        else openGoogle(c.link(), null);
+    }
+
+    /** Opens one of the Google Docs that EDX Quill may change. Saving puts it back. */
+    private void openMine(io.github.edxx11.quill.cloud.OnlineStore.Google.Document d) {
+        for (DocTab w : OPEN) {
+            if (w.google != null && w.google.id().equals(d.id())) {
+                w.bring();
+                return;
+            }
+        }
+        var account = Cloud.get().google();
+        if (account == null) return;
+        try {
+            byte[] data = GoogleDialog.wait(this, "Opening \u201c" + d.name() + "\u201d\u2026", () -> account.word(d.id()));
+            if (data == null) return;
+            Doc got = Formats.read(data, Formats.Kind.DOCX);
+            DocTab t = isPristine() ? this : QuillApp.newDocument(window());
+            t.show(got, null, Formats.Kind.DOCX, false);
+            t.google = GoogleLinks.Link.of(d);
+            t.extras = io.github.edxx11.quill.io.WordExtras.of(data, Formats.Kind.DOCX);
+            t.suggested = Path.of(System.getProperty("user.home"), safe(d.name()) + ".docx");
+            t.updateTitle();
+            t.aboutChanges();
+            t.note("Opened from Google Docs: Save puts it back there");
+        } catch (Exception e) {
+            error("Couldn't open \u201c" + d.name() + "\u201d", e);
+        }
+    }
+
+    /**
+     * File → Save to Google Docs: makes a Google Doc of this document, or brings the one it made before up to date.
+     * True if it's there now.
+     */
+    private boolean toGoogle() {
+        if (table != null) table.stopEditing();
+        var account = Cloud.get().google();
+        if (account == null) {
+            GoogleDialog.Way way = GoogleDialog.connect(this);
+            if (way == GoogleDialog.Way.COPY) copyToGoogle();
+            account = way == GoogleDialog.Way.CONNECTED ? Cloud.get().google() : null;
+            if (account == null) return false;
+        }
+        var to = account;
+        GoogleLinks.Link old = google;
+        try {
+            Doc d = currentDoc();
+            if (old != null) {
+                var now = GoogleDialog.wait(this, "Looking at it in Google Docs\u2026", () -> java.util.Optional.ofNullable(to.document(old.id())));
+                if (now == null) return false;
+                String why = now.isEmpty() ? null
+                        : old.changed(now.get()) ? "\u201c" + now.get().name() + "\u201d was changed in Google Docs" + (now.get().by().isEmpty() ? "" : " by " + now.get().by()) + " since EDX Quill last saw it. Replacing it puts this version over those changes."
+                        : file == null && extras.any() ? "In Google Docs, this document holds " + extras.list() + ", which EDX Quill can\u2019t keep. Replacing it drops them there."
+                        : null;
+                if (now.isEmpty()) google = null;   // deleted there, so make it again
+                if (why != null) {
+                    Object[] options = {"Save as a new Google Doc", "Replace it", "Cancel"};
+                    int r = JOptionPane.showOptionDialog(this, "<html><div style='width:400px'>" + why.replace("&", "&amp;").replace("<", "&lt;") + "</div></html>", "Save to Google Docs",
+                            JOptionPane.DEFAULT_OPTION, JOptionPane.WARNING_MESSAGE, null, options, options[0]);
+                    if (r == 0) google = null;
+                    else if (r != 1) return false;
+                }
+            }
+            String id = google == null ? null : google.id();
+            String name = file != null ? stripExtension(file.getFileName().toString()) : old != null ? old.name() : suggestName();
+            var sent = GoogleDialog.wait(this, "Saving to Google Docs\u2026", () -> {
+                java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+                io.github.edxx11.quill.io.DocxWriter.write(d, out);
+                return id == null ? to.make(name, out.toByteArray()) : to.replace(id, out.toByteArray());
+            });
+            if (sent == null) {
+                google = old;
+                return false;
+            }
+            google = GoogleLinks.Link.of(sent);
+            if (file != null) GoogleLinks.put(file, google);
+            else {
+                dirty = false;
+                extras = io.github.edxx11.quill.io.WordExtras.NONE;
+                recovery.clear();
+                updateTitle();
+            }
+            notice.say((id == null ? "Saved as a new Google Doc, \u201c" : "Updated the Google Doc \u201c") + sent.name() + "\u201d.", List.of(new Notice.Choice("Open it in the browser", () -> Dialogs.browse(sent.link()))));
+            return true;
+        } catch (Exception e) {
+            google = old;
+            error("Couldn't save to Google Docs", e);
+            return false;
+        }
+    }
+
+    /** Without an account connected: the whole document on the clipboard, and a new Google Doc to paste it into. */
+    private void copyToGoogle() {
+        int from = editor.getSelectionStart();
+        int to = editor.getSelectionEnd();
+        editor.selectAll();
+        editor.copy();
+        editor.select(from, to);
+        Dialogs.browse("https://docs.google.com/document/create");
+        notice.say("The whole document is copied. Click in the new Google Doc and press " + EditorPane.modKey() + "+V.", List.of());
     }
 
     /** Downloads a Google Doc in the background, then shows it here (if this tab is empty) or in a new one. */
     void openGoogle(String linkOrGdoc, String fallbackName) {
+        var account = Cloud.get().google();
+        if (account != null) {
+            // one that EDX Quill made can be saved back, and needn't be shared with anyone
+            try {
+                var t = io.github.edxx11.quill.io.GoogleDocs.parse(linkOrGdoc);
+                var mine = !t.document() ? null : GoogleDialog.wait(this, "Looking in Google Docs\u2026", () -> java.util.Optional.ofNullable(account.document(t.id())));
+                if (t.document() && mine == null) return;
+                if (mine != null && mine.isPresent()) {
+                    openMine(mine.get());
+                    return;
+                }
+            } catch (Exception e) {
+                // the public way says what's wrong, if it's wrong there too
+            }
+        }
         state.setText("Downloading from Google Docs…");
         state.setForeground(Theme.MIST);
         setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
@@ -2077,6 +2195,7 @@ public final class DocTab extends JPanel {
 
     /** Saves; returns true if the document is now safely on disk. */
     boolean save() {
+        if (file == null && google != null) return toGoogle();   // it lives there
         if (file == null || !kind.writable) return saveAs();
         if (kind == Formats.Kind.TXT && !rawJson && !warnedPlain && hasFormatting(currentDoc())) {
             Object[] options = {"Keep plain text", "Save as .docx instead", "Cancel"};
@@ -2122,6 +2241,7 @@ public final class DocTab extends JPanel {
         if (writeTo(p, k)) {
             file = p;
             kind = k;
+            if (google != null) GoogleLinks.put(p, google);
             extras = io.github.edxx11.quill.io.WordExtras.NONE;   // the file they were in is untouched
             notice.setVisible(false);
             suggested = null;

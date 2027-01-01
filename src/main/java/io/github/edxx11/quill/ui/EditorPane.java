@@ -1436,6 +1436,28 @@ public final class EditorPane extends JTextPane {
 
     // ------------------------------------------------------------------------------------ clipboard
 
+    // Swing's own copy(), cut() and paste() run whatever "copy", "cut" and "paste" are in the action map. Here those are
+    // the menu's commands, which call these: round and round. So these go to the clipboard themselves.
+
+    @Override
+    public void copy() {
+        clipboard(TransferHandler.getCopyAction(), "copy");
+    }
+
+    @Override
+    public void cut() {
+        if (isEditable() && isEnabled()) clipboard(TransferHandler.getCutAction(), "cut");
+    }
+
+    @Override
+    public void paste() {
+        if (isEditable() && isEnabled()) clipboard(TransferHandler.getPasteAction(), "paste");
+    }
+
+    private void clipboard(javax.swing.Action a, String name) {
+        a.actionPerformed(new java.awt.event.ActionEvent(this, java.awt.event.ActionEvent.ACTION_PERFORMED, name));
+    }
+
     /** Pastes clipboard text without its formatting. */
     public void pastePlain() {
         Clipboard cb = Toolkit.getDefaultToolkit().getSystemClipboard();

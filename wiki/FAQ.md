@@ -38,7 +38,7 @@ The old binary format is closed and fragile to write, and every version of Word 
 
 ### Can it open Google Docs?
 
-Yes, ones shared with "Anyone with the link": **File → Open Google Doc…** and paste the link, or open a `.gdoc` file from Google Drive for desktop. For a private document, download it from Google Docs as Microsoft Word first. See [File formats](File-Formats#google-docs).
+Yes, ones shared with "Anyone with the link": **File → Open Google Doc…** and paste the link, or open a `.gdoc` file from Google Drive for desktop. For a private document, download it from Google Docs as Microsoft Word first. It can save to Google Docs too. See [File formats](File-Formats#google-docs).
 
 ### Can it make PDFs?
 

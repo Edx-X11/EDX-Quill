@@ -107,7 +107,17 @@ jobs:
 
           NOTES
           if gh release view "v$v" >/dev/null 2>&1; then
-            gh release upload "v$v" release/* --clobber   # a Mac download that came late
+            # something that came late, like a Mac download: what's there already is left alone, so it can be downloaded meanwhile
+            put() { for try in 1 2 3 4; do gh release upload "v$v" "$@" && return 0; sleep $((try * 15)); done; return 1; }
+            there=$(gh release view "v$v" --json assets --jq '.assets[] | select(.state == "uploaded") | .name')
+            new=0
+            for f in release/*; do
+              n=$(basename "$f")
+              if [ "$n" = SHA256SUMS ] || grep -qxF "$n" <<<"$there"; then continue; fi
+              put "$f" --clobber
+              new=1
+            done
+            [ "$new" = 0 ] || put release/SHA256SUMS --clobber
             exit 0
           fi
           gh release create "v$v" release/* --title "EDX Quill $v" --notes-file notes.md --generate-notes --latest

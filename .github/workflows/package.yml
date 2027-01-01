@@ -434,7 +434,8 @@ jobs:
           path: snapwork
       - name: Install and start it
         run: |
-          sudo snap install --dangerous "${{ steps.build.outputs.snap }}"
+          # the snap store sometimes takes too long to answer
+          for try in 1 2 3 4; do sudo snap install --dangerous "${{ steps.build.outputs.snap }}" && break; [ "$try" -lt 4 ] || exit 1; sleep $((try * 30)); done
           edx-quill --version
           edx-quill --update-info | tee info.txt
           grep -q "kind: SNAP" info.txt
