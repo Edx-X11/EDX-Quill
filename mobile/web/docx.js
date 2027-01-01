@@ -664,6 +664,15 @@ export class Docx {
   }
 
   /** Every tracked change is taken in, or taken back. */
+  /** Whether the document asks for changes to be tracked. */
+  get tracking() { const e = kid(this.parts.settings?.doc.documentElement, "trackRevisions"); return !!e && on(e); }
+  set tracking(yes) {
+    if (yes === this.tracking) return;
+    if (!this.parts.settings) { this.parts.settings = { path: this.dir + "settings.xml", doc: parse(`<w:settings xmlns:w="${W}"/>`) }; this.addPart("settings", "settings.xml", "application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"); }
+    const p = this.parts.settings, r = p.doc.documentElement; kid(r, "trackRevisions")?.remove(); p.changed = true; if (!yes) return;
+    const before = /^(writeProtection|view|zoom|removePersonalInformation|removeDateAndTime|doNotDisplayPageBoundaries|displayBackgroundShape|printPostScriptOverText|printFractionalCharacterWidth|printFormsData|embedTrueTypeFonts|embedSystemFonts|saveSubsetFonts|saveFormsData|mirrorMargins|alignBordersAndEdges|bordersDoNotSurroundHeader|bordersDoNotSurroundFooter|gutterAtTop|hideSpellingErrors|hideGrammaticalErrors|activeWritingStyle|proofState|formsDesign|attachedTemplate|linkStyles|stylePaneFormatFilter|stylePaneSortMethod|documentType|mailMerge|revisionView)$/;
+    r.insertBefore(p.doc.createElementNS(W, "w:trackRevisions"), [...r.children].find(c => !before.test(c.localName)) || null);
+  }
   /** The tracked changes, in order, each as its pieces: one change can be cut up by formatting. */
   static changes(page) {
     const out = [];

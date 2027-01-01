@@ -80,7 +80,7 @@ function docMenu(x) {
 const ext = n => /\.[a-z]+$/i.exec(n)?.[0] || ".docx", typeOf = n => (TYPES[ext(n).slice(1).toLowerCase()] || ["", "application/octet-stream"])[1];
 function options() {
   const seg = (k, l) => { const d = h("div.seg", l.map(([v, t]) => h("button" + (settings[k] === v ? ".on" : ""), { onclick: e => { settings[k] = v; kept("settings", settings); dress(); for (const b of d.children) b.classList.toggle("on", b === e.currentTarget); } }, t))); return d; };
-  open("Settings", [h("b", "Theme"), seg("theme", [["auto", "Same as phone"], ["dark", "Dark"], ["light", "Light"]]), h("b", "Paper"), seg("paper", [["auto", "Same as theme"], ["white", "White"], ["night", "Dark"]]), h("label", "Your name, for comments", h("input", { value: settings.by, maxLength: 60, onchange: e => { settings.by = e.target.value.trim(); kept("settings", settings); } })),
+  open("Settings", [h("b", "Theme"), seg("theme", [["auto", "Same as phone"], ["dark", "Dark"], ["light", "Light"]]), h("b", "Paper"), seg("paper", [["auto", "Same as theme"], ["white", "White"], ["night", "Dark"]]), h("label", "Your name, for comments and tracked changes", h("input", { value: settings.by, maxLength: 60, onchange: e => { settings.by = e.target.value.trim(); kept("settings", settings); if (ed?.by && settings.by) ed.by = settings.by; } })),
     native && h("div", h("b", "Synced folder"), h("p", folder ? `Documents are kept in “${folder}”. Keep that folder in step with your computer using EDX Drive, or choose one in a cloud app.` : "Keep documents in a folder of your choice, so EDX Drive or another app can keep it in step with your computer."), h("div.row", h("button.line", { onclick: tried(async () => { const r = await phone.tree(); if (r?.name) { shut(); toast(`Documents are kept in “${r.name}” now.`); await home(); } }) }, folder ? "Choose another" : "Choose a folder"), folder && h("button", { onclick: tried(async () => { await phone.untree(); shut(); await home(); }) }, "Stop using it"))),
     h("p", "EDX Quill has no account and tracks nothing."), h("div.list", row("link", "Help and updates", () => phone.link({ href: "https://github.com/Edx-X11/EDX-Quill" })))]);
 }
@@ -102,13 +102,18 @@ async function take(f) {
   if (f.uri && !f.locked && !f.lent) kept("away", [{ uri: f.uri, name: f.name, when: Date.now() }, ...(kept("away") || []).filter(a => a.uri !== f.uri)].slice(0, 20));
 }
 async function show(c) {
-  cur?.d.close(); cur = c; ed.start(c.d); $("styles").textContent = c.d.css; styled = c.d.css; $("home").hidden = true; $("work").hidden = false; $("finder").hidden = true; ed.unfind(); document.querySelector(".scroll").scrollTop = 0; lay(); title(); tools(); notice(); document.activeElement?.blur?.();
+  cur?.d.close(); cur = c; ed.start(c.d); if (c.d.tracking) { ed.by = settings.by || "Me"; } $("styles").textContent = c.d.css; styled = c.d.css; $("home").hidden = true; $("work").hidden = false; $("finder").hidden = true; ed.unfind(); document.querySelector(".scroll").scrollTop = 0; lay(); title(); tools(); notice(); document.activeElement?.blur?.();
 }
 let styled = "";
 function title() {
   $("name").children[0].textContent = stem(cur.name); const own = !cur.uri && !cur.locked; $("name").children[1].textContent = cur.dirty ? own ? "Saving…" : "Not saved yet" : cur.fresh ? "New" : cur.uri ? "Saved to your files" : cur.locked && !cur.id ? "Opened from another app" : "Saved"; $("save").hidden = own || !cur.dirty;
 }
 let marks = 0;
+/** Starts or stops tracking what's typed and deleted. */
+async function track(yes) {
+  if (yes && !settings.by) { const f = await ask("Track my changes", [h("p", "Your name goes on each change, so whoever reads it next can see whose it was."), field("Your name", "by", { maxLength: 60, required: true })], "Start"); if (!f?.by.trim()) return; settings.by = f.by.trim(); kept("settings", settings); }
+  ed.flush(); ed.d.tracking = !!yes; ed.by = yes ? settings.by : null; cur.calm = !!yes; notice(); changed(); toast(yes ? "Changes are tracked from now on." : "Changes aren't tracked any more.");
+}
 /** One tracked change: who made it, what it was, and what to do with it. Then the next one. */
 function change(i) {
   const all = Docx.changes($("page")), c = all[i = Math.max(0, Math.min(i, all.length - 1))]; if (!c) { shut(); return; }
@@ -127,11 +132,13 @@ function notice() {
 
 // ------------------------------------------------------------------------------------------------ saving
 
-const OLD = /^(rtf|doc)$/, KINDS = { docx: d => d.save($("page"), {}), odt: d => toOdt(d, $("page"), { title: stem(cur.name) }), txt: d => new TextEncoder().encode(toText(d, $("page"))), md: d => new TextEncoder().encode(toMarkdown(d, $("page"))), html: async d => new TextEncoder().encode(await toHtml(d, $("page"), stem(cur.name))) };
-const bytesAs = async k => { const b = await KINDS[k](cur.d); return b; };
+/** The page with its changes accepted: for files that can't hold them, and for people who needn't see them. */
+const plain = () => { const p = $("page"); if (!Docx.changes(p).length) return p; const c = p.cloneNode(true); Docx.settle(c, true); return c; };
+const OLD = /^(rtf|doc)$/, KINDS = { docx: d => d.save($("page"), {}), odt: d => toOdt(d, plain(), { title: stem(cur.name) }), txt: d => new TextEncoder().encode(toText(d, plain())), md: d => new TextEncoder().encode(toMarkdown(d, plain())), html: async d => new TextEncoder().encode(await toHtml(d, plain(), stem(cur.name))) };
+const bytesAs = async k => { ed.flush(); const b = await KINDS[k](cur.d); return b; };
 function changed() { if (!cur) return; cur.dirty = true; cur.fresh = false; cur.turn = (cur.turn || 0) + 1; if (cur.d.css !== styled) { $("styles").textContent = cur.d.css; styled = cur.d.css; } title(); if (Docx.changes($("page")).length !== marks) notice(); clearTimeout(timer); timer = setTimeout(() => keep().catch(oops), 1200); }
 /** Saving by itself over this file would change what it is or lose part of it, so the work goes in a new Word document beside it. */
-const apart = c => c.id && (OLD.test(c.kind) || c.kind === "html" || c.kind === "odt" && c.lost?.length || c.kind === "txt" && rich());
+const marked = k => k !== "docx" && (ed.by || Docx.changes($("page")).length), apart = c => c.id && (marked(c.kind) || OLD.test(c.kind) || c.kind === "html" || c.kind === "odt" && c.lost?.length || c.kind === "txt" && rich());
 /** Keeps the work: in the app's own place for its own documents, or as a draft for one that lives elsewhere. */
 async function keep() {
   if (busy) { await busy; } if (!cur?.dirty) return; const c = cur, turn = c.turn;
@@ -143,6 +150,7 @@ const dropDraft = async c => { kept("draft", null); if (c.draft) { const id = c.
 async function save() {
   clearTimeout(timer); if (busy) await busy; if (!cur.uri && !cur.locked) return keep().then(() => true); let k = cur.kind;
   if (cur.locked || !cur.uri) return saveCopy();
+  if (marked(k)) { const a = await choose("Keep the tracked changes?", "Only Word documents can hold them here.", [["docx", "Save as a new Word document", "doc", "The original stays as it was"], [k, "Accept them all and save", "save"]]); if (!a) return false; if (a === "docx") return saveCopy("docx"); track(false); ed.edit(() => Docx.settle($("page"), true)); }
   if (OLD.test(k) || k === "html" || k === "txt" && !cur.plainOk && rich()) { const a = k === "txt" ? await choose("Keep the formatting?", "This is a plain text file, which can't hold bold, headings, lists or pictures.", [["docx", "Save as a Word document", "doc", "In a new file"], ["txt", "Keep plain text", "words", "The formatting goes"]]) : "docx"; if (!a) return false; if (a === "docx") return saveCopy("docx"); cur.plainOk = true; }
   if (k === "odt" && cur.lost?.length) { const a = await choose("Some of this can't be kept", `This file has ${cur.lost.join(" and ")}, which would be lost.`, [["docx", "Save as a new Word document", "doc", "The original stays as it was"], ["odt", "Save over it anyway", "save"]]); if (!a) return false; if (a === "docx") return saveCopy("docx"); cur.lost = null; }
   const c = cur, turn = c.turn; try { await phone.writeUri({ uri: c.uri }, await bytesAs(k)); } catch (e) { console.warn(e); toast("That place won't let EDX Quill save, so choose another."); return saveCopy(); }
@@ -223,7 +231,7 @@ function tapped(t) {
     open("Picture", [h("label", "Size", h("input", { type: "range", min: 24, max: most, value: Math.min(most, w0), oninput: e => set(+e.target.value) })), h("label", "Description, for people who can't see it", h("input", { value: t.alt, maxLength: 300, onchange: e => { if (!held) { ed.hold(); held = true; } t.alt = e.target.value; } })), h("div.list", row("trash", "Delete the picture", () => ed.edit(() => { const p = t.closest(BLOCKS); t.remove(); if (p) { ed.full(p); ed.caret(p); } })))], { onclose: () => { t.classList.remove("on"); if (held) ed.done(); } });
   } else if (t.classList.contains("fn")) { const id = t.dataset.fn ?? null, was = id !== null ? d.notes.get(id) : d.ends.get(t.dataset.en); ask(id !== null ? "Footnote" : "Endnote", id !== null ? field("What it says", "t", { long: true, rows: 4, value: was || "" }) : h("p", was || ""), id !== null ? "Change" : "OK", { extra: h("button", { type: "button", onclick: () => { shut(); ed.edit(() => t.remove()); } }, "Delete") }).then(f => { if (f?.t !== undefined && f.t.trim() !== was) { d.setNote(id, f.t.trim()); ed.done(); } }); }
   else if (t.classList.contains("cm")) { const c = d.comments.get(t.dataset.cm) || {}; open(c.by || "Comment", [h("p", c.when ? new Date(c.when).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : ""), h("div", c.text || ""), h("div.list", row("trash", "Delete the comment", () => ed.edit(() => { const id = t.dataset.cm; for (const m of [...$("page").querySelectorAll(".m")]) if (m.dataset.cs === id || m.dataset.x !== undefined && /^commentRange/.test(d.src[+m.dataset.x]?.localName) && d.src[+m.dataset.x].getAttribute("w:id") === id) m.remove(); t.remove(); })))]); }
-  else if (/^(INS|DEL)$/.test(t.nodeName)) { if (!cur.calm) change(Docx.changes($("page")).findIndex(c => c.includes(t))); }
+  else if (/^(INS|DEL)$/.test(t.nodeName)) { if (!cur.calm && !(ed.by && t.dataset.by === ed.by)) change(Docx.changes($("page")).findIndex(c => c.includes(t))); }
   else if (t.nodeName === "A") { const u = t.getAttribute("href"); if (/^(https?:|mailto:|tel:)/i.test(u)) { const x = h("button", { onclick: () => { $("toast").hidden = true; phone.link({ href: u }).catch(oops); } }, "Open " + (u.length > 40 ? u.slice(0, 39) + "…" : u)); $("toast").replaceChildren(x); $("toast").hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => $("toast").hidden = true, 5000); } }
   else if (t.classList.contains("x")) toast("This part can't be changed here. It's kept just as it is.");
 }
@@ -231,7 +239,7 @@ function tapped(t) {
 // ---------------------------------------------------------------------------------------------- the menu
 
 function menu() {
-  open(null, h("div.list", row("find", "Find and replace", finder), row("list", "Go to a heading", outline), Docx.changes($("page")).length ? row("pen", "Tracked changes", () => { cur.calm = false; notice(); change(0); }, "Accept or reject them one by one") : null, row("words", "Word count", () => { const c = ed.count(), n = x => x.toLocaleString(); open("Word count", h("p", `${n(c.words)} words, ${n(c.chars)} characters. About ${Math.max(1, Math.round(c.words / 230))} min to read.`)); }), row("eye", settings.laid ? "Phone view" : "Page view", () => { settings.laid = !settings.laid; kept("settings", settings); dress(); }, settings.laid ? "Text fits the screen" : "See it as it prints"), row("plus", "Text size on screen", () => { open("Text size on screen", h("input", { type: "range", min: 0.8, max: 2, step: 0.05, value: settings.zoom, oninput: e => { settings.zoom = +e.target.value; settings.laid = false; kept("settings", settings); dress(); } })); }), row("setup", "Page set-up", setup, "Paper, margins, header and footer"), row("moon", root.classList.contains("night") ? "White paper" : "Dark paper", () => { settings.paper = root.classList.contains("night") ? "white" : "night"; kept("settings", settings); dress(); }), row("pen", "Rename", rename)));
+  open(null, h("div.list", row("find", "Find and replace", finder), row("list", "Go to a heading", outline), Docx.changes($("page")).length ? row("pen", "Tracked changes", () => { cur.calm = false; notice(); change(0); }, "Accept or reject them one by one") : null, row("pen", ed.by ? "Stop tracking my changes" : "Track my changes", () => track(!ed.by), ed.by ? null : "Everything you add or take out is marked", !!ed.by), row("words", "Word count", () => { const c = ed.count(), n = x => x.toLocaleString(); open("Word count", h("p", `${n(c.words)} words, ${n(c.chars)} characters. About ${Math.max(1, Math.round(c.words / 230))} min to read.`)); }), row("eye", settings.laid ? "Phone view" : "Page view", () => { settings.laid = !settings.laid; kept("settings", settings); dress(); }, settings.laid ? "Text fits the screen" : "See it as it prints"), row("plus", "Text size on screen", () => { open("Text size on screen", h("input", { type: "range", min: 0.8, max: 2, step: 0.05, value: settings.zoom, oninput: e => { settings.zoom = +e.target.value; settings.laid = false; kept("settings", settings); dress(); } })); }), row("setup", "Page set-up", setup, "Paper, margins, header and footer"), row("moon", root.classList.contains("night") ? "White paper" : "Dark paper", () => { settings.paper = root.classList.contains("night") ? "white" : "night"; kept("settings", settings); dress(); }), row("pen", "Rename", rename)));
 }
 const outline = () => { const l = ed.heads(); open("Headings", l.length ? h("div.list", l.map(b => { const x = h("button", { onclick: () => { shut(); b.scrollIntoView({ block: "start", behavior: "smooth" }); } }, h("span", b.textContent)); x.style.paddingLeft = 6 + 16 * Math.max(0, +(b.nodeName[1] || 1) - 1) + "px"; return x; })) : h("p", "Headings show here. Give some text a heading style to make one.")); };
 async function rename() { const f = await ask("Rename", field("Name", "name", { value: stem(cur.name), maxLength: 120, required: true }), "Rename"); if (!f) return; const n = safe(f.name); if (cur.uri || cur.locked) { toast("Files that live elsewhere are renamed in your files app. Share → Save to your files makes one with a new name."); return; } cur.name = n + ext(cur.name); if (cur.id) { const r = await phone.rename({ id: cur.id, name: cur.name }); cur.id = r?.id || cur.id; cur.name = r?.name || cur.name; } title(); }
@@ -255,6 +263,7 @@ window.quillBack = () => { if (sheet) { shut(); return true; } if (!$("finder").
 window.quillPending = tried(async () => { const f = await phone.pending(); if (f?.bytes) await take(f); });
 /** The app is going out of sight, or (moving) is about to be built again by the phone: then everything open goes to the next one as it is. */
 window.quillKeep = async moving => {
+  if (cur) ed.flush();
   if (!moving) { try { if (cur?.dirty) { clearTimeout(timer); await keep(); } } catch (e) { oops(e); } kept("here", cur?.id && !cur.uri ? { id: cur.id, name: cur.name, top: document.querySelector(".scroll").scrollTop } : null); return; }
   if (!cur) { kept("moving", null); return; }
   clearTimeout(timer); kept("moving", { since: Date.now() });

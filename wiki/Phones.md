@@ -46,6 +46,8 @@ Whatever you don't change goes back exactly as it was. In a paragraph you do cha
 
 Tracked changes are marked. Tap one to see who made it and when, and accept or reject it; **One by one** in the strip goes through them in order, and **Accept all** or **Reject all** settles the lot. What you leave stays tracked in Word.
 
+To track your own, choose **⋮ → Track my changes**. What you add is underlined in green, what you take out is struck through in red, and each change carries your name. The document remembers that it's on, so the next person's changes are tracked too, in Word or in EDX Quill on a computer. Formatting, and adding or removing tables and their rows, happen straight away. Only Word documents can hold tracked changes, so for any other kind EDX Quill asks whether to save a new Word document or accept them all. PDFs, prints and plain text show the finished text.
+
 Old `.doc` files (Word 97 to 2003) and `.rtf` files open too. They're never changed: your work is kept in a new `.docx`. The same goes for an OpenDocument file that holds something EDX Quill can't keep, and for a text file you add formatting to.
 
 An OpenDocument file is written afresh, so its text boxes, charts, comments and tracked changes aren't kept. EDX Quill says so and leaves the original alone until you save.
@@ -53,7 +55,6 @@ An OpenDocument file is written afresh, so its text boxes, charts, comments and 
 ## What the phone version can't do yet
 
 - Open files with a password.
-- Track your own changes.
 - Show pages exactly as they'll print. **Page view** and PDFs come close.
 
 ## For whoever makes the releases

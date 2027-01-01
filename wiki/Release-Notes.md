@@ -10,7 +10,7 @@ Every change to `main` becomes a release: the full list, with downloads, is on t
 - **Android, iPhone and the browser**: a phone version that opens, edits and saves the same files, and sends them to any app. See [Phones](Phones).
 - **Your own drive**: backups can go to an EDX Drive, a NAS or Nextcloud over WebDAV.
 - **Your original is safe**: EDX Quill says when a Word or OpenDocument file holds something it can't keep, and offers to keep the original before the first save.
-- **Tracked changes** stay in the file. Accept or reject them one at a time or all together, and on a computer, track your own with **Review → Track changes**.
+- **Tracked changes** stay in the file. Accept or reject them one at a time or all together, and track your own: **Review → Track changes** on a computer, **⋮ → Track my changes** on a phone.
 - **Footnotes, comments, a table of contents, headers and footers**, all kept in Word files both ways.
 - **Text colour, highlight, superscript, subscript, line spacing, indents, checklists**, a format painter and changing case.
 - **Tables** hold formatted text and pictures in every cell, with merged cells, heading rows, cell colours, sorting and columns you drag to size. Undo now covers tables.

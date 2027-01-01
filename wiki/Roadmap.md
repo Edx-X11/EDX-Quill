@@ -9,7 +9,6 @@ Ideas for EDX Quill, roughly in order. None are promised; [open an issue](https:
 
 ## Later
 
-- On phones: tracking your own changes.
 - Equations.
 - Columns.
 - Tabs for several documents in one window.
