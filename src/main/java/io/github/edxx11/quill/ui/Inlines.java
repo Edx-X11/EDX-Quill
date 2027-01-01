@@ -34,6 +34,10 @@ public final class Inlines {
     /** An icon that stands for part of the document. */
     public interface Item extends Icon {
         Inline inline();
+
+        /** Says how wide the text it's in is, when that isn't the whole page. */
+        default void room(int width) {
+        }
     }
 
     /** The picture or footnote a character stands for, or null. */
@@ -71,6 +75,7 @@ public final class Inlines {
         private final QuillDocument doc;
         private SoftReference<BufferedImage> scaled = new SoftReference<>(null);
         private String broken;
+        private int width;
 
         PictureIcon(Picture picture, QuillDocument doc) {
             this.picture = picture;
@@ -82,10 +87,15 @@ public final class Inlines {
             return picture;
         }
 
+        @Override
+        public void room(int width) {
+            this.width = width;
+        }
+
         /** Wider pictures than the text shrink to fit it on screen and on paper; the document keeps their real size. */
         private float fit() {
             float w = Look.px(picture.width(), doc.zoom());
-            float room = Math.max(8, doc.contentWidth() - 4);
+            float room = Math.max(8, (width > 0 ? Math.min(width, doc.contentWidth()) : doc.contentWidth()) - 4);
             return w > room ? room / w : 1f;
         }
 
@@ -217,6 +227,13 @@ public final class Inlines {
         private final QuillDocument doc;
         private io.github.edxx11.quill.math.Setting set;
         private float size;
+        private int width;
+
+        @Override
+        public void room(int width) {
+            if (this.width != width) set = null;
+            this.width = width;
+        }
 
         FormulaIcon(io.github.edxx11.quill.model.Formula formula, QuillDocument doc) {
             this.formula = formula;
@@ -235,7 +252,7 @@ public final class Inlines {
                 size = s;
                 var tree = formula.tree();
                 set = new io.github.edxx11.quill.math.Setting(tree, s, formula.display(), false);
-                float room = Math.max(20, doc.contentWidth() - 6);
+                float room = Math.max(20, (width > 0 ? Math.min(width, doc.contentWidth()) : doc.contentWidth()) - 6);
                 if (set.width() > room) set = new io.github.edxx11.quill.math.Setting(tree, (float) Math.max(s * 0.3, s * room / set.width()), formula.display(), false);
             }
             return set;

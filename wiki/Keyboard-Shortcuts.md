@@ -65,12 +65,14 @@ On a Mac, use `Cmd` where this page says `Ctrl` (so `Cmd+S` saves and `Cmd+click
 | Align left, centre, right, justify | `Ctrl+L`, `Ctrl+E`, `Ctrl+R`, `Ctrl+J` |
 | New line in the same paragraph | `Shift+Enter` |
 | Page break | `Ctrl+Enter` |
+| Column break | `Ctrl+Shift+Enter` |
 
 ## View
 
 | Action | Keys |
 |---|---|
 | Command palette | `Ctrl+Shift+P` or `Ctrl+/` |
+| Page preview | `Ctrl+F2` |
 | Night / White paper | `Ctrl+Shift+T` |
 | Zoom in, out, 100% | `Ctrl+=`, `Ctrl+-`, `Ctrl+0` |
 | Zoom with the mouse | `Ctrl` + mouse wheel |

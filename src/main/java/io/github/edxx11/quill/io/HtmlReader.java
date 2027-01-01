@@ -48,6 +48,8 @@ public final class HtmlReader {
         Style style = Style.NORMAL;
         boolean pre;
         boolean checked;
+        /** The columns to go back to when this tag ends, if it's what started some. */
+        Block.Columns before;
 
         Look in(String tag) {
             try {
@@ -96,8 +98,10 @@ public final class HtmlReader {
         if (from >= 0 && to > from) html = html.substring(from + 20, to);
         HtmlReader r = new HtmlReader(html);
         r.run();
-        return new Doc(Doc.Meta.DEFAULT.withTitle(r.title), r.out);
+        return new Doc(Doc.Meta.DEFAULT.withTitle(r.title), Block.Columns.tidy(r.out));
     }
+
+    private Block.Columns columns = Block.Columns.ONE;
 
     private void run() {
         while (at < s.length()) {
@@ -236,6 +240,19 @@ public final class HtmlReader {
         if (n.equals("tr")) closeUpTo("tr", Set.of("table"));
         if (BLOCKS.contains(n)) endPara();
         Look l = now.in(n);
+        l.before = null;
+        if (BLOCKS.contains(n) && tables.isEmpty() && !n.equals("body")) {
+            String c = property(a.get("style"), "column-count");
+            if (c == null) c = property(a.get("style"), "columns");
+            if (c != null && c.strip().matches("[2-9]( .*)?")) {
+                String gap = property(a.get("style"), "column-gap");
+                String rule = property(a.get("style"), "column-rule");
+                l.before = columns;
+                columns = new Block.Columns(c.strip().charAt(0) - '0', gap == null || length(gap) <= 0 ? Block.Columns.GAP : length(gap), rule != null && !rule.contains("none"));
+                out.add(columns);
+            }
+            if ("column".equals(property(a.get("style"), "break-after")) && a.getOrDefault("class", "").equals("column-break")) out.add(new Block.ColumnBreak());
+        }
         switch (n) {
             case "b", "strong" -> l.marks.add(Mark.BOLD);
             case "i", "em", "cite", "dfn", "var" -> l.marks.add(Mark.ITALIC);
@@ -347,6 +364,7 @@ public final class HtmlReader {
                 endPara();
             }
             open.pop();
+            if (l.before != null) out.add(columns = l.before);
             switch (l.tag) {
                 case "ul", "ol" -> listDepth--;
                 case "td", "th" -> {

@@ -112,32 +112,42 @@ public final class PageView extends JPanel implements Scrollable {
         pageStarts.clear();
         pageStarts.add(0);
         int printable = Math.max(100, pageHeightPx() - px(meta.top()) - px(meta.bottom()));
-        List<int[]> breaks = new ArrayList<>();   // {top, bottom} of each page break block
+        record Mark(int top, int bottom, io.github.edxx11.quill.model.Block.Columns columns) {   // columns is null for a page break
+        }
+        List<Mark> marks = new ArrayList<>();
         QuillDocument doc = editor.quillDocument();
         Element root = doc.getDefaultRootElement();
         try {
             for (int i = 0; i < root.getElementCount(); i++) {
                 Element para = root.getElement(i);
-                if (QuillDocument.blockOf(para) instanceof Blocks.PageBreak) {
-                    Rectangle2D r = editor.modelToView2D(para.getStartOffset());
-                    if (r != null) breaks.add(new int[]{(int) r.getY(), (int) (r.getY() + r.getHeight())});
-                }
+                var block = QuillDocument.blockOf(para);
+                if (!(block instanceof Blocks.PageBreak) && !(block instanceof Blocks.Columns)) continue;
+                Rectangle2D r = editor.modelToView2D(para.getStartOffset());
+                if (r != null) marks.add(new Mark((int) r.getY(), (int) (r.getY() + r.getHeight()), block instanceof Blocks.Columns c ? c.columns() : null));
             }
         } catch (BadLocationException | RuntimeException e) {
             // layout not ready yet
         }
         int height = editor.getHeight();
-        int start = 0;
-        int b = 0;
-        while (true) {
-            int next = start + printable;
-            if (b < breaks.size() && breaks.get(b)[0] < next) {
-                next = breaks.get(b)[1];
-                b++;
+        int at = 0;
+        int used = 0;   // how much of this page is taken
+        int n = 1;      // columns
+        for (int m = 0; m <= marks.size(); m++) {
+            int end = m < marks.size() ? marks.get(m).top() : height;
+            // columns side by side hold that many times as much
+            while (at + (printable - used) * n < end && pageStarts.size() <= 10_000) {
+                at += Math.max(1, printable - used) * n;
+                pageStarts.add(at);
+                used = 0;
             }
-            if (next >= height || pageStarts.size() > 10_000) break;
-            pageStarts.add(next);
-            start = next;
+            used += (end - at + n - 1) / n;
+            if (m == marks.size()) break;
+            at = marks.get(m).bottom();
+            if (marks.get(m).columns() != null) n = marks.get(m).columns().count();
+            else if (at < height) {
+                pageStarts.add(at);
+                used = 0;
+            }
         }
         repaint();
     }

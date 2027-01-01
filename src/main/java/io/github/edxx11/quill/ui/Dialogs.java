@@ -248,6 +248,32 @@ public final class Dialogs {
                 (float) (((Number) indent.getValue()).doubleValue() / k), (float) (((Number) first.getValue()).doubleValue() / k), f.checked());
     }
 
+    /** Asks for columns: how many, how far apart, and whether there's a line between. Null if cancelled. */
+    static io.github.edxx11.quill.model.Block.Columns columns(Component parent, io.github.edxx11.quill.model.Block.Columns now, boolean some) {
+        JPanel p = new JPanel(new GridBagLayout());
+        javax.swing.JComboBox<String> n = new javax.swing.JComboBox<>(new String[]{"One", "Two", "Three", "Four"});
+        n.setSelectedIndex(now.count() - 1);
+        JSpinner gap = cm(now.gap() * 20);
+        javax.swing.JCheckBox line = new javax.swing.JCheckBox("A line between them", now.line());
+        line.setOpaque(false);
+        Runnable on = () -> {
+            gap.setEnabled(n.getSelectedIndex() > 0);
+            line.setEnabled(n.getSelectedIndex() > 0);
+        };
+        n.addActionListener(e -> on.run());
+        on.run();
+        p.add(label("Columns"), at(0, 0));
+        p.add(n, at(1, 0));
+        p.add(label("Space between (cm)"), at(0, 1));
+        p.add(gap, at(1, 1));
+        p.add(line, at(1, 2));
+        GridBagConstraints c = at(0, 3);
+        c.gridwidth = 2;
+        p.add(label(some ? "For the paragraphs you selected." : "For this part of the document. To change only some paragraphs, select them first."), c);
+        if (!ask(parent, "Columns", p, "Set columns")) return null;
+        return new io.github.edxx11.quill.model.Block.Columns(n.getSelectedIndex() + 1, twips(gap) / 20f, line.isSelected());
+    }
+
     /** Asks for a few lines of text. Returns null if cancelled. */
     static String words(Component parent, String title, String help, String now, String ok) {
         JPanel p = new JPanel(new BorderLayout(0, 8));

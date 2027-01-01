@@ -332,6 +332,16 @@ public final class QuillEditorKit extends StyledEditorKit {
             super.layout(width, height);
         }
 
+        /** In columns, the rest of the page's width isn't for this text. */
+        private int beside() {
+            return getDocument() instanceof QuillDocument doc && doc.hasColumns() && !(QuillDocument.blockOf(getElement()) instanceof Blocks.Marker) ? Math.max(0, doc.contentWidth() - doc.widthAt(getStartOffset())) : 0;
+        }
+
+        @Override
+        protected short getRightInset() {
+            return (short) Math.min(Short.MAX_VALUE, super.getRightInset() + beside());
+        }
+
         /** Set once the first line has been drawn: Swing draws a hanging one twice, which makes it look bold. */
         private boolean firstDrawn;
 
@@ -345,7 +355,8 @@ public final class QuillEditorKit extends StyledEditorKit {
         @Override
         public void paint(Graphics g, Shape allocation) {
             firstDrawn = false;
-            Rectangle r = allocation instanceof Rectangle rect ? rect : allocation.getBounds();
+            Rectangle r = new Rectangle(allocation.getBounds());
+            r.width -= beside();
             AttributeSet a = getElement().getAttributes();
             Style style = Look.styleOf(a);
             if (!(getDocument() instanceof QuillDocument doc)) {

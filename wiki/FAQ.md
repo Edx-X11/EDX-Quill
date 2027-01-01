@@ -26,7 +26,7 @@ No, unless you use the `.jar`. The Windows, Mac and Linux downloads carry their 
 
 ### Will my Word document look exactly the same?
 
-The words, styles, lists, tables, links, fonts and colours, spacing, pictures, footnotes, comments, headers and footers come through, both ways. Line and page breaks can fall in slightly different places, as they do between Word and LibreOffice. [File formats](File-Formats) lists what isn't kept, such as columns and equations.
+The words, styles, lists, tables, links, fonts and colours, spacing, pictures, footnotes, comments, headers and footers come through, both ways. Line and page breaks can fall in slightly different places, as they do between Word and LibreOffice. [File formats](File-Formats) lists what isn't kept, such as charts.
 
 ### Can it open my old `.doc` files from Word 97, 2000, XP, 2003 or 2007?
 

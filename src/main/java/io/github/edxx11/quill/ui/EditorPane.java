@@ -92,11 +92,13 @@ public final class EditorPane extends JTextPane {
             @Override
             public void insertUpdate(javax.swing.event.DocumentEvent e) {
                 if (!silent) onEdit.run();
+                keepWidths(doc.hasColumns() && doc.holdsObjects(e.getOffset(), e.getLength()));
             }
 
             @Override
             public void removeUpdate(javax.swing.event.DocumentEvent e) {
                 if (!silent) onEdit.run();
+                keepWidths(false);
             }
 
             @Override
@@ -891,6 +893,108 @@ public final class EditorPane extends JTextPane {
     /** Inserts a table or page break as its own paragraph at the caret. These aren't tracked. */
     public void insertBlock(Component block) {
         doc.untracked(() -> putBlock(block));
+    }
+
+    private boolean keepsWidths = true;
+    private boolean setting;
+
+    void keepsWidths(boolean yes) {
+        keepsWidths = yes;
+    }
+
+    /** After an edit: where the columns changed, or something with a width of its own came into one, sets the text again. */
+    private void keepWidths(boolean added) {
+        if (!keepsWidths || doc.isCell() || setting) return;
+        if (!doc.columnsChanged() && !(added && doc.hasColumns())) return;
+        setting = true;
+        javax.swing.SwingUtilities.invokeLater(() -> {
+            setting = false;
+            quietly(() -> doc.restyle(doc.paper(), doc.zoom(), doc.contentWidth()));
+        });
+    }
+
+    /** The mark that starts the columns the caret is in, or -1 where there's none before it. */
+    private int columnMark(int offset) {
+        Element root = doc.getDefaultRootElement();
+        for (int i = root.getElementIndex(offset); i >= 0; i--) if (QuillDocument.blockOf(root.getElement(i)) instanceof Blocks.Columns && root.getElement(i).getStartOffset() <= offset) return root.getElement(i).getStartOffset();
+        return -1;
+    }
+
+    /**
+     * Puts text in columns: the selected paragraphs if there are some, or everything that has the same columns as the
+     * place the caret is in.
+     */
+    void setColumns(Block.Columns c) {
+        int from = getSelectionStart();
+        int to = getSelectionEnd();
+        boolean some = to > from && doc.getParagraphElement(from) != doc.getParagraphElement(Math.max(from, to - 1));
+        List<Block> body = new ArrayList<>(doc.blocks(0, doc.getLength()));
+        Element root = doc.getDefaultRootElement();
+        int first = root.getElementIndex(from);
+        int last = root.getElementIndex(Math.max(from, to - 1));
+        List<Block> now = new ArrayList<>();
+        Block.Columns here = Block.Columns.ONE;
+        int mark = some ? -1 : columnMark(from);
+        if (!some && mark < 0) now.add(c);
+        for (int i = 0; i < body.size(); i++) {
+            Block b = body.get(i);
+            if (some && i == first) now.add(c);
+            if (b instanceof Block.Columns was) {
+                here = was;
+                if (some && i >= first && i <= last) continue;
+                if (!some && root.getElement(i).getStartOffset() == mark) b = c;
+            }
+            now.add(b);
+            if (some && i == last) now.add(here);
+        }
+        now = Block.Columns.tidy(now);
+        if (now.equals(body)) return;
+        List<Block> settled = now;
+        int caret = getCaretPosition();
+        int shift = (int) (settled.stream().filter(Block.Columns.class::isInstance).count() - body.stream().filter(Block.Columns.class::isInstance).count());
+        beginGroup();
+        try {
+            // only the marks change, from the end so that the places before them stay put
+            doc.untracked(() -> marks(body, settled));
+        } finally {
+            endGroup();
+        }
+        setCaretPosition(Math.max(0, Math.min(doc.getLength(), caret + (shift > 0 && from == caret ? 2 * (int) settled.subList(0, Math.min(settled.size(), first + 1)).stream().filter(Block.Columns.class::isInstance).count() : 0))));
+    }
+
+    /** Takes out every mark and puts the new ones in. */
+    private void marks(List<Block> was, List<Block> now) {
+        Element root = doc.getDefaultRootElement();
+        try {
+            for (int i = root.getElementCount() - 1; i >= 0; i--) {
+                Element e = root.getElement(i);
+                if (QuillDocument.blockOf(e) instanceof Blocks.Columns) doc.remove(e.getStartOffset(), Math.min(e.getEndOffset(), doc.getLength()) - e.getStartOffset());
+            }
+            int at = 0;   // which paragraph the next one goes before
+            for (Block b : now) {
+                if (b instanceof Block.Columns c) {
+                    Element before = root.getElement(Math.min(at, root.getElementCount() - 1));
+                    boolean block = QuillDocument.isBlock(before);
+                    int pos = before.getStartOffset();
+                    javax.swing.text.AttributeSet look = before.getAttributes().copyAttributes();
+                    // a paragraph of its own in front, then what was there gets its looks back
+                    doc.insertString(pos, "\n", null);
+                    Element mine = root.getElement(at);
+                    doc.setParagraph(mine.getStartOffset(), 0, Style.NORMAL, Align.LEFT, 0);
+                    SimpleAttributeSet ca = new SimpleAttributeSet();
+                    StyleConstants.setComponent(ca, doc.component(c));
+                    doc.insertString(pos, " ", ca);
+                    SimpleAttributeSet tight = new SimpleAttributeSet();
+                    StyleConstants.setSpaceAbove(tight, 0);
+                    StyleConstants.setSpaceBelow(tight, 0);
+                    doc.setParagraphAttributes(pos, 0, tight, false);
+                    if (!block) doc.setParagraphAttributes(root.getElement(at + 1).getStartOffset(), 0, look, true);
+                }
+                at++;
+            }
+        } catch (BadLocationException e) {
+            Toolkit.getDefaultToolkit().beep();
+        }
     }
 
     private void putBlock(Component block) {

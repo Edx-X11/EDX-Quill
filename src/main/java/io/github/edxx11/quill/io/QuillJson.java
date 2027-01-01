@@ -166,6 +166,17 @@ public final class QuillJson {
                 newer[0] |= t.header() || !t.widths().isEmpty() || !t.fills().isEmpty();
             }
             case Block.PageBreak pb -> m.put("type", "pageBreak");
+            case Block.ColumnBreak cb -> {
+                m.put("type", "columnBreak");
+                newer[0] = true;
+            }
+            case Block.Columns c -> {
+                m.put("type", "columns");
+                m.put("count", c.count());
+                if (c.count() > 1) m.put("gap", number(c.gap()));
+                if (c.line()) m.put("line", true);
+                newer[0] = true;
+            }
             case Block.Rule r -> {
                 m.put("type", "rule");
                 newer[0] = true;
@@ -242,6 +253,8 @@ public final class QuillJson {
         String type = Json.str(m, "type", "paragraph");
         return switch (type) {
             case "pageBreak" -> new Block.PageBreak();
+            case "columnBreak" -> new Block.ColumnBreak();
+            case "columns" -> new Block.Columns(Math.round(number(m, "count", 1)), number(m, "gap", Block.Columns.GAP), Boolean.TRUE.equals(m.get("line")));
             case "rule" -> new Block.Rule();
             case "contents" -> new Block.Contents();
             case "table" -> {

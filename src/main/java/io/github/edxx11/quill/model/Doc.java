@@ -197,6 +197,10 @@ public record Doc(Meta meta, List<Block> body) {
                     }
                 }
                 case Block.PageBreak pb -> sb.append('\f').append('\n');
+                case Block.Columns c -> {
+                }
+                case Block.ColumnBreak c -> {
+                }
                 case Block.Rule r -> sb.append("----------\n");
                 case Block.Contents c -> {
                     for (Block.Para h : headings()) sb.append("  ".repeat(h.style().outlineLevel() - 1)).append(h.text()).append('\n');

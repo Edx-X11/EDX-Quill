@@ -10,6 +10,9 @@ Every change to `main` becomes a release: the full list, with downloads, is on t
 - **Android, iPhone and the browser**: a phone version that opens, edits and saves the same files, and sends them to any app. See [Phones](Phones).
 - **Your own drive**: backups can go to an EDX Drive, a NAS or Nextcloud over WebDAV.
 - **Equations**: **Insert → Equation** writes them with buttons or LaTeX and shows them as you go. Kept in Word, OpenDocument, web page, Markdown, JSON and PDF files, and shown on phones.
+- **Columns**: **Format → Columns** sets a few paragraphs or the whole document in two, three or four columns, kept in Word, OpenDocument, web page, JSON and PDF files. There's a **Newsletter** template to start from.
+- **Page preview** (`Ctrl+F2`) shows the pages exactly as they print, in a window you can leave open while you write.
+- **Tidier page ends**: a paragraph never leaves a single line alone at the foot of a page or the top of the next, and headings stay with their text.
 - **Tabs** for several documents in one window. Drag one out to give it a window of its own. A file you open while EDX Quill is running becomes a tab there.
 - **Your original is safe**: EDX Quill says when a Word or OpenDocument file holds something it can't keep, and offers to keep the original before the first save.
 - **Tracked changes** stay in the file. Accept or reject them one at a time or all together, and track your own: **Review → Track changes** on a computer, **⋮ → Track my changes** on a phone.

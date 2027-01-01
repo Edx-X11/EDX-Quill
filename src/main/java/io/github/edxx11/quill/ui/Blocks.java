@@ -53,17 +53,19 @@ public final class Blocks {
 
     // ------------------------------------------------------------------------------------- page break
 
-    /** A dashed line across the page, marking where a new page starts. */
-    public static final class PageBreak extends JComponent implements Restyle {
+    /** A labelled line across the text that shows where something starts. It doesn't print. */
+    public abstract static class Marker extends JComponent implements Restyle {
         private Theme.Paper paper = Theme.Paper.NIGHT;
         private float zoom = 1f;
 
-        public PageBreak(Theme.Paper paper, float zoom, int width) {
+        Marker(Theme.Paper paper, float zoom, int width, String tip) {
             setOpaque(false);
             setFocusable(false);
-            setToolTipText("Page break: what follows starts on a new page. Delete it like a character.");
+            setToolTipText(tip);
             restyle(paper, zoom, width);
         }
+
+        abstract String label();
 
         @Override
         public void restyle(Theme.Paper paper, float zoom, int width) {
@@ -87,7 +89,7 @@ public final class Blocks {
             int mid = getHeight() / 2;
             g2.setColor(paper.rule);
             g2.setStroke(new BasicStroke(1.2f, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER, 1f, new float[]{5f, 4f}, 0f));
-            String label = "Page break";
+            String label = label();
             g2.setFont(Theme.ui(Font.PLAIN, 11 * zoom));
             int tw = g2.getFontMetrics().stringWidth(label) + 16;
             int cx = getWidth() / 2;
@@ -96,6 +98,48 @@ public final class Blocks {
             g2.setColor(paper.faint);
             g2.drawString(label, cx - tw / 2 + 8, mid + g2.getFontMetrics().getAscent() / 2 - 1);
             g2.dispose();
+        }
+    }
+
+    public static final class PageBreak extends Marker {
+        public PageBreak(Theme.Paper paper, float zoom, int width) {
+            super(paper, zoom, width, "Page break: what follows starts on a new page. Delete it like a character.");
+        }
+
+        @Override
+        String label() {
+            return "Page break";
+        }
+    }
+
+    public static final class ColumnBreak extends Marker {
+        public ColumnBreak(Theme.Paper paper, float zoom, int width) {
+            super(paper, zoom, width, "Column break: what follows starts at the top of the next column. Delete it like a character.");
+        }
+
+        @Override
+        String label() {
+            return "Column break";
+        }
+    }
+
+    /** Where the number of columns changes. */
+    public static final class Columns extends Marker {
+        private final Block.Columns columns;
+
+        public Columns(Block.Columns columns, Theme.Paper paper, float zoom, int width) {
+            super(paper, zoom, width, columns.count() == 1 ? "From here the text goes across the page again. Double-click to change it."
+                    : "From here the text is in columns. Here they're one under another; View \u2192 Page preview shows them side by side. Double-click to change it.");
+            this.columns = columns;
+        }
+
+        public Block.Columns columns() {
+            return columns;
+        }
+
+        @Override
+        String label() {
+            return new String[]{"One column", "Two columns, side by side on paper", "Three columns, side by side on paper", "Four columns, side by side on paper"}[columns.count() - 1];
         }
     }
 

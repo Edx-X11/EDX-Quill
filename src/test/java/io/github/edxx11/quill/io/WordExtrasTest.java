@@ -63,7 +63,7 @@ class WordExtrasTest {
         WordExtras x = WordExtras.of(word(TRACKED), Formats.Kind.DOCX);
         assertEquals("tracked formatting and tracked table rows", x.list());
         x = WordExtras.of(word("<w:p><m:oMath/></w:p><w:tbl><w:tr><w:tc><w:tbl><w:tr><w:tc><w:p/></w:tc></w:tr></w:tbl><w:p/></w:tc></w:tr></w:tbl><w:sectPr><w:cols w:num=\"2\"/></w:sectPr>"), Formats.Kind.DOCX);
-        assertEquals("tables inside tables and columns", x.list());
+        assertEquals("tables inside tables", x.list());
         assertTrue(x.any());
     }
 

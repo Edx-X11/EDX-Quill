@@ -65,7 +65,8 @@ public record WordExtras(List<String> lost) {
 
     private static void scanWord(byte[] data, Set<String> lost) throws XMLStreamException {
         XMLStreamReader x = DocxReader.xml(data);
-        int sections = 0;
+        Set<String> papers = new LinkedHashSet<>();   // the sizes and margins there are: one of each is normal
+        Set<String> edges = new LinkedHashSet<>();
         int cells = 0;
         boolean rows = false;   // inside a row's properties
         while (x.hasNext()) {
@@ -84,15 +85,22 @@ public record WordExtras(List<String> lost) {
                 }
                 case "tc" -> cells++;
                 case "cols" -> {
+                    String same = x.getAttributeValue(DocxWriter.W, "equalWidth");
                     String n = x.getAttributeValue(DocxWriter.W, "num");
-                    if (n != null && !n.equals("1") && !n.equals("0")) lost.add("columns");
+                    if ("0".equals(same) || "false".equals(same)) lost.add("columns of different widths");
+                    else if (n != null && n.matches("[5-9]|\\d\\d+")) lost.add("more than four columns");
                 }
                 case "chart" -> lost.add("charts");
                 case "relIds" -> lost.add("diagrams");
                 case "txbxContent" -> lost.add("text boxes");
                 case "dropDownList", "comboBox", "checkbox", "ffData" -> lost.add("form fields");
-                case "sectPr" -> sections++;
+                case "pgSz", "pgMar" -> {
+                    StringBuilder b = new StringBuilder(x.getLocalName());
+                    for (String k : new String[]{"w", "h", "left", "right", "top", "bottom"}) b.append(' ').append(x.getAttributeValue(DocxWriter.W, k));
+                    papers.add(b.toString());
+                }
                 case "headerReference", "footerReference" -> {
+                    edges.add(x.getLocalName() + " " + x.getAttributeValue(DocxWriter.W, "type") + " " + x.getAttributeValue("http://schemas.openxmlformats.org/officeDocument/2006/relationships", "id"));
                     String t = x.getAttributeValue(DocxWriter.W, "type");
                     if ("first".equals(t) || "even".equals(t)) lost.add("different headers on some pages");
                 }
@@ -100,7 +108,8 @@ public record WordExtras(List<String> lost) {
                 }
             }
         }
-        if (sections > 1) lost.add("sections with their own page setup");
+        if (papers.size() > 2) lost.add("parts with their own page setup");
+        if (edges.stream().filter(e -> e.contains(" default ")).count() > 2) lost.add("parts with their own headers");
     }
 
     private static void scanOdt(byte[] data, Set<String> lost, Set<String> objects) throws XMLStreamException {
@@ -118,7 +127,7 @@ public record WordExtras(List<String> lost) {
                 case "table-cell" -> cells++;
                 case "columns" -> {
                     for (int i = 0; i < x.getAttributeCount(); i++) {
-                        if (x.getAttributeLocalName(i).equals("column-count") && !x.getAttributeValue(i).matches("[01]")) lost.add("columns");
+                        if (x.getAttributeLocalName(i).equals("column-count") && x.getAttributeValue(i).matches("[5-9]|\\d\\d+")) lost.add("more than four columns");
                     }
                 }
                 case "text-box" -> lost.add("text boxes");

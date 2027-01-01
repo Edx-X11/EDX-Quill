@@ -80,6 +80,15 @@ Version 2 adds to runs:
 { "type": "pageBreak" }
 ```
 
+### Columns
+
+Version 2. Everything after it is in this many columns, until the next one. `count` is 1 to 4, `gap` is the space between them in points, and `line` is `true` for a line down the middle. `columnBreak` moves on to the next column.
+
+```json
+{ "type": "columns", "count": 2, "gap": 24, "line": true }
+{ "type": "columnBreak" }
+```
+
 ### Line and table of contents
 
 Version 2. The contents are made from the headings wherever the document is shown.

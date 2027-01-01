@@ -53,6 +53,9 @@ public final class OdtWriter {
     private int frames;
     private int headings;
     private boolean inCell;
+    private final Map<String, String> sectionStyles = new LinkedHashMap<>();
+    private int sections;
+    private boolean columns;
 
     private OdtWriter(Doc doc) {
         this.doc = doc;
@@ -64,7 +67,8 @@ public final class OdtWriter {
 
     private void writePackage(OutputStream out) throws IOException {
         StringBuilder body = new StringBuilder();
-        blocks(body, joined(doc.body()));
+        blocks(body, joined(Block.Columns.fitted(doc.body(), contentPoints())));
+        if (columns) body.append("</text:section>\n");
         try (ZipOutputStream zip = new ZipOutputStream(out)) {
             // the type comes first and uncompressed, so a file's kind shows in its first bytes
             byte[] type = "application/vnd.oasis.opendocument.text".getBytes(StandardCharsets.US_ASCII);
@@ -240,6 +244,12 @@ public final class OdtWriter {
             switch (blk) {
                 case Block.Para p -> para(b, p);
                 case Block.Table table -> table(b, table);
+                case Block.ColumnBreak cb -> b.append("<text:p text:style-name=\"Quill_20_Column\"/>\n");
+                case Block.Columns c -> {
+                    if (columns) b.append("</text:section>\n");
+                    columns = c.count() > 1;
+                    if (columns) b.append("<text:section text:style-name=\"").append(name(sectionStyles, "Se", c.count() + "|" + pt(c.gap()) + "|" + c.line())).append("\" text:name=\"Columns").append(++sections).append("\">\n");
+                }
                 case Block.PageBreak pb -> b.append("<text:p text:style-name=\"Quill_20_Break\"/>\n");
                 case Block.Rule r -> b.append("<text:p text:style-name=\"Horizontal_20_Line\"/>\n");
                 case Block.Contents c -> contents(b);
@@ -478,12 +488,23 @@ public final class OdtWriter {
             b.append("<style:style style:name=\"").append(n).append("\" style:family=\"paragraph\" style:parent-style-name=\"").append(k, 0, bar)
                     .append("\"><style:paragraph-properties").append(k.substring(bar + 1)).append("/></style:style>\n");
         });
+        sectionStyles.forEach((k, n) -> {
+            String[] c = k.split("\\|");
+            b.append("<style:style style:name=\"").append(n).append("\" style:family=\"section\"><style:section-properties text:dont-balance-text-columns=\"false\"><style:columns fo:column-count=\"").append(c[0]).append("\" fo:column-gap=\"").append(c[1]).append("\">");
+            if (c[2].equals("true")) b.append("<style:column-sep style:width=\"0.5pt\" style:color=\"#c9b8be\" style:height=\"100%\" style:style=\"solid\"/>");
+            // each column's share of the width, which LibreOffice wants spelled out
+            for (int i = 0; i < Integer.parseInt(c[0]); i++) {
+                float half = Float.parseFloat(c[1].replace("pt", "")) / 2;
+                b.append("<style:column style:rel-width=\"1000*\" fo:start-indent=\"").append(pt(i == 0 ? 0 : half)).append("\" fo:end-indent=\"").append(pt(i == Integer.parseInt(c[0]) - 1 ? 0 : half)).append("\"/>");
+            }
+            b.append("</style:columns></style:section-properties></style:style>\n");
+        });
         textStyles.forEach((k, n) -> b.append("<style:style style:name=\"").append(n).append("\" style:family=\"text\"><style:text-properties").append(k).append("/></style:style>\n"));
         columnStyles.forEach((k, n) -> b.append("<style:style style:name=\"").append(n).append("\" style:family=\"table-column\"><style:table-column-properties").append(k).append("/></style:style>\n"));
         cellStyles.forEach((k, n) -> b.append("<style:style style:name=\"").append(n).append("\" style:family=\"table-cell\"><style:table-cell-properties fo:padding=\"3pt\" fo:border=\"0.5pt solid #8c7480\"")
                 .append(k).append("/></style:style>\n"));
         if (!formulas.isEmpty()) b.append("<style:style style:name=\"QuillEquation\" style:family=\"graphic\"><style:graphic-properties style:vertical-pos=\"from-top\" style:vertical-rel=\"baseline\" draw:ole-draw-aspect=\"1\"/></style:style>\n");
-        b.append("<style:style style:name=\"QuillTable\" style:family=\"table\"><style:table-properties style:width=\"").append(pt(contentPoints())).append("\" table:align=\"left\"/></style:style>\n");
+        b.append("<style:style style:name=\"QuillTable\" style:family=\"table\"><style:table-properties style:rel-width=\"100%\" style:width=\"").append(pt(contentPoints())).append("\" table:align=\"left\"/></style:style>\n");
         return b.append("</office:automatic-styles><office:body><office:text>\n").append(tracked()).append(body).append("</office:text></office:body></office:document-content>\n").toString();
     }
 
@@ -506,6 +527,7 @@ public final class OdtWriter {
                 .append(style("Quotations", "Standard", "Standard", "fo:margin-left=\"28.35pt\" fo:border-left=\"2.25pt solid #e7a3ad\" fo:padding-left=\"8pt\"", "fo:font-style=\"italic\""))
                 .append(style("Preformatted_20_Text", "Standard", "", "fo:margin-bottom=\"0pt\" fo:background-color=\"#f3edef\"", "fo:font-family=\"Consolas\" fo:font-size=\"10pt\""))
                 .append(style("List", "Standard", "", "fo:margin-bottom=\"2pt\"", ""))
+                .append(style("Quill_20_Column", "Standard", "", "fo:break-after=\"column\" fo:margin-bottom=\"0pt\"", ""))
                 .append(style("Quill_20_Break", "Standard", "", "fo:break-after=\"page\" fo:margin-bottom=\"0pt\"", ""))
                 .append(style("Horizontal_20_Line", "Standard", "Standard", "fo:border-bottom=\"0.75pt solid #8c7480\" fo:margin-bottom=\"8pt\"", "fo:font-size=\"6pt\""))
                 .append(style("Footnote", "Standard", "", "fo:margin-bottom=\"0pt\"", "fo:font-size=\"9pt\""))

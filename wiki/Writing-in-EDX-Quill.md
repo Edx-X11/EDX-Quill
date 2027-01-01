@@ -133,6 +133,16 @@ Like Word, typing straight after a link, or pressing Enter at its end, carries o
 
 `Ctrl+Enter` (or **Insert → Page break**) starts a new page when printed or opened in Word. It shows as a dashed line labelled *Page break*; delete it like a character.
 
+## Columns
+
+Select the paragraphs you want side by side and choose **Format → Columns**: two, three or four columns, the gap between them, and a line down the middle if you like. With nothing selected, it changes the whole part the cursor is in.
+
+On the page you write on, the text stays in one long column as wide as it will print, with a mark where the columns start and end. **File → Page preview** (`Ctrl+F2`) shows them side by side, as the printer and the PDF will. Double-click a mark to change its columns.
+
+- **Insert → Column break** (`Ctrl+Shift+Enter`) moves on to the next column.
+- When something follows the columns, they end level with each other. At the end of a document they fill up one after another, as in Word.
+- A picture wider than its column is narrowed to fit it.
+
 ## Find and replace
 
 - `Ctrl+F` finds, `Ctrl+H` finds and replaces. Every match is highlighted and the bar counts them.

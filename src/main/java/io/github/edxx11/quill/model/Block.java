@@ -4,7 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /** One item in a document's body: a paragraph, a table, a page break, a line across the page or a table of contents. */
-public sealed interface Block permits Block.Para, Block.Table, Block.PageBreak, Block.Rule, Block.Contents {
+public sealed interface Block permits Block.Para, Block.Table, Block.PageBreak, Block.Columns, Block.ColumnBreak, Block.Rule, Block.Contents {
 
     /**
      * A paragraph.
@@ -212,6 +212,81 @@ public sealed interface Block permits Block.Para, Block.Table, Block.PageBreak, 
     }
 
     record PageBreak() implements Block {
+    }
+
+    /** What follows starts at the top of the next column (or page, where there are no columns). */
+    record ColumnBreak() implements Block {
+    }
+
+    /**
+     * From here on the text is in columns, until the next one of these. A document starts with one column.
+     *
+     * @param count how many, 1 to 4
+     * @param gap   the room between two, in points
+     * @param line  whether there's a line between them
+     */
+    record Columns(int count, float gap, boolean line) implements Block {
+        public static final float GAP = 36f;
+        public static final int MOST = 4;
+        public static final Columns ONE = new Columns(1, GAP, false);
+
+        public Columns {
+            count = Math.max(1, Math.min(MOST, count));
+            gap = count == 1 || !(gap >= 0) ? GAP : Math.round(Math.min(144f, gap) * 4f) / 4f;
+            line = line && count > 1;
+        }
+
+        /** Each column's width, where the text is {@code width} wide. Everything in the same unit as the gap given. */
+        public double width(double width, double gap) {
+            return Math.max(width / 12, (width - gap * (count - 1)) / count);
+        }
+
+        /**
+         * The document with its pictures no wider than the column they're in. EDX Quill shows them so anyway; Word and
+         * LibreOffice let a wide one run over its neighbour.
+         *
+         * @param width the page's width inside its margins, in points
+         */
+        public static List<Block> fitted(List<Block> body, float width) {
+            List<Block> out = new ArrayList<>();
+            float room = Float.MAX_VALUE;
+            for (Block b : tidy(body)) {
+                if (b instanceof Columns c) room = c.count() == 1 ? Float.MAX_VALUE : (float) c.width(width, c.gap()) - 1;
+                if (b instanceof Para p && room < Float.MAX_VALUE) {
+                    float most = room;
+                    List<Run> runs = new ArrayList<>();
+                    boolean any = false;
+                    for (Run r : p.runs()) {
+                        if (r.inline() instanceof Picture pic && pic.width() > most) {
+                            any = true;
+                            r = new Run(r.text(), r.marks(), r.link(), r.font(), r.size(), r.color(), r.highlight(), pic.sized(most, pic.height() * most / pic.width()), r.comment(), r.change());
+                        }
+                        runs.add(r);
+                    }
+                    if (any) b = new Para(p.style(), p.align(), p.level(), runs, p.format(), p.end());
+                }
+                out.add(b);
+            }
+            return out;
+        }
+
+        /** Takes out the ones that change nothing: twice in a row, the same as before, or at the very end. */
+        public static List<Block> tidy(List<Block> body) {
+            if (body.stream().noneMatch(Columns.class::isInstance)) return body;
+            List<Block> out = new ArrayList<>();
+            Columns now = ONE;
+            Columns waiting = null;
+            for (Block b : body) {
+                if (b instanceof Columns c) {
+                    waiting = c;
+                    continue;
+                }
+                if (waiting != null && !waiting.equals(now)) out.add(now = waiting);
+                waiting = null;
+                out.add(b);
+            }
+            return out;
+        }
     }
 
     /** A line across the page. */

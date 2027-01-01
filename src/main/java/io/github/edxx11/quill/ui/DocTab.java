@@ -196,6 +196,11 @@ public final class DocTab extends JPanel {
             public void mouseClicked(MouseEvent m) {
                 if (m.getClickCount() != 2 || !SwingUtilities.isLeftMouseButton(m)) return;
                 int at = e.viewToModel2D(m.getPoint());
+                if (e == editor && QuillDocument.blockOf(doc.getParagraphElement(at)) instanceof Blocks.Columns) {
+                    e.setCaretPosition(Math.min(doc.getLength(), doc.getParagraphElement(at).getEndOffset()));
+                    columns();
+                    return;
+                }
                 for (int p = Math.max(0, at - 1); p <= at; p++) {
                     if (e.inline(p) instanceof io.github.edxx11.quill.model.Formula) {
                         e.select(p, p + 1);
@@ -906,6 +911,12 @@ public final class DocTab extends JPanel {
         add("exportOdt", "Export as OpenDocument (.odt)…", null, null, "export odt libreoffice openoffice", () -> export(Formats.Kind.ODT));
         add("table", "Table…", null, Icons.TABLE, "insert grid", this::insertTable);
         add("pageBreak", "Page break", key(KeyEvent.VK_ENTER, c), Icons.PAGE_BREAK, "insert new page", this::insertPageBreak);
+        add("columnBreak", "Column break", key(KeyEvent.VK_ENTER, c | s), null, "insert next column", () -> insert(new Block.ColumnBreak()));
+        add("columns1", "One", null, null, "columns single", () -> columns(1));
+        add("columns2", "Two", null, null, "columns newspaper newsletter", () -> columns(2));
+        add("columns3", "Three", null, null, "columns leaflet", () -> columns(3));
+        add("columns", "Columns\u2026", null, null, "columns gap line between newspaper", this::columns);
+        add("preview", "Page preview\u2026", key(KeyEvent.VK_F2, c), null, "print layout pages whole side by side", this::preview);
         add("date", "Today's date", key(KeyEvent.VK_D, c | s), null, "insert time", () ->
                 view().replaceSelection(LocalDate.now().format(DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG))));
 
@@ -998,7 +1009,7 @@ public final class DocTab extends JPanel {
         items(export, "exportDocx", "exportOdt", "exportPdf", "exportHtml", "exportMd", "exportTxt", "exportJson", null, "exportZip", "exportTar", "exportCrate");
         file.add(export);
         file.addSeparator();
-        items(file, "settings", "print", null, "close", "closeWindow", "exit");
+        items(file, "settings", "preview", "print", null, "close", "closeWindow", "exit");
         bar.add(file);
         bar.add(menu("Edit", KeyEvent.VK_E, "undo", "redo", null, "cut", "copy", "paste", "pastePlain", "selectAll", null,
                 "find", "replace", "findNext", "findPrev"));
@@ -1007,10 +1018,11 @@ public final class DocTab extends JPanel {
         JMenu styles = menu("Paragraph style", 0, "normal", "title", "h1", "h2", "h3", "quote", "codeBlock");
         format.add(styles);
         format.add(menu("Line spacing", 0, "line1", "line115", "line15", "line2", null, "spacing"));
+        format.add(menu("Columns", 0, "columns1", "columns2", "columns3", null, "columns", "columnBreak"));
         format.add(menu("Change case", 0, "upper", "lower", "titleCase"));
         items(format, "bullets", "numbers", "checks", "indent", "outdent", null, "left", "center", "right", "justify");
         bar.add(format);
-        bar.add(menu("Insert", KeyEvent.VK_I, "image", "table", "equation", "link", null, "footnote", "comment", null, "contents", "headerFooter", "pageBreak", "rule", null, "symbols", "date"));
+        bar.add(menu("Insert", KeyEvent.VK_I, "image", "table", "equation", "link", null, "footnote", "comment", null, "contents", "headerFooter", "pageBreak", "columnBreak", "rule", null, "symbols", "date"));
         JMenu review = menu("Review", KeyEvent.VK_R);
         trackItem = new JCheckBoxMenuItem(actions.get("track"));
         review.add(trackItem);
@@ -1047,7 +1059,7 @@ public final class DocTab extends JPanel {
         }
         view.add(themes);
         view.addSeparator();
-        items(view, "zoomIn", "zoomOut", "zoomReset", "zoomWidth", "zoomPage", null, "nextTab", "prevTab", "ownWindow", "gather", "closeOthers");
+        items(view, "preview", null, "zoomIn", "zoomOut", "zoomReset", "zoomWidth", "zoomPage", null, "nextTab", "prevTab", "ownWindow", "gather", "closeOthers");
         JCheckBoxMenuItem tabs = new JCheckBoxMenuItem("Open documents in tabs");
         tabs.addActionListener(e -> {
             settings.tabs = tabs.isSelected();
@@ -1461,6 +1473,33 @@ public final class DocTab extends JPanel {
 
     private static String sizeText(float pt) {
         return pt == Math.rint(pt) ? String.valueOf((int) pt) : String.valueOf(pt);
+    }
+
+    private void columns(int n) {
+        setColumns(new Block.Columns(n, doc.columnsAt(editor.getCaretPosition()).count() > 1 ? doc.columnsAt(editor.getCaretPosition()).gap() : Block.Columns.GAP, n > 1 && doc.columnsAt(editor.getCaretPosition()).line()));
+    }
+
+    private void columns() {
+        boolean some = doc.getParagraphElement(editor.getSelectionStart()) != doc.getParagraphElement(Math.max(editor.getSelectionStart(), editor.getSelectionEnd() - 1));
+        Block.Columns now = doc.columnsAt(editor.getSelectionStart() + (QuillDocument.blockOf(doc.getParagraphElement(editor.getSelectionStart())) instanceof Blocks.Columns ? 1 : 0));
+        Block.Columns c = Dialogs.columns(this, now, some);
+        if (c != null) setColumns(c);
+    }
+
+    private void setColumns(Block.Columns c) {
+        if (view() != editor) {
+            note("Columns are for the page, not for tables");
+            Toolkit.getDefaultToolkit().beep();
+            return;
+        }
+        editor.setColumns(c);
+        editor.requestFocusInWindow();
+        layout.restart();
+        note(c.count() > 1 ? "Shown one under another here: Page preview shows them side by side" : "One column");
+    }
+
+    private void preview() {
+        PagePreview.open(window(), displayName(), this::currentDoc, this::print, () -> export(Formats.Kind.PDF));
     }
 
     private void insertPageBreak() {

@@ -498,6 +498,9 @@ public final class DocxReader {
         String numId;
         boolean pageBreakBefore;
         boolean ruled;
+        /** The settings of the part of the document that ends with this paragraph. */
+        Part part;
+        boolean tiny;
         /** How its end was added or taken out. */
         Change end;
         float line;
@@ -517,6 +520,10 @@ public final class DocxReader {
                     : new ParaFormat(line, before, after, left > 0 ? left - base : 0, first, false);
             return new Block.Para(style, align, style.isList() ? level : 0, runs, f, end);
         }
+    }
+
+    /** A part of the document ("section"): where it starts, its columns, and how it follows the one before. */
+    private record Part(int at, int count, float gap, boolean line, String type) {
     }
 
     /** The run being read. */
@@ -606,6 +613,10 @@ public final class DocxReader {
         boolean inRowProps = false;
         int sdt = 0;             // depth of content controls, and the one that holds the table of contents
         int tocSdt = 0;
+        // the parts of the document with their own settings: what matters here is their columns
+        List<Part> parts = new ArrayList<>();
+        int partStart = 0;
+        Part cols = null;
         String headerRel = null;
         String footerRel = null;
         boolean landscape = false;
@@ -770,6 +781,7 @@ public final class DocxReader {
                         p.after = points(x.getAttributeValue(W, "after"), p.after);
                         int line = parseInt(x.getAttributeValue(W, "line"), 0);
                         String rule = x.getAttributeValue(W, "lineRule");
+                        p.tiny = line > 0 && line <= 20 && "exact".equals(rule);
                         if (line > 0 && (rule == null || rule.equals("auto"))) p.line = line / 240f;
                     }
                     case "ind" -> {
@@ -857,7 +869,11 @@ public final class DocxReader {
                             if (!p.runs.isEmpty() || p.done.isEmpty() && p.style != Style.NORMAL) p.done.add(p.build());
                             p.done.add(new Block.PageBreak());
                             p.runs.clear();
-                        } else if (!"column".equals(type)) {
+                        } else if ("column".equals(type)) {
+                            if (!p.runs.isEmpty()) p.done.add(p.build());
+                            p.done.add(new Block.ColumnBreak());
+                            p.runs.clear();
+                        } else {
                             p.runs.add(Run.of(Break.LINE).withChange(r.change));
                         }
                     }
@@ -871,6 +887,15 @@ public final class DocxReader {
                         } else if ("end".equals(t) && !fields.isEmpty()) {
                             fields.pop();
                         }
+                    }
+                    case "sectPr" -> {
+                        cols = new Part(partStart, 1, Block.Columns.GAP, false, "nextPage");
+                    }
+                    case "type" -> {
+                        if (cols != null) cols = new Part(cols.at, cols.count, cols.gap, cols.line, String.valueOf(val(x)));
+                    }
+                    case "cols" -> {
+                        if (cols != null) cols = new Part(cols.at, parseInt(x.getAttributeValue(W, "num"), 1), parseInt(x.getAttributeValue(W, "space"), 720) / 20f, "1".equals(x.getAttributeValue(W, "sep")) || "true".equals(x.getAttributeValue(W, "sep")) || "on".equals(x.getAttributeValue(W, "sep")), cols.type);
                     }
                     case "pgSz" -> {
                         int w = parseInt(x.getAttributeValue(W, "w"), 0);
@@ -904,6 +929,11 @@ public final class DocxReader {
                 }
                 if (tocSdt > 0) continue;
                 switch (x.getLocalName()) {
+                    case "sectPr" -> {
+                        if (cols != null && p != null) p.part = cols;
+                        else if (cols != null && cells.isEmpty()) parts.add(cols);
+                        cols = null;
+                    }
                     case "pPr" -> inParaProps = false;
                     case "trPr" -> inRowProps = false;
                     case "tcPr" -> inCellProps = false;
@@ -915,6 +945,13 @@ public final class DocxReader {
                     case "hyperlink" -> link = null;
                     case "p" -> {
                         if (p == null) break;
+                        Part part = p.part;
+                        if (part != null && p.tiny && p.runs.isEmpty() && p.done.isEmpty()) {   // only there to hold the settings
+                            parts.add(part);
+                            partStart = body.size();
+                            p = null;
+                            break;
+                        }
                         List<Block> made = new ArrayList<>();
                         if (p.ruled && p.runs.isEmpty() && p.done.isEmpty() && cells.isEmpty()) {
                             body.add(new Block.Rule());
@@ -924,11 +961,15 @@ public final class DocxReader {
                         if (p.pageBreakBefore) made.add(new Block.PageBreak());
                         made.addAll(p.done);
                         // text after a page break continues the paragraph; nothing after it means nothing to add
-                        if (p.done.isEmpty() || !p.runs.isEmpty() || !(p.done.getLast() instanceof Block.PageBreak)) made.add(p.build());
+                        if (p.done.isEmpty() || !p.runs.isEmpty() || !(p.done.getLast() instanceof Block.PageBreak || p.done.getLast() instanceof Block.ColumnBreak)) made.add(p.build());
                         if (!cells.isEmpty()) {
                             for (Block b : made) if (b instanceof Block.Para para) cells.peek().add(para);
                         } else {
                             body.addAll(made);
+                            if (part != null) {
+                                parts.add(part);
+                                partStart = body.size();
+                            }
                         }
                         p = null;
                     }
@@ -976,6 +1017,15 @@ public final class DocxReader {
                 }
             }
         }
+        for (int i = parts.size() - 1; i >= 0; i--) {
+            Part c = parts.get(i);
+            int at = Math.min(c.at, body.size());
+            body.add(at, new Block.Columns(c.count, c.gap, c.line));
+            if (i == 0 || c.type.equals("continuous")) continue;
+            if (c.type.equals("nextColumn")) body.add(at, new Block.ColumnBreak());
+            else if (at > 0 && at < body.size() - 1 && !(body.get(at - 1) instanceof Block.PageBreak)) body.add(at, new Block.PageBreak());
+        }
+        body = new ArrayList<>(Block.Columns.tidy(body));
         // the empty paragraph Word puts after every table isn't needed in Quill
         List<Block> tidy = new ArrayList<>();
         for (int i = 0; i < body.size(); i++) {

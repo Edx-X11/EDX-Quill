@@ -42,12 +42,13 @@ EDX Quill looks at what's inside a file, not just its name, so a `.doc` that is 
 | Links | ✓ | ✓ | | | ✓ | clickable | ✓ | ✓ |
 | Tables | ✓ | ✓ | ✓ | as tab-separated lines | ✓ | ✓ | ✓ | ✓ |
 | Page breaks | ✓ | ✓ | ✓ | as a form feed | ✓ | new pages | when printed | as `---` |
+| Columns and column breaks | ✓ | | | | ✓ | side by side | ✓ | |
 | Title and author | ✓ | title | | | ✓ | ✓ | ✓ | |
 | Table heading row, column widths, cell colours | ✓ | ✓ | | | ✓ | ✓ | ✓ | |
 | Paper size, direction and margins | ✓ | ✓ | | | ✓ | ✓ | | |
 | Header and footer | ✓ | ✓ | | | ✓ | ✓ | | |
 
-**Not kept yet:** columns, text boxes (their words are kept), charts, equations made with the old Equation Editor or kept in `.doc` files, and tables inside tables. Merged table cells are kept in Word, OpenDocument, JSON, web page and PDF files. Endnotes become footnotes. A different header on the first page, or in each section, becomes one header for the whole document. Pictures in formats EDX Quill can't draw (EMF, WMF, SVG) show as a labelled box and are saved again untouched. Footnotes inside table cells are kept in the file but don't print at the foot of the page.
+**Not kept yet:** text boxes (their words are kept), charts, equations made with the old Equation Editor or kept in `.doc` files, and tables inside tables. Merged table cells are kept in Word, OpenDocument, JSON, web page and PDF files. Columns are kept up to four, all the same width. Endnotes become footnotes. A different header on the first page, or in each section, becomes one header for the whole document. Pictures in formats EDX Quill can't draw (EMF, WMF, SVG) show as a labelled box and are saved again untouched. Footnotes inside table cells are kept in the file but don't print at the foot of the page.
 
 Tracked changes are kept in Word, OpenDocument and JSON files, and read from old `.doc` files. Everything else gets the text with them accepted. The words in a `.doc` file's text boxes come across as ordinary paragraphs; drawings don't.
 

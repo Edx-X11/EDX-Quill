@@ -43,11 +43,13 @@ public final class OdtReader {
         final Map<String, String> text = new HashMap<>();
         final Map<String, String> para = new HashMap<>();
         final Map<String, String> other = new HashMap<>();
+        Block.Columns columns;
         /** Set by hand on this piece of text, rather than a style the writer named. */
         boolean automatic;
     }
 
     private final Map<String, Props> styles = new HashMap<>();
+    private Block.Columns columns = Block.Columns.ONE;
     /** List style -> bullet of each level, or null where the level is numbered. */
     private final Map<String, Map<Integer, String>> lists = new HashMap<>();
     private final Map<String, byte[]> parts;
@@ -142,7 +144,7 @@ public final class OdtReader {
     /** The empty paragraphs around page breaks are how the break is written, not lines somebody typed. */
     private List<Block> tidy() {
         while (body.size() > 1 && body.getLast() instanceof Block.Para p && p.runs().isEmpty() && body.get(body.size() - 2) instanceof Block.Table) body.removeLast();
-        return body;
+        return Block.Columns.tidy(body);
     }
 
     // ----------------------------------------------------------------------------------------- styles
@@ -164,6 +166,14 @@ public final class OdtReader {
                                 case "style:paragraph-properties" -> p.para;
                                 default -> p.other;
                             };
+                            Element cols = k.getTagName().equals("style:section-properties") ? find(k, "style:columns") : null;
+                            if (cols != null && num(cols.getAttribute("fo:column-count"), 1) > 1) {
+                                float gap = HtmlReader.length(cols.getAttribute("fo:column-gap"));
+                                List<Element> each = children(cols).stream().filter(x -> x.getTagName().equals("style:column")).toList();
+                                // other programs give each column its own edges instead
+                                if (gap <= 0 && each.size() > 1) gap = HtmlReader.length(each.get(0).getAttribute("fo:end-indent")) + HtmlReader.length(each.get(1).getAttribute("fo:start-indent"));
+                                p.columns = new Block.Columns((int) num(cols.getAttribute("fo:column-count"), 1), gap > 0 ? gap : cols.hasAttribute("fo:column-gap") || !each.isEmpty() ? 0 : Block.Columns.GAP, find(cols, "style:column-sep") != null);
+                            }
                             var at = k.getAttributes();
                             for (int j = 0; j < at.getLength(); j++) into.put(at.item(j).getNodeName(), at.item(j).getNodeValue());
                         }
@@ -226,7 +236,15 @@ public final class OdtReader {
                     String own = e.getAttribute("text:style-name");
                     blocks(e, level + 1, own.isEmpty() ? list : own);
                 }
-                case "text:list-item", "text:list-header", "text:section" -> blocks(e, level, list);
+                case "text:section" -> {
+                    Props p = styles.get("section/" + e.getAttribute("text:style-name"));
+                    Block.Columns c = p == null || out != body ? null : p.columns;
+                    Block.Columns was = columns;
+                    if (c != null) out.add(columns = c);
+                    blocks(e, level, list);
+                    if (c != null) out.add(columns = was);
+                }
+                case "text:list-item", "text:list-header" -> blocks(e, level, list);
                 case "text:table-of-content" -> {
                     if (out == body) out.add(new Block.Contents());
                 }
@@ -292,10 +310,12 @@ public final class OdtReader {
             return;
         }
         if ("page".equals(any(name, "fo:break-before")) && out == body && !body.isEmpty()) out.add(new Block.PageBreak());
-        boolean after = "page".equals(any(name, "fo:break-after")) && out == body;
+        if ("column".equals(any(name, "fo:break-before")) && out == body && !body.isEmpty()) out.add(new Block.ColumnBreak());
+        boolean column = "column".equals(any(name, "fo:break-after")) && out == body;
+        boolean after = column || "page".equals(any(name, "fo:break-after")) && out == body;
         out.addAll(pieces);
         if (!after || !runs.isEmpty()) out.add(new Block.Para(st, al, Math.max(0, level), runs, f, change));
-        if (after) out.add(new Block.PageBreak());
+        if (after) out.add(column ? new Block.ColumnBreak() : new Block.PageBreak());
     }
 
     private static float space(String v) {

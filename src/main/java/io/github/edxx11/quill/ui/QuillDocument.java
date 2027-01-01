@@ -71,6 +71,51 @@ public final class QuillDocument extends DefaultStyledDocument {
     private void forget() {
         listNumbers.clear();
         noteNumbers = null;
+        columnMarks = null;
+    }
+
+    // ---------------------------------------------------------------------------------------- columns
+
+    /** Where the number of columns changes: {offset, Block.Columns}, in order. Worked out when it's asked for. */
+    private List<Map.Entry<Integer, Block.Columns>> columnMarks;
+    private List<Block.Columns> columnsBefore = List.of();
+
+    private List<Map.Entry<Integer, Block.Columns>> columnMarks() {
+        if (columnMarks == null) {
+            List<Map.Entry<Integer, Block.Columns>> l = new ArrayList<>();
+            Element root = getDefaultRootElement();
+            for (int i = 0; i < root.getElementCount(); i++) if (blockOf(root.getElement(i)) instanceof Blocks.Columns c) l.add(Map.entry(root.getElement(i).getStartOffset(), c.columns()));
+            columnMarks = l;
+        }
+        return columnMarks;
+    }
+
+    /** The columns the text at {@code offset} is in. */
+    public Block.Columns columnsAt(int offset) {
+        Block.Columns now = Block.Columns.ONE;
+        for (var m : columnMarks()) {
+            if (m.getKey() >= offset) break;
+            now = m.getValue();
+        }
+        return now;
+    }
+
+    /** How wide the text at {@code offset} is, in pixels: the page's width inside its margins, or a column's. */
+    public int widthAt(int offset) {
+        Block.Columns c = columnsAt(offset);
+        return c.count() == 1 ? contentWidth : (int) Math.floor(c.width(contentWidth, Math.round(Look.px(c.gap(), zoom))));
+    }
+
+    /** Whether the columns changed since this was last asked, so that the text needs setting again. */
+    boolean columnsChanged() {
+        List<Block.Columns> now = columnMarks().stream().map(Map.Entry::getValue).toList();
+        boolean yes = !now.equals(columnsBefore);
+        columnsBefore = now;
+        return yes;
+    }
+
+    boolean hasColumns() {
+        return !columnMarks().isEmpty();
     }
 
     /** Makes this the text of a table cell. */
@@ -99,6 +144,37 @@ public final class QuillDocument extends DefaultStyledDocument {
         MutableAttributeSet a = Look.paragraph(s, al, level, f, paper, zoom);
         if (cell && f.after() < 0) StyleConstants.setSpaceBelow(a, 0f);
         return a;
+    }
+
+    // the views hear about a change before the listeners do, and ask about columns straight away
+
+    @Override
+    protected void fireInsertUpdate(DocumentEvent e) {
+        columnMarks = null;
+        super.fireInsertUpdate(e);
+    }
+
+    @Override
+    protected void fireRemoveUpdate(DocumentEvent e) {
+        columnMarks = null;
+        super.fireRemoveUpdate(e);
+    }
+
+    @Override
+    protected void fireChangedUpdate(DocumentEvent e) {
+        columnMarks = null;
+        super.fireChangedUpdate(e);
+    }
+
+    /** Whether there's a table, a picture or the like in a piece of the text. */
+    boolean holdsObjects(int from, int length) {
+        for (int at = from; at < from + length && at < getLength(); ) {
+            Element leaf = getCharacterElement(at);
+            AttributeSet a = leaf.getAttributes();
+            if (a.isDefined(StyleConstants.IconAttribute) || a.isDefined(StyleConstants.ComponentAttribute)) return true;
+            at = Math.max(at + 1, leaf.getEndOffset());
+        }
+        return false;
     }
 
     public void onBlockChange(Runnable r) {
@@ -174,6 +250,8 @@ public final class QuillDocument extends DefaultStyledDocument {
         return switch (b) {
             case Block.Table t -> new Blocks.Table(t, paper, zoom, contentWidth, () -> onBlockChange.run());
             case Block.PageBreak pb -> new Blocks.PageBreak(paper, zoom, contentWidth);
+            case Block.ColumnBreak cb -> new Blocks.ColumnBreak(paper, zoom, contentWidth);
+            case Block.Columns c -> new Blocks.Columns(c, paper, zoom, contentWidth);
             case Block.Rule r -> new Blocks.Rule(paper, zoom, contentWidth);
             case Block.Contents c -> new Blocks.Contents(this, paper, zoom, contentWidth);
             case Block.Para p -> throw new IllegalArgumentException("a paragraph is text");
@@ -262,6 +340,14 @@ public final class QuillDocument extends DefaultStyledDocument {
             }
             if (c instanceof Blocks.PageBreak) {
                 out.add(new Block.PageBreak());
+                continue;
+            }
+            if (c instanceof Blocks.ColumnBreak) {
+                out.add(new Block.ColumnBreak());
+                continue;
+            }
+            if (c instanceof Blocks.Columns m) {
+                out.add(m.columns());
                 continue;
             }
             if (c instanceof Blocks.Rule) {
@@ -588,6 +674,7 @@ public final class QuillDocument extends DefaultStyledDocument {
         this.zoom = zoom;
         this.contentWidth = contentWidth;
         restyled = true;
+        columnMarks = null;
         writeLock();
         try {
             Element root = getDefaultRootElement();
@@ -597,7 +684,7 @@ public final class QuillDocument extends DefaultStyledDocument {
                 MutableAttributeSet look = look(Look.styleOf(was), Look.alignOf(was), Look.levelOf(was), Look.formatOf(was));
                 Component c = blockOf(para);
                 if (c instanceof Blocks.Restyle r) {
-                    r.restyle(paper, zoom, contentWidth);
+                    r.restyle(paper, zoom, r instanceof Blocks.Marker ? contentWidth : widthAt(para.getStartOffset()));
                     StyleConstants.setSpaceAbove(look, 0);
                     StyleConstants.setSpaceBelow(look, 0);
                 }
@@ -605,6 +692,7 @@ public final class QuillDocument extends DefaultStyledDocument {
                 for (int j = 0; j < para.getElementCount(); j++) {
                     Element leaf = para.getElement(j);
                     AttributeSet la = leaf.getAttributes();
+                    if (la.isDefined(StyleConstants.IconAttribute) && StyleConstants.getIcon(la) instanceof Inlines.Item item) item.room(widthAt(leaf.getStartOffset()));
                     if (la.isDefined(Look.LINK) || la.isDefined(Look.COLOR)) Look.color((MutableAttributeSet) la, Look.colorOf(la), paper);
                     if (la.isDefined(Look.HIGHLIGHT)) Look.highlight((MutableAttributeSet) la, Look.highlightOf(la), paper);
                     float pt = Look.pointsOf(la);

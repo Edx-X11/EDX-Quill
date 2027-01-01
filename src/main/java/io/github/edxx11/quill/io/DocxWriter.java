@@ -172,7 +172,9 @@ public final class DocxWriter {
                 .append("<w:document xmlns:w=\"").append(W).append("\" xmlns:r=\"").append(R).append("\"><w:body>\n");
         int currentList = -1;
         Block previous = null;
-        List<Block> blocks = doc.body();
+        List<Block> blocks = Block.Columns.fitted(doc.body(), contentTwips() / 20f);
+        Block.Columns columns = Block.Columns.ONE;
+        int parts = 0;
         for (int i = 0; i < blocks.size(); i++) {
             Block b = blocks.get(i);
             if (b instanceof Block.Para p && p.style() == Style.NUMBERED) {
@@ -189,22 +191,38 @@ public final class DocxWriter {
                     // Word needs a paragraph between a table and anything that isn't one, and at the very end
                     if (i + 1 >= blocks.size() || !(blocks.get(i + 1) instanceof Block.Para)) sb.append("<w:p/>\n");
                 }
+                case Block.ColumnBreak cb -> sb.append("<w:p><w:r><w:br w:type=\"column\"/></w:r></w:p>\n");
+                case Block.Columns c -> {
+                    if (i > 0) {   // the settings of what came before, in a paragraph too small to see
+                        sb.append("<w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"20\" w:lineRule=\"exact\"/>");
+                        section(sb, columns, parts++ > 0);
+                        sb.append("</w:pPr></w:p>\n");
+                    }
+                    columns = c;
+                }
                 case Block.PageBreak pb -> sb.append("<w:p><w:r><w:br w:type=\"page\"/></w:r></w:p>\n");
                 case Block.Rule r -> sb.append("<w:p><w:pPr><w:pBdr><w:bottom w:val=\"single\" w:sz=\"6\" w:space=\"1\" w:color=\"8C7480\"/></w:pBdr></w:pPr></w:p>\n");
                 case Block.Contents c -> contents(sb);
             }
             previous = b;
         }
+        section(sb, columns, parts > 0);
+        return sb.append("\n</w:body></w:document>\n").toString();
+    }
+
+    /** The paper, margins and columns of a part of the document. */
+    private void section(StringBuilder sb, Block.Columns c, boolean goesOn) {
         Doc.Meta m = doc.meta();
         sb.append("<w:sectPr>");
         if (!m.page().header().isEmpty()) sb.append("<w:headerReference w:type=\"default\" r:id=\"rIdHeader\"/>");
         if (!m.page().footer().isEmpty()) sb.append("<w:footerReference w:type=\"default\" r:id=\"rIdFooter\"/>");
+        if (goesOn) sb.append("<w:type w:val=\"continuous\"/>");
         sb.append("<w:pgSz w:w=\"").append(m.widthTwips()).append("\" w:h=\"").append(m.heightTwips()).append(m.page().landscape() ? "\" w:orient=\"landscape" : "")
                 .append("\"/><w:pgMar w:top=\"").append(m.top()).append("\" w:right=\"").append(m.right()).append("\" w:bottom=\"").append(m.bottom())
                 .append("\" w:left=\"").append(m.marginTwips()).append("\" w:header=\"").append(Math.min(708, m.top() / 2)).append("\" w:footer=\"")
-                .append(Math.min(708, m.bottom() / 2)).append("\" w:gutter=\"0\"/></w:sectPr>\n")
-                .append("</w:body></w:document>\n");
-        return sb.toString();
+                .append(Math.min(708, m.bottom() / 2)).append("\" w:gutter=\"0\"/>");
+        if (c.count() > 1) sb.append("<w:cols w:num=\"").append(c.count()).append("\" w:space=\"").append(Math.round(c.gap() * 20)).append(c.line() ? "\" w:sep=\"1" : "").append("\"/>");
+        sb.append("</w:sectPr>");
     }
 
     private int contentTwips() {
