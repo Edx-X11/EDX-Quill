@@ -4,7 +4,7 @@
     <queries><intent><action android:name="android.intent.action.VIEW"/><data android:scheme="https"/></intent></queries>
     <application android:label="@string/app" android:icon="@mipmap/ic_quill" android:theme="@style/Quill" android:allowBackup="true" android:hardwareAccelerated="true" android:largeHeap="true">
         <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask" android:windowSoftInputMode="adjustResize"
-            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density|fontScale|locale|layoutDirection">
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density|fontScale|locale|layoutDirection|mcc|mnc|touchscreen|colorMode|fontWeightAdjustment|grammaticalGender">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
             <intent-filter android:label="@string/app">
                 <action android:name="android.intent.action.VIEW"/><action android:name="android.intent.action.EDIT"/>

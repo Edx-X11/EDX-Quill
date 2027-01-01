@@ -31,6 +31,11 @@ case $r in *NOT*) trouble ;; esac
 shot tried
 adb exec-out run-as $id cat files/docs/Try.pdf.txt > screens/try.pdf; adb exec-out run-as $id cat files/docs/Renamed.docx > screens/try.docx; adb exec-out run-as $id cat files/docs/Try.odt > screens/try.odt
 set +x; echo 'PICTURE pdf'; base64 -w 4000 screens/try.pdf; echo ENDPICTURE; set -x
+
+# the phone rebuilds the app in the middle of a word: nothing may be lost, not even the place on the page
+adb shell am force-stop $id; adb shell pm clear $id; adb shell am start -W -n $id/.MainActivity; sleep 6
+tap Notes; tap "Meeting notes"; adb shell input text "Notyetsaved"; adb shell am start -n $id/.MainActivity --ez again true; sleep 6; shot rebuilt
+sees "Notyetsaved" || trouble
 adb uninstall $id
 
 # the real one, by hand

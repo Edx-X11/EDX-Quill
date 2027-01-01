@@ -253,7 +253,23 @@ const DO = { home: async () => { if (await leave()) await home(); }, undo: () =>
 /** The phone's back button. False if there's nothing to go back from. */
 window.quillBack = () => { if (sheet) { shut(); return true; } if (!$("finder").hidden) { $("finder").hidden = true; ed.unfind(); return true; } if (cur) { tried(DO.home)(); return true; } return false; };
 window.quillPending = tried(async () => { const f = await phone.pending(); if (f?.bytes) await take(f); });
-window.quillKeep = () => { if (cur?.dirty) { clearTimeout(timer); keep().catch(oops); } };
+/** The app is going out of sight, or (moving) is about to be built again by the phone: then everything open goes to the next one as it is. */
+window.quillKeep = async moving => {
+  if (!moving) { try { if (cur?.dirty) { clearTimeout(timer); await keep(); } } catch (e) { oops(e); } kept("here", cur?.id && !cur.uri ? { id: cur.id, name: cur.name, top: document.querySelector(".scroll").scrollTop } : null); return; }
+  if (!cur) { kept("moving", null); return; }
+  clearTimeout(timer); kept("moving", { since: Date.now() });
+  try {
+    if (busy) await busy; clearTimeout(timer); const c = cur, { d, ...rest } = c, top = document.querySelector(".scroll").scrollTop, r = await phone.write({ name: ".moving.docx" }, await d.save($("page"), {}));
+    cur = null; kept("moving", { file: r.id, top, doc: rest });
+  } catch (e) { console.warn(e); kept("moving", null); }
+};
+/** What was open when the phone stopped or rebuilt the app. */
+async function back() {
+  let m = kept("moving"); while (m && !m.file && Date.now() - m.since < 4500) { await new Promise(ok => setTimeout(ok, 80)); m = kept("moving"); } kept("moving", null);
+  const to = top => requestAnimationFrame(() => document.querySelector(".scroll").scrollTop = top || 0);
+  if (m?.file) { const f = await phone.read({ id: m.file }), o = await openAny("x.docx", f.bytes, $("page")); await show({ ...o, ...m.doc }); to(m.top); phone.remove({ id: m.file }).catch(() => {}); if (cur.dirty) { const c = cur; clearTimeout(timer); timer = setTimeout(() => { if (cur === c) keep().catch(oops); }, 1200); } return true; }
+  const h = kept("here"); if (h && !kept("draft")) { await openOwn(h); to(h.top); return true; } return false;
+}
 document.addEventListener("visibilitychange", () => { if (document.hidden) window.quillKeep(); });
 addEventListener("error", e => toast("Something went wrong: " + e.message)); addEventListener("unhandledrejection", e => oops(e.reason));
 
@@ -263,7 +279,7 @@ async function start() {
   ed = new Editor($("page"), changed); ed.tapped = tapped; ed.trouble = toast; window.quill = { ed, get cur() { return cur; }, take, keep, bytesAs }; dress();
   let t; document.addEventListener("selectionchange", () => { if (!cur || $("work").hidden) return; clearTimeout(t); t = setTimeout(() => { if (cur && ed.range()) tools(); }, 90); });
   if (location.search === "?try") { (await import("./try.js")).default(phone); return; }
-  await home(); const dr = kept("draft");
+  await home(); if (location.search === "?back" && await back().catch(e => { console.warn(e); return false; })) return; const dr = kept("draft");
   if (dr) { try { const f = await phone.read({ id: dr.id }), a = await choose("Carry on where you left off?", `EDX Quill closed before your changes to “${stem(dr.name)}” were saved.`, [["yes", "Carry on", "doc"], ["no", "Throw them away", "trash"]]); if (a === "yes") { const o = await openAny("x.docx", f.bytes, $("page")); await show({ ...o, kind: dr.kind, name: dr.name, uri: dr.uri, locked: dr.locked, draft: dr.id, id: null }); cur.dirty = true; title(); return; } if (a === "no") await dropDraft({ draft: dr.id }); } catch { kept("draft", null); } }
   await window.quillPending();
   if (!native && "serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});

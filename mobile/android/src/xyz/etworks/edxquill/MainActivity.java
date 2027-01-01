@@ -72,8 +72,12 @@ public class MainActivity extends Activity {
         frame.setBackgroundColor(getColor(R.color.back));
         setContentView(frame);
         if (b == null) waiting = getIntent();
+        back = b != null;
         show();
     }
+
+    /** Whether Android is putting the app back as it was, and the page should open what was open. */
+    private boolean back;
 
     private void show() {
         up = false;
@@ -131,7 +135,8 @@ public class MainActivity extends Activity {
                 return true;
             }
         });
-        web.loadUrl(HOME + "index.html" + ((getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0 && getIntent().getBooleanExtra("try", false) ? "?try" : ""));
+        web.loadUrl(HOME + "index.html" + ((getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0 && getIntent().getBooleanExtra("try", false) ? "?try" : back ? "?back" : ""));
+        back = true;
     }
 
     private WebResourceResponse serve(Uri u) {
@@ -424,6 +429,11 @@ public class MainActivity extends Activity {
         super.onNewIntent(i);
         setIntent(i);
         if (Intent.ACTION_MAIN.equals(i.getAction())) return;
+        if ((getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0 && i.getBooleanExtra("again", false)) {
+            setIntent(new Intent(i).putExtra("try", false)); // for the test: what Android does when it rebuilds the app
+            recreate();
+            return;
+        }
         waiting = i;
         if (up) js("window.quillPending()");
     }
@@ -431,7 +441,8 @@ public class MainActivity extends Activity {
     @Override
     protected void onPause() {
         super.onPause();
-        js("window.quillKeep&&window.quillKeep()");
+        // straight away: when Android rebuilds the app, onDestroy comes before anything posted would run
+        if (web != null) web.evaluateJavascript("window.quillKeep&&window.quillKeep(" + isChangingConfigurations() + ")", null);
     }
 
     @Override
@@ -447,12 +458,16 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
-        work.shutdown();
-        if (web != null) {
-            frame.removeView(web);
-            web.destroy();
-            web = null;
-        }
+        if (web != null) frame.removeView(web);
+        // some changes of the phone's settings make Android build the app again: the old page first hands over what's open
+        if (isChangingConfigurations()) main.postDelayed(this::end, 5000);
+        else end();
         super.onDestroy();
+    }
+
+    private void end() {
+        work.shutdown();
+        if (web != null) web.destroy();
+        web = null;
     }
 }
