@@ -3,7 +3,11 @@
 set -euxo pipefail
 real=$1 try=$2 id=xyz.etworks.edxquill; mkdir -p screens
 shot() { adb exec-out screencap -p > "screens/$1.png"; set +x; echo "PICTURE $1"; base64 -w 4000 "screens/$1.png"; echo ENDPICTURE; set -x; }
-trouble() { adb logcat -d | grep -iE 'EDXQuill|AndroidRuntime|chromium' | tail -60; shot trouble; exit 1; }
+trouble() {
+  # Google Play services restart on a fresh phone, and Android then closes the apps using them: that says nothing about ours
+  if [ -z "${AGAIN:-}" ] && adb logcat -d | grep "Killing .*$id.*depends on provider" >/dev/null; then echo "The phone closed the app to restart its own services. Trying once more."; adb uninstall $id || true; sleep 20; AGAIN=1 exec bash "$0" "$real" "$try"; fi
+  adb logcat -d | grep -iE 'EDXQuill|AndroidRuntime|chromium' | tail -60; shot trouble; exit 1
+}
 words() { adb shell rm -f /sdcard/ui.xml; adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true; adb shell cat /sdcard/ui.xml 2>/dev/null || true; }
 sees() { local w i; for i in 1 2 3 4 5; do w=$(words); case $w in *"$1"*) return 0 ;; esac; sleep 3; done; return 1; }
 tap() {
