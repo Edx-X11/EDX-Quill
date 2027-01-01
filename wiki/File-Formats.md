@@ -78,9 +78,8 @@ Saving to `.txt` warns you first if the document has formatting that plain text 
 
 **File → Export → PDF** saves the document exactly as it prints: the paper size and margins from **File → Page setup**, white paper, page breaks starting new pages, and page numbers. Inside:
 
-- Each page is a sharp picture of the printed page (192 dpi), so every font, list marker and table looks the same as in EDX Quill, whichever fonts the reader has.
-- The text is real text in the document's own fonts, so it's sharp at any zoom and in print, and you can search, select and copy it in any language. Only the letters a document uses go in, which keeps the file small.
-- Photos go in exactly as they are in the document. Other pictures keep every pixel, and see-through parts stay see-through.
+- The text is real text in the document's own fonts, so it's sharp at any zoom and in print, and you can search, select and copy it, in any alphabet. It looks the same whichever fonts the reader has. Only the letters a document uses go in, which keeps the file small.
+- Photos go in exactly as they are in the document. Other pictures go in without losing quality (very big ones at up to 3200 pixels), and see-through parts stay see-through.
 - The lines of a table of contents lead to their headings, and the bookmarks are nested like the headings.
 - Links are clickable, headings become bookmarks in the PDF's sidebar, and the document's title and author are set.
 
