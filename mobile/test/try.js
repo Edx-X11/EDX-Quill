@@ -1,5 +1,5 @@
 // What try.sh runs inside the real app: makes a document, saves it every way there is, and reads it back.
-import { Docx } from "./docx.js";
+import { Docx, drawn } from "./docx.js";
 import { openAny } from "./other.js";
 
 export default async function (phone) {
@@ -13,7 +13,7 @@ export default async function (phone) {
     await click(".starts button", "Notes"); is("a template opened", /Meeting notes/.test(page.textContent));
     const ed = window.quill.ed, p = [...page.querySelectorAll("p")].at(-1); ed.caretEnd(p); ed.edit(() => ed.insertText("Typed on a phone: café 🐑"));
     ed.table(2, 2); ed.insertText("cell"); const c = document.createElement("canvas"); c.width = 300; c.height = 200; const x = c.getContext("2d"); x.fillStyle = "#c46b78"; x.fillRect(0, 0, 300, 200);
-    ed.caretEnd([...page.querySelectorAll(":scope > p")].at(-1)); await ed.addPicture(new Uint8Array(await (await new Promise(ok => c.toBlob(ok))).arrayBuffer()), "A pink box"); ed.note("A footnote"); ed.pageBreak(); ed.insertText("Page two");
+    ed.caretEnd([...page.querySelectorAll(":scope > p")].at(-1)); await ed.addPicture(await drawn(c), "A pink box"); ed.note("A footnote"); ed.pageBreak(); ed.insertText("Page two");
     is("undo and redo", (() => { const h = page.innerHTML; ed.undo(); const u = page.innerHTML !== h; ed.redo(); return u && page.innerHTML === h; })());
     is("tracked changes one at a time", (() => { const q = document.createElement("div"); q.innerHTML = '<p>a<ins data-by="A">b</ins><ins data-by="A"><b>c</b></ins><del data-by="A">d</del><ins data-by="B">e</ins></p>'; const all = Docx.changes(q); if (all.length !== 3) return false; Docx.settleOne(all[0], true); Docx.settleOne(all[1], false); Docx.settleOne(all[2], false); return q.textContent === "abcd" && !q.querySelector("ins,del"); })());
     await wait(2200); let l = (await phone.list()).docs; is("kept by itself: " + l.map(d => d.name).join(), l.length === 1 && l[0].name === "Notes.docx" && l[0].size > 3000);

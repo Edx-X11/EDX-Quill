@@ -681,6 +681,12 @@ export function grid(t) {
   return g;
 }
 
+/** A drawn picture's file. iPhones sometimes hand back nothing the first time, so this asks again, then asks another way. */
+export async function drawn(c, type = "image/png") {
+  for (let i = 0; i < 3; i++) { const b = await new Promise(ok => c.toBlob(ok, type, 0.9)); if (b?.size) return new Uint8Array(await b.arrayBuffer()); await new Promise(ok => setTimeout(ok, 150)); }
+  const s = c.toDataURL(type, 0.9), at = s.indexOf(";base64,"); if (at < 0) throw new Error("That picture couldn't be used. It may be too big for this phone.");
+  return Uint8Array.from(atob(s.slice(at + 8)), x => x.charCodeAt(0));
+}
 export function sniff(b) {
   const s = String.fromCharCode(...b.subarray(0, 12));
   if (s.startsWith("\x89PNG")) return "image/png"; if (b[0] === 0xff && b[1] === 0xd8) return "image/jpeg"; if (s.startsWith("GIF8")) return "image/gif"; if (s.startsWith("RIFF") && s.slice(8) === "WEBP") return "image/webp"; if (s.startsWith("BM")) return "image/bmp";

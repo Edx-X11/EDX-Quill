@@ -1,6 +1,6 @@
 // Editing: the page is one contenteditable element. The browser does the typing; what it would do badly to a document
 // (splitting and joining paragraphs, lists, tables, pasting, undo) is done here.
-import { Docx, grid, hex, family } from "./docx.js";
+import { Docx, drawn, grid, hex, family } from "./docx.js";
 import { fromHtml, fromText, para, picture } from "./other.js";
 
 const BLOCKS = "p,h1,h2,h3,h4,h5,h6";
@@ -199,7 +199,7 @@ export class Editor {
   async addPicture(bytes, alt = "") {
     const type = await import("./docx.js").then(m => m.sniff(bytes)); let b = bytes; if (!type || type === "image/svg+xml") throw new Error("That isn't a picture EDX Quill can use.");
     const url = URL.createObjectURL(new Blob([bytes], { type })), i = new Image(); i.src = url; await i.decode(); let w = i.naturalWidth, h = i.naturalHeight;
-    if (!/png|jpeg|gif/.test(type) || turned(bytes) || w * h > 12e6) { const k = Math.min(1, 3000 / Math.max(w, h)), c = el("canvas"); c.width = w * k; c.height = h * k; c.getContext("2d").drawImage(i, 0, 0, c.width, c.height); b = new Uint8Array(await (await new Promise(ok => c.toBlob(ok, type === "image/jpeg" ? "image/jpeg" : "image/png", 0.9))).arrayBuffer()); } URL.revokeObjectURL(url);
+    if (!/png|jpeg|gif/.test(type) || turned(bytes) || w * h > 12e6) { const k = Math.min(1, 3000 / Math.max(w, h)), c = el("canvas"); c.width = w * k; c.height = h * k; c.getContext("2d").drawImage(i, 0, 0, c.width, c.height); b = await drawn(c, type === "image/jpeg" ? "image/jpeg" : "image/png"); } URL.revokeObjectURL(url);
     const s = this.d.setup(), most = Math.max(100, (s.w - s.left - s.right) / 15), k = Math.min(1, most / w); w = Math.round(w * k); h = Math.round(h * k);
     this.edit(() => { if (!this.range().collapsed) this.erase(); const p = picture(this.d, b, w, h, alt); const at = this.block(); if (at && !at.textContent && at.lastChild?.nodeName === "BR") at.lastChild.remove(); this.range().insertNode(p); getSelection().collapse(p.parentNode, [...p.parentNode.childNodes].indexOf(p) + 1); });
   }
