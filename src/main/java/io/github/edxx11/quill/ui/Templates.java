@@ -26,6 +26,7 @@ final class Templates {
         ALL.put("Letter", Templates::letter);
         ALL.put("Report", Templates::report);
         ALL.put("CV", Templates::cv);
+        ALL.put("Newsletter", Templates::newsletter);
         ALL.put("Meeting notes", Templates::meeting);
         ALL.put("To-do list", Templates::todo);
     }
@@ -90,6 +91,18 @@ final class Templates {
                 p(Style.HEADING2, "Experience"), bold("Job title", ", employer, dates"), p(Style.BULLET, "Something you did, and what came of it."), p(Style.BULLET, "Something else."),
                 p(Style.HEADING2, "Education"), bold("Course", ", place, dates"),
                 p(Style.HEADING2, "Skills"), p(Style.BULLET, "A skill"), p(Style.BULLET, "Another skill")));
+    }
+
+    private static Doc newsletter() {
+        String words = "Tell the story in a few short paragraphs. Start with what happened, then say who was there and why it matters.";
+        return new Doc(new Doc.Meta("Newsletter", "", Doc.PageSize.A4, 1134, new Doc.Page(false, -1, -1, -1, "", "{title}\t\tPage {page}")), List.of(
+                p(Style.TITLE, "Newsletter name"), new Block.Para(Style.NORMAL, Align.LEFT, 0, List.of(Run.of(today(), Mark.ITALIC))), new Block.Rule(),
+                new Block.Columns(2, 24, true),
+                p(Style.HEADING2, "The main story"), p(words), p("Add a picture with Insert \u2192 Picture: it fits itself to the column."),
+                p(Style.HEADING2, "Another story"), p(words),
+                p(Style.HEADING2, "Coming up"), p(Style.BULLET, "Something, and when"), p(Style.BULLET, "Something else, and when"),
+                p(Style.HEADING2, "A short piece"), p(words),
+                Block.Columns.ONE, new Block.Rule(), p("How to get in touch, or to take part.")));
     }
 
     private static Doc meeting() {

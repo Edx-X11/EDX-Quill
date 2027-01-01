@@ -53,17 +53,19 @@ public final class Blocks {
 
     // ------------------------------------------------------------------------------------- page break
 
-    /** A dashed line across the page, marking where a new page starts. */
-    public static final class PageBreak extends JComponent implements Restyle {
+    /** A labelled line across the text that shows where something starts. It doesn't print. */
+    public abstract static class Marker extends JComponent implements Restyle {
         private Theme.Paper paper = Theme.Paper.NIGHT;
         private float zoom = 1f;
 
-        public PageBreak(Theme.Paper paper, float zoom, int width) {
+        Marker(Theme.Paper paper, float zoom, int width, String tip) {
             setOpaque(false);
             setFocusable(false);
-            setToolTipText("Page break: what follows starts on a new page. Delete it like a character.");
+            setToolTipText(tip);
             restyle(paper, zoom, width);
         }
+
+        abstract String label();
 
         @Override
         public void restyle(Theme.Paper paper, float zoom, int width) {
@@ -87,7 +89,7 @@ public final class Blocks {
             int mid = getHeight() / 2;
             g2.setColor(paper.rule);
             g2.setStroke(new BasicStroke(1.2f, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER, 1f, new float[]{5f, 4f}, 0f));
-            String label = "Page break";
+            String label = label();
             g2.setFont(Theme.ui(Font.PLAIN, 11 * zoom));
             int tw = g2.getFontMetrics().stringWidth(label) + 16;
             int cx = getWidth() / 2;
@@ -96,6 +98,48 @@ public final class Blocks {
             g2.setColor(paper.faint);
             g2.drawString(label, cx - tw / 2 + 8, mid + g2.getFontMetrics().getAscent() / 2 - 1);
             g2.dispose();
+        }
+    }
+
+    public static final class PageBreak extends Marker {
+        public PageBreak(Theme.Paper paper, float zoom, int width) {
+            super(paper, zoom, width, "Page break: what follows starts on a new page. Delete it like a character.");
+        }
+
+        @Override
+        String label() {
+            return "Page break";
+        }
+    }
+
+    public static final class ColumnBreak extends Marker {
+        public ColumnBreak(Theme.Paper paper, float zoom, int width) {
+            super(paper, zoom, width, "Column break: what follows starts at the top of the next column. Delete it like a character.");
+        }
+
+        @Override
+        String label() {
+            return "Column break";
+        }
+    }
+
+    /** Where the number of columns changes. */
+    public static final class Columns extends Marker {
+        private final Block.Columns columns;
+
+        public Columns(Block.Columns columns, Theme.Paper paper, float zoom, int width) {
+            super(paper, zoom, width, columns.count() == 1 ? "From here the text goes across the page again. Double-click to change it."
+                    : "From here the text is in columns. Here they're one under another; View \u2192 Page preview shows them side by side. Double-click to change it.");
+            this.columns = columns;
+        }
+
+        public Block.Columns columns() {
+            return columns;
+        }
+
+        @Override
+        String label() {
+            return new String[]{"One column", "Two columns, side by side on paper", "Three columns, side by side on paper", "Four columns, side by side on paper"}[columns.count() - 1];
         }
     }
 
@@ -198,6 +242,11 @@ public final class Blocks {
             return out;
         }
 
+        /** Where each line's heading is in the text. */
+        List<Integer> targets() {
+            return rows.stream().map(Row::offset).toList();
+        }
+
         List<Integer> cuts() {
             List<Integer> out = new ArrayList<>();
             for (int i = 1; i <= rows.size(); i++) out.add(4 + rowHeight() * (i + 1));
@@ -233,7 +282,9 @@ public final class Blocks {
                 g2.drawString(no, getWidth() - nw, y);
                 g2.setColor(paper.faint);
                 int dot = Math.max(2, fm.charWidth('.') + Math.round(2 * zoom));
+                if (g2 instanceof PdfGraphics pdf) pdf.shapesOnly(true);
                 for (int dx = getWidth() - nw - dot * 2; dx > x + fm.stringWidth(t) + dot; dx -= dot) g2.drawString(".", dx, y);
+                if (g2 instanceof PdfGraphics pdf) pdf.shapesOnly(false);
             }
             g2.dispose();
         }
@@ -515,6 +566,26 @@ public final class Blocks {
             put(t);
             recorded = snapshot();
             onChange.run();
+        }
+
+        /** Accepts or rejects every tracked change in the cells. */
+        void settle(boolean accept) {
+            stopEditing();
+            Block.Table now = snapshot();
+            Block.Table then = (Block.Table) new Doc(null, List.of(now)).settled(accept).body().getFirst();
+            if (then.equals(now)) return;
+            put(then);
+            changed();
+        }
+
+        /** Adds the cells with tracked changes in them, one for each. */
+        void changes(int at, List<QuillDocument.Found> out) {
+            for (int r = 0; r < model.getRowCount(); r++) {
+                for (int c = 0; c < model.getColumnCount(); c++) {
+                    List<io.github.edxx11.quill.model.Change> l = new Doc(null, new ArrayList<>(cell(r, c))).changes();
+                    if (!l.isEmpty()) out.add(new QuillDocument.Found(at, at + 1, l.getFirst(), this, r, c));
+                }
+            }
         }
 
         private Component host() {
@@ -840,6 +911,23 @@ public final class Blocks {
         // ------------------------------------------------------------------------ formatting cells
 
         /** The editor in the cell being typed in, or null. */
+        int editingRow() {
+            return grid.getEditingRow();
+        }
+
+        int editingColumn() {
+            return grid.getEditingColumn();
+        }
+
+        /** Where the table is in the text, or -1. */
+        int place() {
+            if (host() instanceof EditorPane page) {
+                var root = page.getDocument().getDefaultRootElement();
+                for (int i = 0; i < root.getElementCount(); i++) if (QuillDocument.blockOf(root.getElement(i)) == this) return root.getElement(i).getStartOffset();
+            }
+            return -1;
+        }
+
         EditorPane editing() {
             return grid.isEditing() ? typing : null;
         }
@@ -1033,6 +1121,7 @@ public final class Blocks {
             @Override
             public Component getTableCellEditorComponent(JTable t, Object value, boolean selected, int r, int c) {
                 load(typing, r, c);
+                typing.track(host() instanceof EditorPane page ? page.quillDocument().tracker() : null);
                 return typing;
             }
 

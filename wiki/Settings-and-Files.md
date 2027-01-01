@@ -16,6 +16,7 @@ EDX Quill keeps a small folder of its own:
 | `paper` | `NIGHT` or `WHITE` |
 | `zoom` | `0.5` to `3.0` |
 | `outline`, `toolbar` | Whether those are showing |
+| `tabs` | Whether documents open in tabs, or in a window each |
 | `width`, `height`, `maximized` | The window's size |
 | `updateMode` | `AUTO`, `ASK`, `NOTIFY` or `OFF`: the choice under **Help → Updates** |
 | `lastUpdateCheck` | When the daily check last ran |
@@ -38,6 +39,10 @@ Only if you connected a cloud service directly: what lets EDX Quill stay signed 
 ## recovery/
 
 While a document has unsaved changes, EDX Quill writes a copy here every 30 seconds. Saving, or closing on purpose (including **Don't save**), deletes it. If EDX Quill or your computer stops unexpectedly, the next start finds the copy and asks whether to recover it. Recovered documents open as unsaved, with their original name, so **Save** puts them back where they came from.
+
+## open.lock and open.sock
+
+Here while EDX Quill is running, so that a file you open goes to the one that's already open. Nothing in them goes over the network.
 
 ## updates/
 

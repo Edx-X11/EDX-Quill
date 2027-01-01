@@ -57,6 +57,7 @@ Version 2 adds to runs:
 | `color`, `highlight` | Six hex digits, like `"C46B78"` |
 | `comment` | `{ "author": "…", "text": "…" }` |
 | `footnote` | The footnote's text; the run's `text` is then empty |
+| `change` | A tracked change: `{ "kind": "added" or "deleted", "author": "…", "date": "2027-01-01T13:30:00Z" }`. A paragraph's `endChange` is the same, for its end. `meta.trackChanges` is `true` while changes are being tracked |
 | `lineBreak` | `true` for a new line in the same paragraph; the run's `text` is then a space |
 | `picture` | `{ "type": "image/png", "width": 240, "height": 120, "alt": "…", "data": "base64…" }`, sizes in points |
 
@@ -77,6 +78,15 @@ Version 2 adds to runs:
 
 ```json
 { "type": "pageBreak" }
+```
+
+### Columns
+
+Version 2. Everything after it is in this many columns, until the next one. `count` is 1 to 4, `gap` is the space between them in points, and `line` is `true` for a line down the middle. `columnBreak` moves on to the next column.
+
+```json
+{ "type": "columns", "count": 2, "gap": 24, "line": true }
+{ "type": "columnBreak" }
 ```
 
 ### Line and table of contents

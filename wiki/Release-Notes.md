@@ -9,8 +9,13 @@ Every change to `main` becomes a release: the full list, with downloads, is on t
 - **Backup and cloud**: a dated copy in your Google Drive, OneDrive, Dropbox or iCloud Drive folder each time you save, and direct sign-in for the first three with an app key. **Version history** brings back any earlier version.
 - **Android, iPhone and the browser**: a phone version that opens, edits and saves the same files, and sends them to any app. See [Phones](Phones).
 - **Your own drive**: backups can go to an EDX Drive, a NAS or Nextcloud over WebDAV.
+- **Equations**: **Insert → Equation** writes them with buttons or LaTeX and shows them as you go. Kept in Word, OpenDocument, web page, Markdown, JSON and PDF files, and shown on phones.
+- **Columns**: **Format → Columns** sets a few paragraphs or the whole document in two, three or four columns, kept in Word, OpenDocument, web page, JSON and PDF files. There's a **Newsletter** template to start from.
+- **Page preview** (`Ctrl+F2`) shows the pages exactly as they print, in a window you can leave open while you write.
+- **Tidier page ends**: a paragraph never leaves a single line alone at the foot of a page or the top of the next, and headings stay with their text.
+- **Tabs** for several documents in one window. Drag one out to give it a window of its own. A file you open while EDX Quill is running becomes a tab there.
 - **Your original is safe**: EDX Quill says when a Word or OpenDocument file holds something it can't keep, and offers to keep the original before the first save.
-- **Tracked changes** can be shown as accepted, as it was before, or marked in colour. On a phone, accept or reject them one at a time.
+- **Tracked changes** stay in the file. Accept or reject them one at a time or all together, and track your own: **Review → Track changes** on a computer, **⋮ → Track my changes** on a phone.
 - **Footnotes, comments, a table of contents, headers and footers**, all kept in Word files both ways.
 - **Text colour, highlight, superscript, subscript, line spacing, indents, checklists**, a format painter and changing case.
 - **Tables** hold formatted text and pictures in every cell, with merged cells, heading rows, cell colours, sorting and columns you drag to size. Undo now covers tables.
@@ -28,7 +33,8 @@ Every change to `main` becomes a release: the full list, with downloads, is on t
 
 - **Flatpak and snap**: every release has a `.flatpak` and a `.snap` file, built and tested before the release goes out. Installed from those files, EDX Quill tells you when there's a new version.
 - **Saving in more places**: saving works in folders that don't allow hidden files, such as the home folder inside a snap.
-- **Export to PDF**: page for page as it prints, with searchable, copyable text, clickable links, bookmarks for headings, and the title and author.
+- **Export to PDF**: page for page as it prints, with real text in your fonts (sharp at any size, and small files), clickable links and contents, bookmarks for headings, and the title and author.
+- **Evener text**: letters are measured at their true widths, so words are evenly spaced, right-aligned text ends in a straight line, and 11 points is 11 points.
 - **Export to web page, Markdown, `.zip` and `.tar.gz`**: the archives hold the document as Word, PDF, EDX Quill JSON, Markdown and text. EDX Quill opens its own `.zip` again, and opens `.html` files.
 - **Open Google Docs**: **File → Open Google Doc…** takes a link (documents shared with "Anyone with the link"); `.gdoc` files from Google Drive for desktop open too, and `--convert` takes a link.
 - **Zoom like Word**: `Ctrl` + mouse wheel zooms around the pointer, and a zoom corner in the status bar has a slider, set sizes, **Page width** and **Whole page**.

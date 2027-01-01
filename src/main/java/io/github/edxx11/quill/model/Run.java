@@ -17,9 +17,10 @@ import java.util.Set;
  * @param highlight a highlight behind the text as six hex digits, or null
  * @param inline    a picture or footnote this run stands for (its text is then {@link #OBJECT}), or null
  * @param comment   a remark on this text, or null
+ * @param change    how this text was added or taken out while changes were tracked, or null
  */
 public record Run(String text, Set<Mark> marks, String link, String font, float size, String color, String highlight,
-                  Inline inline, Comment comment) {
+                  Inline inline, Comment comment, Change change) {
 
     /** Smallest and largest sizes a run can have, in points (Word's limits). */
     public static final float MIN_SIZE = 1f;
@@ -49,6 +50,10 @@ public record Run(String text, Set<Mark> marks, String link, String font, float 
         if (comment != null && comment.text().isEmpty()) comment = null;
     }
 
+    public Run(String text, Set<Mark> marks, String link, String font, float size, String color, String highlight, Inline inline, Comment comment) {
+        this(text, marks, link, font, size, color, highlight, inline, comment, null);
+    }
+
     public Run(String text, Set<Mark> marks, String link, String font, float size) {
         this(text, marks, link, font, size, null, null, null, null);
     }
@@ -67,19 +72,27 @@ public record Run(String text, Set<Mark> marks, String link, String font, float 
 
     /** The same formatting with other text. */
     public Run withText(String t) {
-        return new Run(t, marks, link, font, size, color, highlight, null, comment);
+        return new Run(t, marks, link, font, size, color, highlight, null, comment, change);
     }
 
     public Run withSize(float s) {
-        return new Run(text, marks, link, font, s, color, highlight, inline, comment);
+        return new Run(text, marks, link, font, s, color, highlight, inline, comment, change);
     }
 
     public Run withColors(String text, String behind) {
-        return new Run(this.text, marks, link, font, size, text, behind, inline, comment);
+        return new Run(this.text, marks, link, font, size, text, behind, inline, comment, change);
     }
 
     public Run withComment(Comment c) {
-        return new Run(text, marks, link, font, size, color, highlight, inline, c);
+        return new Run(text, marks, link, font, size, color, highlight, inline, c, change);
+    }
+
+    public Run withChange(Change c) {
+        return new Run(text, marks, link, font, size, color, highlight, inline, comment, c);
+    }
+
+    public Run withMarks(Set<Mark> m) {
+        return new Run(text, m, link, font, size, color, highlight, inline, comment, change);
     }
 
     public static Run plain(String text) {
@@ -99,10 +112,12 @@ public record Run(String text, Set<Mark> marks, String link, String font, float 
         return marks.contains(m);
     }
 
-    /** This run's words: nothing for a footnote, the description for a picture, a new line for a line break. */
+    /** This run's words: nothing for a footnote, an equation as it would be typed, the description for a picture, a new line for a line break, nothing for words taken out. */
     public String plainText() {
+        if (change != null && !change.added()) return "";
         if (inline == null) return text;
         if (inline == Break.LINE) return "\n";
+        if (inline instanceof Formula f) return f.plain();
         return inline instanceof Picture p && !p.alt().isEmpty() ? "[" + p.alt() + "]" : "";
     }
 
@@ -110,6 +125,7 @@ public record Run(String text, Set<Mark> marks, String link, String font, float 
     public boolean sameFormat(Run o) {
         return inline == null && o.inline == null && marks.equals(o.marks) && Objects.equals(link, o.link)
                 && Objects.equals(font, o.font) && size == o.size && Objects.equals(color, o.color)
-                && Objects.equals(highlight, o.highlight) && Objects.equals(comment, o.comment);
+                && Objects.equals(highlight, o.highlight) && Objects.equals(comment, o.comment)
+                && Objects.equals(change, o.change);
     }
 }

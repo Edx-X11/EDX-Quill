@@ -1,6 +1,7 @@
 // Word documents. A paragraph, table row or cell that isn't changed goes back into the file exactly as it was read, so
 // what this editor doesn't show (equations, charts, text boxes, whatever comes next) isn't lost by saving.
 import { unzip, zip } from "./zip.js";
+import { mathml } from "./math.js";
 
 export const W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main", R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 const XML = "http://www.w3.org/XML/1998/namespace", PR = "http://schemas.openxmlformats.org/package/2006/relationships", CT = "http://schemas.openxmlformats.org/package/2006/content-types";
@@ -296,6 +297,8 @@ export class Docx {
     if (lk) { p.dataset.l = lk.l; p.dataset.v = lv; p.dataset.num = nid; if (lk.c) p.dataset.c = "1"; if (np === null) p.dataset.by = "style"; }
     if (on(kid(pr, "pageBreakBefore")) && kid(pr, "pageBreakBefore")) p.classList.add("newpage");
     this.inline(e, p);
+    const ends = [...kid(pr, "rPr")?.children || []].filter(c => /^(ins|del|moveFrom|moveTo)$/.test(c.localName)), end = ends.find(c => /^(del|moveFrom)$/.test(c.localName)) || ends[0]; // its end was added or taken out
+    if (end) { const t = document.createElement(/^(ins|moveTo)$/.test(end.localName) ? "ins" : "del"); t.className = "end"; t.contentEditable = "false"; t.dataset.by = val(end, "author") || ""; t.dataset.at = val(end, "date") || ""; p.append(t); }
     if (!p.firstChild || p.lastChild.nodeName === "BR") p.append(document.createElement("br"));
     return p;
   }
@@ -321,7 +324,7 @@ export class Docx {
         case "commentRangeStart": to.append(this.hiddenMark(e)); continue;
         case "commentRangeEnd": to.append(this.hiddenMark(e)); continue;
       }
-      if (n === "oMath" || n === "oMathPara") { const s = this.hiddenMark(e, "x eq"); s.textContent = [...e.getElementsByTagName("*")].filter(t => t.localName === "t").map(t => t.textContent).join("") || "equation"; to.append(s); continue; }
+      if (n === "oMath" || n === "oMathPara") { const s = this.hiddenMark(e, "x eq"), m = mathml(e); if (m) s.append(m); else s.textContent = [...e.getElementsByTagName("*")].filter(t => t.localName === "t").map(t => t.textContent).join("") || "equation"; to.append(s); continue; }
       to.append(this.hiddenMark(e));
     }
   }
@@ -455,6 +458,8 @@ export class Docx {
     if (src) this.used.add(+e.dataset.i);
     if (!first) kid(pr, "sectPr")?.remove(); // the section ends where it ended, once
     kid(pr, "pPrChange")?.remove(); const mark = kid(pr, "rPr"); if (mark) for (const c of [...mark.children]) if (/^(ins|del|moveFrom|moveTo|rPrChange)$/.test(c.localName)) c.remove();
+    const sign = [...e.querySelectorAll(":scope > .end")].at(-1); // one in the middle is from a paragraph that has joined on since
+    if (sign && !sign.nextSibling) { let m = kid(pr, "rPr"); if (!m) { m = this.el("rPr"); this.put(pr, P_ORDER, "rPr", m); } const w = this.el(sign.nodeName.toLowerCase(), { id: 90000 + (this.rev = (this.rev || 0) + 1), author: clean(sign.dataset.by || "Unknown") }); if (sign.dataset.at) w.setAttributeNS(W, "w:date", sign.dataset.at); m.prepend(w); }
     const id = e.dataset.s && this.styles.has(e.dataset.s) ? e.dataset.s : this.normal;
     this.put(pr, P_ORDER, "pStyle", id === this.normal ? null : this.el("pStyle", { val: id }));
     const was = this.paraCss(old), css = {}; for (const k of ["text-align", "margin-top", "margin-bottom", "margin-left", "margin-right", "text-indent", "line-height"]) css[k] = e.style.getPropertyValue(k);
@@ -502,6 +507,7 @@ export class Docx {
     if (d.cs !== undefined) { to.append(this.el("commentRangeStart", { id: d.cs })); return; }
     if (d.pb !== undefined) { const r = this.el("r"); r.append(this.el("br", { type: "page" })); to.append(r); return; }
     const g = { ...f }, inner = to2 => { for (const c of n.childNodes) this.runs(c, to2, g); };
+    if (n.classList?.contains("end")) return;
     if (t === "INS" || t === "DEL") { const w = this.el(t.toLowerCase(), { id: 90000 + (this.rev = (this.rev || 0) + 1), author: clean(d.by || "Unknown") }); if (d.at) w.setAttributeNS(W, "w:date", d.at); if (t === "DEL") g.del = true; inner(w); if (w.children.length) to.append(w); return; }
     if (t === "A") {
       const h = n.getAttribute("href") || "", old = d.w !== undefined ? this.src[+d.w] : null; let a;
@@ -659,6 +665,15 @@ export class Docx {
   }
 
   /** Every tracked change is taken in, or taken back. */
+  /** Whether the document asks for changes to be tracked. */
+  get tracking() { const e = kid(this.parts.settings?.doc.documentElement, "trackRevisions"); return !!e && on(e); }
+  set tracking(yes) {
+    if (yes === this.tracking) return;
+    if (!this.parts.settings) { this.parts.settings = { path: this.dir + "settings.xml", doc: parse(`<w:settings xmlns:w="${W}"/>`) }; this.addPart("settings", "settings.xml", "application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"); }
+    const p = this.parts.settings, r = p.doc.documentElement; kid(r, "trackRevisions")?.remove(); p.changed = true; if (!yes) return;
+    const before = /^(writeProtection|view|zoom|removePersonalInformation|removeDateAndTime|doNotDisplayPageBoundaries|displayBackgroundShape|printPostScriptOverText|printFractionalCharacterWidth|printFormsData|embedTrueTypeFonts|embedSystemFonts|saveSubsetFonts|saveFormsData|mirrorMargins|alignBordersAndEdges|bordersDoNotSurroundHeader|bordersDoNotSurroundFooter|gutterAtTop|hideSpellingErrors|hideGrammaticalErrors|activeWritingStyle|proofState|formsDesign|attachedTemplate|linkStyles|stylePaneFormatFilter|stylePaneSortMethod|documentType|mailMerge|revisionView)$/;
+    r.insertBefore(p.doc.createElementNS(W, "w:trackRevisions"), [...r.children].find(c => !before.test(c.localName)) || null);
+  }
   /** The tracked changes, in order, each as its pieces: one change can be cut up by formatting. */
   static changes(page) {
     const out = [];
@@ -669,8 +684,14 @@ export class Docx {
     return out;
   }
   /** One change taken in, or taken back. */
-  static settleOne(pieces, take) { for (const e of pieces) if ((e.nodeName === "INS") === take) e.replaceWith(...e.childNodes); else e.remove(); }
-  static settle(page, take) { for (const e of [...page.querySelectorAll("ins,del")]) if ((e.nodeName === "INS") === take) e.replaceWith(...e.childNodes); else e.remove(); page.normalize(); }
+  static settleOne(pieces, take) {
+    for (const e of [...pieces].reverse()) {
+      const goes = (e.nodeName === "INS") !== take, p = e.parentNode; if (!goes) { e.replaceWith(...e.childNodes); continue; } const end = e.classList.contains("end") && !e.nextSibling; e.remove(); if (!end) continue;
+      const next = p.nextElementSibling; if (!next || !/^(P|H[1-6])$/.test(next.nodeName)) continue; // the next paragraph joins on
+      if (!p.textContent && !p.querySelector("img,.fn")) { p.remove(); continue; } if (p.lastChild.nodeName === "BR") p.lastChild.remove(); if (next.textContent || next.querySelector("img,.fn,.end")) p.append(...next.childNodes); next.remove();
+    }
+  }
+  static settle(page, take) { Docx.settleOne([...page.querySelectorAll("ins,del")], take); page.normalize(); }
   close() { for (const m of this.media.values()) URL.revokeObjectURL(m.url); }
 }
 

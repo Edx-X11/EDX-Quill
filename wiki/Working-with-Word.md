@@ -19,16 +19,17 @@ Word's styles map to EDX Quill's:
 
 Bold, italic, underline, strikethrough, fonts, sizes, alignment, links, tables, tabs, line breaks and page breaks all come through. Text in content controls, smart tags and fields (dates, page references) shows as its last result.
 
-Pictures, footnotes, comments, text colours, highlighting, headers and footers come across and go back. So do merged table cells. Columns, charts and equations are left out. [File formats](File-Formats) has the full list.
+Pictures, equations, footnotes, comments, text colours, highlighting, headers and footers come across and go back. So do merged table cells and columns. Charts are left out. [File formats](File-Formats) has the full list.
 
 ## Tracked changes
 
-A document with tracked changes opens as if they were accepted, and a strip above the page says how many there are and who made them. It has two other ways to show them:
+Tracked changes from Word and LibreOffice open as tracked changes: what was added is green and underlined, what was taken out is red and struck through, and a ¶ sign shows where the end of a paragraph was added or taken out. Point at one to see who made it and when. They stay in the file when you save, for the next person to decide on.
 
-- **As it was before**: without any of the changes.
-- **Mark the changes**: added words underlined in green, deleted words struck through in red.
+- **Deciding**: right-click a change and choose **Accept change** or **Reject change**, or use **Next** in the strip above the page (or **Review → Next change**) to go through them in order, tables included. **Accept all** and **Reject all** settle everything. Undo takes any of it back.
+- **Tracking your own**: turn on **Review → Track changes** (`Ctrl+Shift+R`). The document remembers it, so whoever opens it next, in Word too, has their changes tracked as well. **Review → Your name** sets the name that goes on them.
+- **Sending it out**: PDFs, printed pages, web pages, Markdown and plain text show the document with every change accepted, and nobody's name.
 
-Marked changes are ordinary formatting from then on: Word won't offer to accept or reject them. EDX Quill doesn't track the changes you make yourself.
+Typing, deleting, pictures and the ends of paragraphs are tracked. Formatting, and adding or removing tables and their rows, happen straight away. Changes to formatting that were tracked in Word come across as accepted, and EDX Quill says so before the first save.
 
 ## Opening an old .doc (Word 97 to 2003)
 
@@ -58,7 +59,7 @@ Paper size and direction, margins, header, footer, the title and the author from
 
 ## Going back and forth
 
-You can open the same `.docx` in EDX Quill and Word as often as you like. Each time EDX Quill saves, it writes the document as it sees it, which means **anything EDX Quill doesn't keep yet is dropped from that file** (tracked changes, columns, charts and equations). 
+You can open the same `.docx` in EDX Quill and Word as often as you like. Each time EDX Quill saves, it writes the document as it sees it, which means **anything EDX Quill doesn't keep yet is dropped from that file** (such as charts). 
 
 EDX Quill tells you when it opens such a file, and asks before the first save over it:
 

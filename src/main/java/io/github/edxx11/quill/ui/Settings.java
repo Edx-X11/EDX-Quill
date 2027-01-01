@@ -27,6 +27,8 @@ public final class Settings {
     public float zoom = 1f;
     public boolean outline = true;
     public boolean toolbar = true;
+    /** Whether another document opens as a tab in the same window, or in a window of its own. */
+    public boolean tabs = true;
     public int width = 1180;
     public int height = 820;
     public boolean maximized;
@@ -94,6 +96,7 @@ public final class Settings {
                 if (m.get("zoom") instanceof Number n) s.zoom = clampZoom(n.floatValue());
                 if (m.get("outline") instanceof Boolean b) s.outline = b;
                 if (m.get("toolbar") instanceof Boolean b) s.toolbar = b;
+                if (m.get("tabs") instanceof Boolean b) s.tabs = b;
                 if (m.get("width") instanceof Number n) s.width = Math.max(640, n.intValue());
                 if (m.get("height") instanceof Number n) s.height = Math.max(480, n.intValue());
                 if (m.get("maximized") instanceof Boolean b) s.maximized = b;
@@ -131,6 +134,7 @@ public final class Settings {
         m.put("zoom", (double) zoom);
         m.put("outline", outline);
         m.put("toolbar", toolbar);
+        m.put("tabs", tabs);
         m.put("width", width);
         m.put("height", height);
         m.put("maximized", maximized);

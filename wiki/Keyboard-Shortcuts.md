@@ -6,13 +6,16 @@ On a Mac, use `Cmd` where this page says `Ctrl` (so `Cmd+S` saves and `Cmd+click
 
 | Action | Keys |
 |---|---|
-| New document (new window) | `Ctrl+N` |
+| New document (a tab) | `Ctrl+N` |
+| New window | `Ctrl+Alt+N` |
 | Open | `Ctrl+O` |
 | Save | `Ctrl+S` |
 | Save as | `Ctrl+Shift+S` |
 | Export to RBI crate | `Ctrl+Shift+E` |
 | Print | `Ctrl+P` |
-| Close the window | `Ctrl+W` |
+| Next or previous document | `Ctrl+Tab`, `Ctrl+Shift+Tab` (or `Ctrl+Page Down`, `Ctrl+Page Up`) |
+| Close the document | `Ctrl+W` |
+| Close the window | `Ctrl+Shift+W` |
 | Exit | `Ctrl+Q` |
 
 ## Editing
@@ -29,8 +32,10 @@ On a Mac, use `Cmd` where this page says `Ctrl` (so `Cmd+S` saves and `Cmd+click
 | Next / previous match | `F3` / `Shift+F3` |
 | Today's date | `Ctrl+Shift+D` |
 | Picture | `Ctrl+Shift+I` |
+| Equation | `Ctrl+Alt+E` |
 | Footnote | `Ctrl+Alt+F` |
 | Comment | `Ctrl+Alt+M` |
+| Track changes, on or off | `Ctrl+Shift+R` |
 | Next spelling mistake | `F7` |
 | Superscript / subscript | `Ctrl+.` / `Ctrl+,` |
 | Highlight | `Ctrl+Alt+H` |
@@ -60,12 +65,14 @@ On a Mac, use `Cmd` where this page says `Ctrl` (so `Cmd+S` saves and `Cmd+click
 | Align left, centre, right, justify | `Ctrl+L`, `Ctrl+E`, `Ctrl+R`, `Ctrl+J` |
 | New line in the same paragraph | `Shift+Enter` |
 | Page break | `Ctrl+Enter` |
+| Column break | `Ctrl+Shift+Enter` |
 
 ## View
 
 | Action | Keys |
 |---|---|
 | Command palette | `Ctrl+Shift+P` or `Ctrl+/` |
+| Page preview | `Ctrl+F2` |
 | Night / White paper | `Ctrl+Shift+T` |
 | Zoom in, out, 100% | `Ctrl+=`, `Ctrl+-`, `Ctrl+0` |
 | Zoom with the mouse | `Ctrl` + mouse wheel |

@@ -3,6 +3,7 @@ package io.github.edxx11.quill.io;
 import io.github.edxx11.quill.model.Align;
 import io.github.edxx11.quill.model.Block;
 import io.github.edxx11.quill.model.Break;
+import io.github.edxx11.quill.model.Change;
 import io.github.edxx11.quill.model.Comment;
 import io.github.edxx11.quill.model.Doc;
 import io.github.edxx11.quill.model.Inline;
@@ -58,6 +59,10 @@ public final class QuillJson {
             pm.put("footer", page.footer());
             meta.put("page", pm);
         }
+        if (doc.meta().tracking()) {
+            newer[0] = true;
+            meta.put("trackChanges", true);
+        }
         root.put("meta", meta);
         List<Object> body = new ArrayList<>();
         for (Block b : doc.body()) body.add(block(b, newer));
@@ -82,6 +87,7 @@ public final class QuillJson {
                 if (f.firstLine() != 0) m.put("firstLineIndent", number(f.firstLine()));
                 if (f.checked()) m.put("checked", true);
                 newer[0] |= !f.isDefault() || p.style() == Style.CHECKLIST;
+                if (p.end() != null) m.put("endChange", change(p.end(), newer));
                 List<Object> runs = new ArrayList<>();
                 for (Run r : p.runs()) {
                     Map<String, Object> rm = new LinkedHashMap<>();
@@ -93,6 +99,14 @@ public final class QuillJson {
                         rm.put("lineBreak", true);
                     }
                     if (r.inline() instanceof Note n) rm.put("footnote", n.text());
+                    if (r.inline() instanceof io.github.edxx11.quill.model.Formula eq) {
+                        rm.put("text", eq.plain());   // what an older version shows
+                        Map<String, Object> fm = new LinkedHashMap<>();
+                        fm.put("tex", eq.tex());
+                        if (eq.display()) fm.put("display", true);
+                        if (!eq.word().isEmpty()) fm.put("word", eq.word());
+                        rm.put("equation", fm);
+                    }
                     if (r.inline() instanceof Picture pic) {
                         Map<String, Object> pm = new LinkedHashMap<>();
                         pm.put("type", pic.type());
@@ -102,6 +116,7 @@ public final class QuillJson {
                         pm.put("data", Base64.getEncoder().encodeToString(pic.data()));
                         rm.put("picture", pm);
                     }
+                    if (r.change() != null) rm.put("change", change(r.change(), newer));
                     if (r.color() != null) rm.put("color", r.color());
                     if (r.highlight() != null) rm.put("highlight", r.highlight());
                     if (r.comment() != null) {
@@ -151,6 +166,17 @@ public final class QuillJson {
                 newer[0] |= t.header() || !t.widths().isEmpty() || !t.fills().isEmpty();
             }
             case Block.PageBreak pb -> m.put("type", "pageBreak");
+            case Block.ColumnBreak cb -> {
+                m.put("type", "columnBreak");
+                newer[0] = true;
+            }
+            case Block.Columns c -> {
+                m.put("type", "columns");
+                m.put("count", c.count());
+                if (c.count() > 1) m.put("gap", number(c.gap()));
+                if (c.line()) m.put("line", true);
+                newer[0] = true;
+            }
             case Block.Rule r -> {
                 m.put("type", "rule");
                 newer[0] = true;
@@ -200,6 +226,7 @@ public final class QuillJson {
                         (int) number(pm, "bottomTwips", -1), Json.str(pm, "header", ""), Json.str(pm, "footer", "")));
             }
         }
+        if (root.get("meta") instanceof Map<?, ?> mm && Boolean.TRUE.equals(mm.get("trackChanges"))) meta = meta.withTracking(true);
         List<Block> body = new ArrayList<>();
         for (Object o : (List<?>) root.get("body")) {
             Block b = toBlock(o);
@@ -208,11 +235,26 @@ public final class QuillJson {
         return new Doc(meta, body);
     }
 
+    private static Map<String, Object> change(Change c, boolean[] newer) {
+        newer[0] = true;
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("kind", c.added() ? "added" : "deleted");
+        m.put("author", c.by());
+        if (!c.when().isEmpty()) m.put("date", c.when());
+        return m;
+    }
+
+    private static Change change(Object o) {
+        return o instanceof Map<?, ?> m ? new Change(!"deleted".equals(m.get("kind")), Json.str(m, "author", ""), Json.str(m, "date", "")) : null;
+    }
+
     private static Block toBlock(Object o) {
         if (!(o instanceof Map<?, ?> m)) return null;
         String type = Json.str(m, "type", "paragraph");
         return switch (type) {
             case "pageBreak" -> new Block.PageBreak();
+            case "columnBreak" -> new Block.ColumnBreak();
+            case "columns" -> new Block.Columns(Math.round(number(m, "count", 1)), number(m, "gap", Block.Columns.GAP), Boolean.TRUE.equals(m.get("line")));
             case "rule" -> new Block.Rule();
             case "contents" -> new Block.Contents();
             case "table" -> {
@@ -274,9 +316,10 @@ public final class QuillJson {
                             inline = new Picture(Base64.getMimeDecoder().decode(data), Json.str(pm, "type", ""), number(pm, "width", 72), number(pm, "height", 72), Json.str(pm, "alt", ""));
                         }
                         if (Boolean.TRUE.equals(rm.get("lineBreak"))) inline = Break.LINE;
+                        if (rm.get("equation") instanceof Map<?, ?> fm) inline = new io.github.edxx11.quill.model.Formula(Json.str(fm, "tex", ""), Boolean.TRUE.equals(fm.get("display")), Json.str(fm, "word", ""));
                         Comment comment = rm.get("comment") instanceof Map<?, ?> cm ? new Comment(Json.str(cm, "author", ""), Json.str(cm, "text", "")) : null;
                         runs.add(new Run(text.replace("\r", "").replace("\n", " "), marks, link, font, size,
-                                Json.str(rm, "color", null), Json.str(rm, "highlight", null), inline, comment));
+                                Json.str(rm, "color", null), Json.str(rm, "highlight", null), inline, comment, change(rm.get("change"))));
                     }
                 }
                 Align align = Align.LEFT;
@@ -287,7 +330,7 @@ public final class QuillJson {
                 }
                 int level = m.get("level") instanceof Number n ? n.intValue() : 0;
                 yield new Block.Para(Style.fromId(Json.str(m, "style", "Normal")), align, level, runs, new ParaFormat(number(m, "lineSpacing", 0), number(m, "spaceBefore", -1),
-                        number(m, "spaceAfter", -1), number(m, "indent", 0), number(m, "firstLineIndent", 0), Boolean.TRUE.equals(m.get("checked"))));
+                        number(m, "spaceAfter", -1), number(m, "indent", 0), number(m, "firstLineIndent", 0), Boolean.TRUE.equals(m.get("checked"))), change(m.get("endChange")));
             }
         };
     }

@@ -113,16 +113,17 @@ final class SpellMarks {
         List<Spelling.Mistake> out = new ArrayList<>();
         QuillDocument doc = editor.quillDocument();
         Element root = doc.getDefaultRootElement();
+        String all;
+        try {
+            all = doc.standing();   // words that were taken out needn't be right
+        } catch (BadLocationException e) {
+            return out;
+        }
         int caret = typing && editor.isFocusOwner() ? editor.getCaretPosition() : -1;
         for (int i = 0; i < root.getElementCount() && out.size() < MOST; i++) {
             Element p = root.getElement(i);
             if (QuillDocument.isBlock(p) || Look.styleOf(p.getAttributes()) == Style.CODE) continue;
-            String text;
-            try {
-                text = doc.getText(p.getStartOffset(), Math.min(p.getEndOffset(), doc.getLength()) - p.getStartOffset());
-            } catch (BadLocationException e) {
-                continue;
-            }
+            String text = all.substring(Math.min(all.length(), p.getStartOffset()), Math.min(p.getEndOffset(), all.length()));
             if (text.isBlank()) continue;
             for (Spelling.Mistake m : known.computeIfAbsent(text, spelling()::check)) {
                 int s = p.getStartOffset() + m.start();

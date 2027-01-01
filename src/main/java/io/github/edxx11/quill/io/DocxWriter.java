@@ -3,8 +3,10 @@ package io.github.edxx11.quill.io;
 import io.github.edxx11.quill.model.Align;
 import io.github.edxx11.quill.model.Block;
 import io.github.edxx11.quill.model.Break;
+import io.github.edxx11.quill.model.Change;
 import io.github.edxx11.quill.model.Comment;
 import io.github.edxx11.quill.model.Doc;
+import io.github.edxx11.quill.model.Formula;
 import io.github.edxx11.quill.model.Mark;
 import io.github.edxx11.quill.model.Note;
 import io.github.edxx11.quill.model.ParaFormat;
@@ -78,8 +80,8 @@ public final class DocxWriter {
             put(zip, "word/numbering.xml", numbering());
             put(zip, "word/settings.xml", """
                     <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-                    <w:settings xmlns:w="%s"><w:defaultTabStop w:val="720"/>%s<w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat></w:settings>
-                    """.formatted(W, notes.isEmpty() ? "" : "<w:footnotePr><w:footnote w:id=\"-1\"/><w:footnote w:id=\"0\"/></w:footnotePr>"));
+                    <w:settings xmlns:w="%s">%s<w:defaultTabStop w:val="720"/>%s<w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat></w:settings>
+                    """.formatted(W, doc.meta().tracking() ? "<w:trackRevisions/>" : "", notes.isEmpty() ? "" : "<w:footnotePr><w:footnote w:id=\"-1\"/><w:footnote w:id=\"0\"/></w:footnotePr>"));
             for (var e : media.entrySet()) {
                 ZipEntry z = new ZipEntry("word/media/" + e.getKey());
                 zip.putNextEntry(z);
@@ -170,7 +172,9 @@ public final class DocxWriter {
                 .append("<w:document xmlns:w=\"").append(W).append("\" xmlns:r=\"").append(R).append("\"><w:body>\n");
         int currentList = -1;
         Block previous = null;
-        List<Block> blocks = doc.body();
+        List<Block> blocks = Block.Columns.fitted(doc.body(), contentTwips() / 20f);
+        Block.Columns columns = Block.Columns.ONE;
+        int parts = 0;
         for (int i = 0; i < blocks.size(); i++) {
             Block b = blocks.get(i);
             if (b instanceof Block.Para p && p.style() == Style.NUMBERED) {
@@ -187,22 +191,38 @@ public final class DocxWriter {
                     // Word needs a paragraph between a table and anything that isn't one, and at the very end
                     if (i + 1 >= blocks.size() || !(blocks.get(i + 1) instanceof Block.Para)) sb.append("<w:p/>\n");
                 }
+                case Block.ColumnBreak cb -> sb.append("<w:p><w:r><w:br w:type=\"column\"/></w:r></w:p>\n");
+                case Block.Columns c -> {
+                    if (i > 0) {   // the settings of what came before, in a paragraph too small to see
+                        sb.append("<w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"20\" w:lineRule=\"exact\"/>");
+                        section(sb, columns, parts++ > 0);
+                        sb.append("</w:pPr></w:p>\n");
+                    }
+                    columns = c;
+                }
                 case Block.PageBreak pb -> sb.append("<w:p><w:r><w:br w:type=\"page\"/></w:r></w:p>\n");
                 case Block.Rule r -> sb.append("<w:p><w:pPr><w:pBdr><w:bottom w:val=\"single\" w:sz=\"6\" w:space=\"1\" w:color=\"8C7480\"/></w:pBdr></w:pPr></w:p>\n");
                 case Block.Contents c -> contents(sb);
             }
             previous = b;
         }
+        section(sb, columns, parts > 0);
+        return sb.append("\n</w:body></w:document>\n").toString();
+    }
+
+    /** The paper, margins and columns of a part of the document. */
+    private void section(StringBuilder sb, Block.Columns c, boolean goesOn) {
         Doc.Meta m = doc.meta();
         sb.append("<w:sectPr>");
         if (!m.page().header().isEmpty()) sb.append("<w:headerReference w:type=\"default\" r:id=\"rIdHeader\"/>");
         if (!m.page().footer().isEmpty()) sb.append("<w:footerReference w:type=\"default\" r:id=\"rIdFooter\"/>");
+        if (goesOn) sb.append("<w:type w:val=\"continuous\"/>");
         sb.append("<w:pgSz w:w=\"").append(m.widthTwips()).append("\" w:h=\"").append(m.heightTwips()).append(m.page().landscape() ? "\" w:orient=\"landscape" : "")
                 .append("\"/><w:pgMar w:top=\"").append(m.top()).append("\" w:right=\"").append(m.right()).append("\" w:bottom=\"").append(m.bottom())
                 .append("\" w:left=\"").append(m.marginTwips()).append("\" w:header=\"").append(Math.min(708, m.top() / 2)).append("\" w:footer=\"")
-                .append(Math.min(708, m.bottom() / 2)).append("\" w:gutter=\"0\"/></w:sectPr>\n")
-                .append("</w:body></w:document>\n");
-        return sb.toString();
+                .append(Math.min(708, m.bottom() / 2)).append("\" w:gutter=\"0\"/>");
+        if (c.count() > 1) sb.append("<w:cols w:num=\"").append(c.count()).append("\" w:space=\"").append(Math.round(c.gap() * 20)).append(c.line() ? "\" w:sep=\"1" : "").append("\"/>");
+        sb.append("</w:sectPr>");
     }
 
     private int contentTwips() {
@@ -227,7 +247,11 @@ public final class DocxWriter {
         sb.append("<w:p><w:r><w:fldChar w:fldCharType=\"end\"/></w:r></w:p>\n</w:sdtContent></w:sdt>\n");
     }
 
+    /** How the paragraph being written lines up. */
+    private Align align = Align.LEFT;
+
     private void para(StringBuilder sb, Block.Para p, int list) {
+        align = p.align();
         sb.append("<w:p><w:pPr>");
         if (p.style() != Style.NORMAL) sb.append("<w:pStyle w:val=\"").append(p.style().id).append("\"/>");
         if (p.style().isList()) {
@@ -260,6 +284,7 @@ public final class DocxWriter {
             };
             sb.append("<w:jc w:val=\"").append(jc).append("\"/>");
         }
+        if (p.end() != null) sb.append("<w:rPr>").append(change(p.end())).append("/></w:rPr>");
         sb.append("</w:pPr>");
         int mark = p.style().outlineLevel() > 0 && !p.text().isBlank() ? ++headingMarks : 0;
         if (mark > 0) sb.append("<w:bookmarkStart w:id=\"").append(mark).append("\" w:name=\"_Toc").append(mark).append("\"/>");
@@ -301,7 +326,25 @@ public final class DocxWriter {
             Map.entry("008080", "darkCyan"), Map.entry("008000", "darkGreen"), Map.entry("800080", "darkMagenta"), Map.entry("800000", "darkRed"),
             Map.entry("808000", "darkYellow"), Map.entry("808080", "darkGray"), Map.entry("C0C0C0", "lightGray"), Map.entry("000000", "black"));
 
+    private int changes = 90_000;   // well clear of the numbers bookmarks and comments use
+
+    /** The start of a tracked change, without its closing bracket. */
+    private String change(Change c) {
+        return (c.added() ? "<w:ins" : "<w:del") + " w:id=\"" + ++changes + "\" w:author=\"" + attr(c.by().isEmpty() ? "Unknown" : c.by()) + '"'
+                + (c.when().isEmpty() ? "" : " w:date=\"" + attr(c.when()) + '"');
+    }
+
     private void run(StringBuilder sb, Run r, boolean link) {
+        boolean gone = r.change() != null && !r.change().added();
+        if (r.inline() instanceof Formula f) {   // equations stand beside the runs, not in them
+            if (r.change() != null) sb.append(change(r.change())).append('>');
+            if (f.display()) sb.append("<m:oMathPara xmlns:m=\"").append(io.github.edxx11.quill.math.Xml.WORD_MATH).append("\"><m:oMathParaPr><m:jc m:val=\"").append(align == Align.LEFT ? "left" : align == Align.RIGHT ? "right" : "center").append("\"/></m:oMathParaPr>");
+            sb.append(f.toWord());
+            if (f.display()) sb.append("</m:oMathPara>");
+            if (r.change() != null) sb.append(gone ? "</w:del>" : "</w:ins>");
+            return;
+        }
+        if (r.change() != null) sb.append(change(r.change())).append('>');
         sb.append("<w:r>");
         StringBuilder pr = new StringBuilder();   // in the order Word's schema asks for
         if (r.inline() instanceof Note) pr.append("<w:rStyle w:val=\"FootnoteReference\"/>");
@@ -337,10 +380,11 @@ public final class DocxWriter {
             String[] parts = r.text().split("\t", -1);
             for (int i = 0; i < parts.length; i++) {
                 if (i > 0) sb.append("<w:tab/>");
-                if (!parts[i].isEmpty()) sb.append("<w:t xml:space=\"preserve\">").append(text(parts[i])).append("</w:t>");
+                if (!parts[i].isEmpty()) sb.append(gone ? "<w:delText" : "<w:t").append(" xml:space=\"preserve\">").append(text(parts[i])).append(gone ? "</w:delText>" : "</w:t>");
             }
         }
         sb.append("</w:r>");
+        if (r.change() != null) sb.append(gone ? "</w:del>" : "</w:ins>");
     }
 
     // --------------------------------------------------------------------------- pictures, notes, comments

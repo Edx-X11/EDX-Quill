@@ -44,39 +44,26 @@ class WordExtrasTest {
             + "<w:tr><w:trPr><w:del w:id=\"6\" w:author=\"Ana\"/></w:trPr><w:tc><w:p><w:del w:id=\"7\" w:author=\"Ana\"><w:r><w:delText>row</w:delText></w:r></w:del></w:p></w:tc></w:tr></w:tbl>"
             + "<w:p><w:r><w:t>End</w:t></w:r></w:p>";
 
-    private static Doc read(WordExtras.Changes c) throws IOException {
-        return DocxReader.read(new ByteArrayInputStream(word(TRACKED)), c);
-    }
-
     @Test
-    void changesThreeWays() throws IOException {
-        Doc now = read(WordExtras.Changes.ACCEPTED);
-        assertEquals("The new plan\nkept\nEnd", now.plainText().strip());
-        assertEquals(3, now.body().size());
+    void changesAreKeptAndDecided() throws IOException {
+        Doc d = DocxReader.read(new ByteArrayInputStream(word(TRACKED)));
+        assertEquals(List.of(false, true, false, false), d.changes().stream().map(io.github.edxx11.quill.model.Change::added).toList());
+        assertEquals("The new plan\n\nkept\n\nEnd", d.plainText().strip());
+        Doc now = d.settled(true);
+        assertFalse(now.changed());
+        assertEquals("The new plan\nkept\n\nEnd", now.plainText().strip());
         Run plan = ((Block.Para) now.body().getFirst()).runs().getLast();
         assertTrue(plan.marks().contains(Mark.BOLD) && !plan.marks().contains(Mark.ITALIC), "formatting from before the change leaked in");
-
-        Doc before = read(WordExtras.Changes.ORIGINAL);
-        assertEquals("The old plan", ((Block.Para) before.body().getFirst()).text());
-        assertEquals("Gone", ((Block.Para) before.body().get(1)).text());
-        assertEquals(2, ((Block.Table) before.body().get(2)).rows().size());
-
-        List<Run> marked = ((Block.Para) read(WordExtras.Changes.MARKED).body().getFirst()).runs();
-        assertEquals("old ", marked.get(1).text());
-        assertTrue(marked.get(1).marks().contains(Mark.STRIKE));
-        assertNotNull(marked.get(1).color());
-        assertEquals("new ", marked.get(2).text());
-        assertTrue(marked.get(2).marks().contains(Mark.UNDERLINE));
+        Doc before = d.settled(false);
+        assertEquals("The old plan\nGone\nkept\nrow\nEnd", before.plainText().strip());
     }
 
     @Test
     void noticesWhatWouldBeLost() throws IOException {
         WordExtras x = WordExtras.of(word(TRACKED), Formats.Kind.DOCX);
-        assertEquals(7, x.changes());
-        assertEquals(List.of("Ana", "Ben"), x.people());
-        assertEquals("tracked changes", x.list());
+        assertEquals("tracked formatting and tracked table rows", x.list());
         x = WordExtras.of(word("<w:p><m:oMath/></w:p><w:tbl><w:tr><w:tc><w:tbl><w:tr><w:tc><w:p/></w:tc></w:tr></w:tbl><w:p/></w:tc></w:tr></w:tbl><w:sectPr><w:cols w:num=\"2\"/></w:sectPr>"), Formats.Kind.DOCX);
-        assertEquals("equations, tables inside tables and columns", x.list());
+        assertEquals("tables inside tables", x.list());
         assertTrue(x.any());
     }
 

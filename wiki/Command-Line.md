@@ -19,7 +19,7 @@ The examples below use `edx-quill`.
 edx-quill report.docx notes.txt
 ```
 
-Each file opens in its own window. With no files, a new document opens.
+Each file opens in a tab of its own. If EDX Quill is already running, the files open there. With no files, a new document opens.
 
 ## Convert
 

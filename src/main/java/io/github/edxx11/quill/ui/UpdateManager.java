@@ -39,7 +39,7 @@ final class UpdateManager {
 
     private static void say(String text) {
         note = text;
-        for (EditorWindow w : EditorWindow.OPEN) w.showUpdateNote(text);
+        for (DocTab w : DocTab.OPEN) w.showUpdateNote(text);
     }
 
     /** At start: tells how the last update went, once. */
@@ -58,7 +58,7 @@ final class UpdateManager {
     }
 
     /** The daily check from a new window, or the Help menu's check ({@code asked}). */
-    static void check(EditorWindow from, boolean asked) {
+    static void check(DocTab from, boolean asked) {
         Settings settings = Settings.get();
         io.github.edxx11.quill.update.Install here = io.github.edxx11.quill.update.Install.detect();
         if (asked && here.storeManaged()) {
@@ -88,7 +88,7 @@ final class UpdateManager {
         }));
     }
 
-    private static void found(EditorWindow from, Updates.Release r, boolean asked) {
+    private static void found(DocTab from, Updates.Release r, boolean asked) {
         Settings settings = Settings.get();
         Install install = Install.detect();
         Updater.Asset asset = Updater.pick(r.assets(), install);
@@ -114,7 +114,7 @@ final class UpdateManager {
         download(from, r, asset, install, asked || settings.updateMode == Updates.Mode.ASK);
     }
 
-    private static void download(EditorWindow from, Updates.Release r, Updater.Asset asset, Install install, boolean thenAsk) {
+    private static void download(DocTab from, Updates.Release r, Updater.Asset asset, Install install, boolean thenAsk) {
         busy = true;
         say("Downloading EDX Quill " + r.version() + "…");
         Thread t = new Thread(() -> {
@@ -148,9 +148,9 @@ final class UpdateManager {
         t.start();
     }
 
-    private static Component liveWindow(EditorWindow from) {
+    private static Component liveWindow(DocTab from) {
         if (from != null && from.isDisplayable()) return from;
-        return EditorWindow.OPEN.isEmpty() ? null : EditorWindow.OPEN.getLast();
+        return DocTab.OPEN.isEmpty() ? null : DocTab.OPEN.getLast();
     }
 
     /** "Restart and update now", "Update when I close" or "Not now". */
@@ -169,7 +169,7 @@ final class UpdateManager {
                 restartAfter = true;
                 say("Installing EDX Quill " + r.version() + "…");
                 QuillApp.exitAll();
-                if (!EditorWindow.OPEN.isEmpty()) {   // someone pressed Cancel on a save question
+                if (!DocTab.OPEN.isEmpty()) {   // someone pressed Cancel on a save question
                     restartAfter = false;
                     say("EDX Quill " + r.version() + " will be installed when you close EDX Quill.");
                 }

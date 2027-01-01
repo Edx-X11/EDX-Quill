@@ -3,6 +3,7 @@ package io.github.edxx11.quill.io;
 import io.github.edxx11.quill.model.Align;
 import io.github.edxx11.quill.model.Block;
 import io.github.edxx11.quill.model.Break;
+import io.github.edxx11.quill.model.Change;
 import io.github.edxx11.quill.model.Comment;
 import io.github.edxx11.quill.model.Doc;
 import io.github.edxx11.quill.model.Inline;
@@ -31,7 +32,7 @@ import java.util.Objects;
  * Reads Word 97–2003 documents (.doc, [MS-DOC]). Gets every word of the main text through the piece table, and on
  * top of that the paragraph styles, spacing and alignment, lists, tables with their merged cells, page breaks, fonts,
  * sizes, colours and the rest of a character's looks from the formatting pages; and pictures, footnotes, comments,
- * links, paper, header and footer from tables of their own. Tracked changes show as accepted. The words in text boxes
+ * links, paper, header and footer from tables of their own. Tracked changes stay tracked. The words in text boxes
  * are kept as paragraphs; drawings are left out. Files that are really RTF or HTML with a .doc name (Word could save
  * those) are read too. The phone version reads them the same way, in mobile/web/doc.js.
  */
@@ -110,9 +111,14 @@ public final class DocReader {
         int picture = -1;
         boolean fieldData;
         boolean deleted;
+        boolean added;
+        int addedBy = -1;
+        int addedWhen;
+        int deletedBy = -1;
+        int deletedWhen;
 
         boolean like(CharLook o) {
-            return marks.equals(o.marks) && font == o.font && halfPoints == o.halfPoints && Objects.equals(color, o.color) && Objects.equals(behind, o.behind);
+            return deleted == o.deleted && added == o.added && addedBy == o.addedBy && deletedBy == o.deletedBy && marks.equals(o.marks) && font == o.font && halfPoints == o.halfPoints && Objects.equals(color, o.color) && Objects.equals(behind, o.behind);
         }
 
         void set(Mark m, boolean on) {
@@ -153,6 +159,7 @@ public final class DocReader {
         quietly(() -> readNotes(2, 3, lengths[3]));
         quietly(() -> readNotes(46, 47, lengths[3] + lengths[4] + lengths[5] + lengths[6] + lengths[7]));
         quietly(this::readComments);
+        quietly(this::readPeople);
         quietly(this::readDrawings);
     }
 
@@ -536,6 +543,11 @@ public final class DocReader {
                     c.set(Mark.SUBSCRIPT, n == 2);
                 }
                 case 0x0800 -> c.deleted = on;
+                case 0x0801 -> c.added = on;
+                case 0x4804 -> c.addedBy = u16(word, at);
+                case 0x6805 -> c.addedWhen = word.getInt(at);
+                case 0x4863 -> c.deletedBy = u16(word, at);
+                case 0x6864 -> c.deletedWhen = word.getInt(at);
                 case 0x0806 -> c.fieldData = on;
                 case 0x4A4F -> c.font = u16(word, at);
                 case 0x4A43 -> c.halfPoints = u16(word, at);
@@ -552,6 +564,31 @@ public final class DocReader {
                 }
             }
         });
+    }
+
+    /** Who made tracked changes, by number. */
+    private final List<String> people = new ArrayList<>();
+
+    private void readPeople() {
+        if (cbRgFcLcb <= 51) return;
+        int at = word.getInt(fcLcb + 51 * 8);
+        int end = at + word.getInt(fcLcb + 51 * 8 + 4);
+        if (at < 0 || end > table.capacity() || end - at < 6 || u16(table, at) != 0xFFFF) return;
+        int n = u16(table, at + 2);
+        at += 6;
+        for (int i = 0; i < n && at + 2 <= end; i++) {
+            int length = u16(table, at);
+            people.add(new String(table.array(), at + 2, length * 2, StandardCharsets.UTF_16LE));
+            at += 2 + length * 2;
+        }
+    }
+
+    private Change change(CharLook c) {
+        if (!c.deleted && !c.added) return null;
+        int by = c.deleted && c.deletedBy >= 0 ? c.deletedBy : c.addedBy;
+        int t = c.deleted && c.deletedWhen != 0 ? c.deletedWhen : c.addedWhen;
+        String when = t == 0 ? "" : String.format(Locale.ROOT, "%04d-%02d-%02dT%02d:%02d:00Z", 1900 + (t >>> 20 & 511), t >>> 16 & 15, t >>> 11 & 31, t >>> 6 & 31, t & 63);
+        return new Change(!c.deleted, by >= 0 && by < people.size() ? people.get(by) : "", when);
     }
 
     private static String ink(int n) {
@@ -860,11 +897,11 @@ public final class DocReader {
                 font = null;
             }
             if (link != null) m.remove(Mark.UNDERLINE);   // links are underlined and coloured anyway
-            runs.add(new Run(buf.toString(), m, link, font, look.halfPoints / 2f, link != null || "000000".equals(look.color) ? null : look.color, look.behind, null, null));
+            runs.add(new Run(buf.toString(), m, link, font, look.halfPoints / 2f, link != null || "000000".equals(look.color) ? null : look.color, look.behind, null, null, change(look)));
             buf.setLength(0);
         }
 
-        private Block.Para paragraph(ParaLook p) {
+        private Block.Para paragraph(ParaLook p, Change end) {
             flush();
             Style style = styleByIstd.getOrDefault(p.style, Style.NORMAL);
             if (p.list > 0 && p.list < 0x7FF && !style.isHeading()) style = numberedByLfo.getOrDefault(p.list, false) ? Style.NUMBERED : Style.BULLET;
@@ -883,10 +920,10 @@ public final class DocReader {
                     if (!r.has(Mark.BOLD)) return r;
                     EnumSet<Mark> m = EnumSet.copyOf(r.marks());
                     m.remove(Mark.BOLD);
-                    return new Run(r.text(), m, r.link(), r.font(), r.size(), r.color(), r.highlight(), r.inline(), r.comment());
+                    return r.withMarks(m);
                 });
             }
-            Block.Para para = new Block.Para(style, align, p.level, runs, f);
+            Block.Para para = new Block.Para(style, align, p.level, runs, f, end);
             runs = new ArrayList<>();
             return para;
         }
@@ -939,13 +976,12 @@ public final class DocReader {
                     remark(commentAt.get(i));
                 }
                 if (main && boxAt.containsKey(i)) boxes.add(boxAt.get(i));
-                if (now.deleted) continue;   // a tracked change, shown as accepted
                 Inline in = main ? inlineAt.get(i) : null;
                 if (in == null && c == 0x01 && now.picture >= 0 && !now.fieldData) in = inlinePicture(now.picture);
                 if (in == null && c == 0x0B) in = Break.LINE;
                 if (in != null) {
                     flush();
-                    runs.add(Run.of(in));
+                    runs.add(Run.of(in).withChange(change(now)));
                     if (in instanceof Picture || in instanceof Break || c < ' ') continue;
                 }
                 if (!now.like(look)) {
@@ -957,7 +993,7 @@ public final class DocReader {
             }
             flush();
             if (!runs.isEmpty()) {
-                Block.Para last = paragraph(BODY);
+                Block.Para last = paragraph(BODY, null);
                 if (cell.isEmpty() && row.isEmpty()) body.add(last);
                 else cell.add(last);
             }
@@ -988,7 +1024,7 @@ public final class DocReader {
                     cell = new ArrayList<>();
                     return;
                 }
-                cell.add(paragraph(p));
+                cell.add(paragraph(p, c == 0x07 ? null : change(lookAt(fc))));
                 for (Block b : boxed()) if (b instanceof Block.Para q) cell.add(q);
                 if (c == 0x07) {
                     row.add(cell);
@@ -998,7 +1034,7 @@ public final class DocReader {
             }
             table();
             if (p.pageBreak && !body.isEmpty()) body.add(new Block.PageBreak());
-            body.add(paragraph(p));
+            body.add(paragraph(p, change(lookAt(fc))));
             body.addAll(boxed());
             if (c == 0x0C) body.add(new Block.PageBreak());
         }

@@ -53,7 +53,7 @@ public final class TextIO {
 
     /** UTF-8 text, Windows line endings on Windows so Notepad shows it properly, otherwise \n. */
     public static byte[] write(Doc doc) {
-        String text = doc.plainText();
+        String text = doc.settled(true).plainText();
         if (text.endsWith("\n")) text = text.substring(0, text.length() - 1);
         // footnotes keep their words: [1] in the text would need a place, so they're listed at the end
         int n = 0;

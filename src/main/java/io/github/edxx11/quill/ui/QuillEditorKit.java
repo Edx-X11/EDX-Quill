@@ -1,5 +1,6 @@
 package io.github.edxx11.quill.ui;
 
+import io.github.edxx11.quill.model.Change;
 import io.github.edxx11.quill.model.Style;
 
 import javax.swing.text.AbstractDocument;
@@ -38,7 +39,7 @@ public final class QuillEditorKit extends StyledEditorKit {
             case AbstractDocument.ParagraphElementName -> new QuillParagraphView(elem);
             case AbstractDocument.SectionElementName -> new BoxView(elem, View.Y_AXIS);
             case StyleConstants.ComponentElementName -> new ComponentView(elem);
-            case StyleConstants.IconElementName -> Inlines.of(elem.getAttributes()) instanceof io.github.edxx11.quill.model.Break ? new BreakView(elem) : new IconView(elem);
+            case StyleConstants.IconElementName -> Inlines.of(elem.getAttributes()) instanceof io.github.edxx11.quill.model.Break ? new BreakView(elem) : new ObjectView(elem);
             default -> new QuillLabelView(elem);
         };
     }
@@ -52,6 +53,7 @@ public final class QuillEditorKit extends StyledEditorKit {
     protected void createInputAttributes(Element element, javax.swing.text.MutableAttributeSet set) {
         super.createInputAttributes(element, set);
         set.removeAttribute(Look.COMMENT);
+        set.removeAttribute(Look.CHANGE);
         if (set.isDefined(Look.LINK)) Look.link(set, null, Theme.Paper.NIGHT);
     }
 
@@ -112,6 +114,56 @@ public final class QuillEditorKit extends StyledEditorKit {
             }
         }
         return sb.toString();
+    }
+
+    /** A picture or footnote: one that was added or taken out has a line round it. */
+    static final class ObjectView extends IconView {
+        ObjectView(Element elem) {
+            super(elem);
+        }
+
+        // IconView keeps the icon it started with: these look again, as an equation or a picture's size can change
+
+        private javax.swing.Icon icon() {
+            return StyleConstants.getIcon(getElement().getAttributes());
+        }
+
+        @Override
+        public float getPreferredSpan(int axis) {
+            javax.swing.Icon i = icon();
+            return i == null ? super.getPreferredSpan(axis) : axis == X_AXIS ? i.getIconWidth() : i.getIconHeight();
+        }
+
+        @Override
+        public void changedUpdate(javax.swing.event.DocumentEvent e, Shape a, javax.swing.text.ViewFactory f) {
+            super.changedUpdate(e, a, f);
+            preferenceChanged(null, true, true);
+        }
+
+        /** An equation stands on the line like text does, with part of it below; everything else sits on top of it. */
+        @Override
+        public float getAlignment(int axis) {
+            if (axis == Y_AXIS && StyleConstants.getIcon(getElement().getAttributes()) instanceof Inlines.FormulaIcon f) return (float) f.ascent() / Math.max(1, f.getIconHeight());
+            return super.getAlignment(axis);
+        }
+
+        @Override
+        public void paint(Graphics g, Shape a) {
+            if (!Blocks.printing && getContainer() instanceof javax.swing.text.JTextComponent t && t.getSelectionStart() <= getStartOffset() && t.getSelectionEnd() >= getEndOffset()
+                    && Inlines.of(getElement().getAttributes()) instanceof io.github.edxx11.quill.model.Formula) {
+                Rectangle r = a.getBounds();
+                g.setColor(t.getSelectionColor());
+                g.fillRect(r.x, r.y, r.width, r.height);
+            }
+            Rectangle at = a.getBounds();
+            if (icon() != null) icon().paintIcon(getContainer(), g, at.x, at.y);
+            Change c = Look.changeOf(getElement().getAttributes());
+            if (c == null || !(getDocument() instanceof QuillDocument doc)) return;
+            Rectangle r = a.getBounds();
+            g.setColor(Look.changeColor(c, doc.paper()));
+            g.drawRect(r.x, r.y, r.width - 1, r.height - 1);
+            if (!c.added()) g.drawLine(r.x, r.y + r.height / 2, r.x + r.width - 1, r.y + r.height / 2);
+        }
     }
 
     /** A line break: as tall as the text around it, next to no width, and nothing fits on the line after it. */
@@ -177,8 +229,43 @@ public final class QuillEditorKit extends StyledEditorKit {
         @Override
         public Font getFont() {
             Font f = super.getFont();
-            // Swing only takes two pixels off raised text; Word sets it at about two thirds
-            return isSuperscript() || isSubscript() ? f.deriveFont((f.getSize2D() + 2) * 0.67f) : f;
+            if (!(getDocument() instanceof QuillDocument doc)) return f;
+            // Swing's sizes are whole pixels: 11 points would come out as 11.25, and lines would break elsewhere at each zoom
+            float points = Look.pointsOf(getAttributes());
+            if (points <= 0) points = Look.sizeOf(Look.styleOf(getElement().getParentElement().getAttributes()));
+            float size = Math.max(1f, Look.px(points, doc.zoom()));
+            // and it only takes two pixels off raised text; Word sets it at about two thirds
+            if (isSuperscript() || isSubscript()) size *= 0.67f;
+            if (f != rounded || exact == null || exact.getSize2D() != size) {
+                rounded = f;
+                exact = f.deriveFont(size);
+            }
+            return exact;
+        }
+
+        private Font rounded;
+        private Font exact;
+
+        private Change change() {
+            return Look.changeOf(getElement().getAttributes());
+        }
+
+        @Override
+        public java.awt.Color getForeground() {
+            Change c = change();
+            return c != null && getDocument() instanceof QuillDocument doc ? Look.changeColor(c, doc.paper()) : super.getForeground();
+        }
+
+        @Override
+        public boolean isUnderline() {
+            Change c = change();
+            return c != null && c.added() || super.isUnderline();
+        }
+
+        @Override
+        public boolean isStrikeThrough() {
+            Change c = change();
+            return c != null && !c.added() || super.isStrikeThrough();
         }
 
         @Override
@@ -237,12 +324,22 @@ public final class QuillEditorKit extends StyledEditorKit {
                 float tallest = 0;
                 for (int i = 0; i < getElement().getElementCount(); i++) {
                     AttributeSet a = getElement().getElement(i).getAttributes();
-                    if (Inlines.of(a) instanceof io.github.edxx11.quill.model.Picture) tallest = Math.max(tallest, StyleConstants.getIcon(a).getIconHeight());
+                    if (Inlines.of(a) instanceof io.github.edxx11.quill.model.Picture || Inlines.of(a) instanceof io.github.edxx11.quill.model.Formula) tallest = Math.max(tallest, StyleConstants.getIcon(a).getIconHeight());
                 }
                 if (tallest > text * 1.5f) line *= text / tallest;
             }
             setLineSpacing(line);
             super.layout(width, height);
+        }
+
+        /** In columns, the rest of the page's width isn't for this text. */
+        private int beside() {
+            return getDocument() instanceof QuillDocument doc && doc.hasColumns() && !(QuillDocument.blockOf(getElement()) instanceof Blocks.Marker) ? Math.max(0, doc.contentWidth() - doc.widthAt(getStartOffset())) : 0;
+        }
+
+        @Override
+        protected short getRightInset() {
+            return (short) Math.min(Short.MAX_VALUE, super.getRightInset() + beside());
         }
 
         /** Set once the first line has been drawn: Swing draws a hanging one twice, which makes it look bold. */
@@ -258,7 +355,8 @@ public final class QuillEditorKit extends StyledEditorKit {
         @Override
         public void paint(Graphics g, Shape allocation) {
             firstDrawn = false;
-            Rectangle r = allocation instanceof Rectangle rect ? rect : allocation.getBounds();
+            Rectangle r = new Rectangle(allocation.getBounds());
+            r.width -= beside();
             AttributeSet a = getElement().getAttributes();
             Style style = Look.styleOf(a);
             if (!(getDocument() instanceof QuillDocument doc)) {
@@ -282,6 +380,23 @@ public final class QuillEditorKit extends StyledEditorKit {
             }
             g2.dispose();
             super.paint(g, allocation);
+            Change end = Look.endOf(a);
+            if (end != null) {   // a paragraph's end that was added or taken out shows as the sign for one
+                try {
+                    Rectangle at = modelToView(getEndOffset() - 1, allocation, javax.swing.text.Position.Bias.Forward).getBounds();
+                    Graphics2D ge = (Graphics2D) g.create();
+                    ge.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+                    ge.setFont(new Font(Theme.BODY_FONT, Font.PLAIN, Math.round(Look.px(Look.BASE_SIZE, zoom))));
+                    ge.setColor(Look.changeColor(end, paper));
+                    FontMetrics fm = ge.getFontMetrics();
+                    int y = at.y + Math.min(at.height, fm.getHeight()) - fm.getDescent();
+                    ge.drawString("\u00B6", at.x + 2, y);
+                    if (!end.added()) ge.drawLine(at.x + 1, y - fm.getAscent() / 3, at.x + 3 + fm.charWidth('\u00B6'), y - fm.getAscent() / 3);
+                    ge.dispose();
+                } catch (javax.swing.text.BadLocationException e) {
+                    // not laid out yet
+                }
+            }
             if (style == Style.CHECKLIST) {
                 Graphics2D gc = (Graphics2D) g.create();
                 gc.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
@@ -293,7 +408,7 @@ public final class QuillEditorKit extends StyledEditorKit {
                 Graphics2D gm = (Graphics2D) g.create();
                 gm.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
                 gm.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-                Font f = new Font(Theme.BODY_FONT, Font.PLAIN, Math.round(Look.px(Look.BASE_SIZE, zoom)));
+                Font f = new Font(Theme.BODY_FONT, Font.PLAIN, 1).deriveFont(Look.px(Look.BASE_SIZE, zoom));
                 gm.setFont(f);
                 FontMetrics fm = gm.getFontMetrics();
                 Shape first = getChildAllocation(0, allocation);

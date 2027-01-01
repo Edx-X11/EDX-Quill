@@ -38,7 +38,8 @@ public final class WebExport {
 
     // ------------------------------------------------------------------------------------------ HTML
 
-    public static String html(Doc doc) {
+    public static String html(Doc marked) {
+        Doc doc = marked.settled(true);
         String title = doc.meta().title().isBlank() ? "Document" : doc.meta().title();
         StringBuilder b = new StringBuilder();
         b.append("""
@@ -71,6 +72,7 @@ public final class WebExport {
                   th { border: 1px solid #e6c9d0; padding: 0.35em 0.6em; background: #f6ecee; text-align: left; vertical-align: top; font-weight: inherit; }
                   hr { border: 0; border-top: 1px solid #d8b8c0; } hr.notes { margin-top: 3em; } ol.notes { font-size: 0.9em; }
                   sup, sub { line-height: 0; }
+                  @media (max-width: 40em) { .columns { column-count: 1 !important; } }
                   hr.page-break { border: 0; border-top: 1px dashed #d8b8c0; margin: 2em 0; }
                   @media print { hr.page-break { border: 0; margin: 0; break-after: page; } body { margin: 0; max-width: none; } }
                 </style>
@@ -78,17 +80,20 @@ public final class WebExport {
                 <body>
                 """);
         WebExport w = new WebExport(doc);
-        w.blocks(b, doc.body());
+        w.blocks(b, Block.Columns.tidy(doc.body()));
+        if (w.columns) b.append("</div>\n");
         w.footnotes(b);
         b.append("</body>\n</html>\n");
         return b.toString();
     }
 
     /** Just the content, for the clipboard. */
-    public static String fragment(Doc doc) {
+    public static String fragment(Doc marked) {
+        Doc doc = marked.settled(true);
         StringBuilder b = new StringBuilder("<html><body>\n");
         WebExport w = new WebExport(doc);
-        w.blocks(b, doc.body());
+        w.blocks(b, Block.Columns.tidy(doc.body()));
+        if (w.columns) b.append("</div>\n");
         w.footnotes(b);
         return b.append("</body></html>").toString();
     }
@@ -113,6 +118,8 @@ public final class WebExport {
         b.append("</nav>\n");
     }
 
+    private boolean columns;
+
     private void blocks(StringBuilder b, List<Block> body) {
         int i = 0;
         while (i < body.size()) {
@@ -121,7 +128,12 @@ public final class WebExport {
                 i = list(b, body, i, 0);
                 continue;
             }
-            if (blk instanceof Block.PageBreak) b.append("<hr class=\"page-break\">\n");
+            if (blk instanceof Block.Columns c) {
+                if (columns) b.append("</div>\n");
+                columns = c.count() > 1;
+                if (columns) b.append("<div class=\"columns\" style=\"column-count:").append(c.count()).append(";column-gap:").append(num(c.gap())).append("pt").append(c.line() ? ";column-rule:1px solid #c9b8be" : "").append("\">\n");
+            } else if (blk instanceof Block.ColumnBreak) b.append("<div class=\"column-break\" style=\"break-after:column\"></div>\n");
+            else if (blk instanceof Block.PageBreak) b.append("<hr class=\"page-break\">\n");
             else if (blk instanceof Block.Rule) b.append("<hr>\n");
             else if (blk instanceof Block.Contents) contents(b);
             else if (blk instanceof Block.Table t) table(b, t);
@@ -255,6 +267,7 @@ public final class WebExport {
             String text = switch (r.inline()) {
                 case null -> esc(r.text()).replace("\t", "&emsp;");
                 case Break l -> "<br>";
+                case io.github.edxx11.quill.model.Formula f -> f.toMathMl();
                 case Picture p -> "<img src=\"data:" + esc(p.type()) + ";base64," + Base64.getEncoder().encodeToString(p.data()) + "\" alt=\"" + esc(p.alt())
                         + "\" style=\"width:" + num(p.width()) + "pt;" + (p.width() > 468 ? "height:auto" : "height:" + num(p.height()) + "pt") + "\">";
                 case Note n -> {
@@ -293,7 +306,8 @@ public final class WebExport {
     // ------------------------------------------------------------------------------------------ Markdown
 
     /** GitHub-flavoured Markdown: what Markdown can't show (alignment, fonts, sizes, underline) is left out. */
-    public static String markdown(Doc doc) {
+    public static String markdown(Doc marked) {
+        Doc doc = marked.settled(true);
         StringBuilder b = new StringBuilder();
         List<Block> body = doc.body();
         int[] numbers = new int[9];
@@ -303,6 +317,7 @@ public final class WebExport {
             Block prev = i > 0 ? body.get(i - 1) : null;
             boolean prevList = prev instanceof Block.Para pp && pp.style().isList();
             boolean prevCode = prev instanceof Block.Para pc && pc.style() == Style.CODE;
+            if (blk instanceof Block.Columns || blk instanceof Block.ColumnBreak) continue;   // Markdown has no columns
             if (blk instanceof Block.PageBreak || blk instanceof Block.Rule) {
                 b.append(gap(b)).append("---\n");
             } else if (blk instanceof Block.Contents) {
@@ -382,6 +397,10 @@ public final class WebExport {
         for (Run r : runs) {
             if (r.inline() == Break.LINE) {
                 b.append("<br>");   // two spaces at the end of a line are too easily lost, and break headings and tables
+                continue;
+            }
+            if (r.inline() instanceof io.github.edxx11.quill.model.Formula f) {
+                b.append(f.display() ? "$$" : "$").append(f.tex()).append(f.display() ? "$$" : "$");   // GitHub and most notes apps know these
                 continue;
             }
             if (r.inline() instanceof Note n) {

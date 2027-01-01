@@ -51,6 +51,7 @@ Every release lists a `SHA256SUMS` file to check downloads with. Windows and mac
 - **Backs up to the cloud**: each save can put a dated copy in your Google Drive, OneDrive, Dropbox or iCloud Drive folder, or on your own EDX Drive, NAS or Nextcloud, and **File → Version history** brings back any earlier version. See [Backup and cloud](https://github.com/Edx-X11/EDX-Quill/wiki/Backup-and-Cloud).
 - **Zooms like Word**: `Ctrl` + mouse wheel, or the zoom corner's slider, set sizes and page fitting.
 - **Writes** with title, three heading levels, quotes, code blocks, bulleted and numbered lists (nested, with Tab), bold, italic, underline, strikethrough, inline code, fonts and sizes, links, tables, page breaks, and four alignments.
+- **Sets text in columns**, two to four, with a page preview that shows every page as it will print.
 - **Helps you find your way**: an outline of your headings, find and replace (match case, whole words, regex), a command palette (`Ctrl+Shift+P`) and Word's keyboard shortcuts.
 - **Keeps your work safe**: saves never half-write a file, and unsaved work is kept every 30 seconds and offered back if EDX Quill or the computer stops unexpectedly.
 - **Keeps itself up to date**: new versions download in the background, are checked against their SHA-256, and install when you close EDX Quill. It asks first, or not, as you choose in **Help → Updates**.
@@ -74,7 +75,7 @@ The [Command line](https://github.com/Edx-X11/EDX-Quill/wiki/Command-Line) page 
 
 ## How well does it handle Word files?
 
-Text, styles, lists, fonts, sizes and colours, spacing and indents, pictures, footnotes, comments, links, tables, page breaks, headers and footers come through both ways. Tracked changes can be shown as accepted, as before, or marked in colour; merged table cells stay merged; columns, text boxes, charts and equations aren't kept, and EDX Quill offers to keep the original before saving over a file that has them. The [File formats](https://github.com/Edx-X11/EDX-Quill/wiki/File-Formats) page has the details for every format.
+Text, styles, lists, fonts, sizes and colours, spacing and indents, pictures, equations, footnotes, comments, links, tables, page breaks, headers and footers come through both ways. Tracked changes stay tracked, and you can accept, reject and make your own; merged table cells stay merged and columns stay columns; text boxes and charts aren't kept, and EDX Quill offers to keep the original before saving over a file that has them. The [File formats](https://github.com/Edx-X11/EDX-Quill/wiki/File-Formats) page has the details for every format.
 
 ## Building it yourself
 

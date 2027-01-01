@@ -3,8 +3,11 @@ package io.github.edxx11.quill.io;
 import io.github.edxx11.quill.model.Align;
 import io.github.edxx11.quill.model.Block;
 import io.github.edxx11.quill.model.Break;
+import io.github.edxx11.quill.model.Change;
 import io.github.edxx11.quill.model.Comment;
 import io.github.edxx11.quill.model.Doc;
+import io.github.edxx11.quill.math.Xml;
+import io.github.edxx11.quill.model.Formula;
 import io.github.edxx11.quill.model.Inline;
 import io.github.edxx11.quill.model.Mark;
 import io.github.edxx11.quill.model.Note;
@@ -63,20 +66,12 @@ public final class DocxReader {
     /** Pictures read so far by part, so one used twice is held once. */
     private final Map<String, byte[]> media = new HashMap<>();
 
-    private final WordExtras.Changes changes;
-    private static final String INSERTED = "2E9E5B";
-    private static final String DELETED = "D0453A";
+    private boolean tracking;
 
-    private DocxReader(WordExtras.Changes changes) {
-        this.changes = changes;
+    private DocxReader() {
     }
 
     public static Doc read(InputStream in) throws IOException {
-        return read(in, WordExtras.Changes.ACCEPTED);
-    }
-
-    /** Reads a document, showing its tracked changes one of three ways. */
-    public static Doc read(InputStream in, WordExtras.Changes changes) throws IOException {
         Map<String, byte[]> parts = new HashMap<>();
         long total = 0;
         try (ZipInputStream zip = new ZipInputStream(in)) {
@@ -95,7 +90,7 @@ public final class DocxReader {
         }
         byte[] main = parts.get("word/document.xml");
         if (main == null) throw new IOException("This isn't a Word document: there's no word/document.xml inside.");
-        DocxReader r = new DocxReader(changes);
+        DocxReader r = new DocxReader();
         r.parts = parts;
         try {
             if (parts.containsKey("word/styles.xml")) r.readStyles(parts.get("word/styles.xml"));
@@ -106,6 +101,7 @@ public final class DocxReader {
             r.readNotes(parts.get("word/endnotes.xml"), "endnote", r.endnotes);
             r.readComments(parts.get("word/comments.xml"));
             // documents from EDX Quill 1 say nothing about page numbers, but were always printed with them
+            r.tracking = tracks(parts.get("word/settings.xml"));
             byte[] app = parts.get("docProps/app.xml");
             String made = app == null ? "" : new String(app, java.nio.charset.StandardCharsets.UTF_8);
             boolean older = made.contains("<Application>EDX Quill<") && !made.contains("<AppVersion>");
@@ -113,6 +109,14 @@ public final class DocxReader {
         } catch (XMLStreamException e) {
             throw new IOException("The Word document is damaged: " + e.getMessage(), e);
         }
+    }
+
+    /** Whether the document asks for changes to be tracked. */
+    private static boolean tracks(byte[] settings) throws XMLStreamException {
+        if (settings == null) return false;
+        XMLStreamReader x = xml(settings);
+        while (x.hasNext()) if (x.next() == XMLStreamConstants.START_ELEMENT && x.getLocalName().equals("trackRevisions") && W.equals(x.getNamespaceURI())) return on(x);
+        return false;
     }
 
     static XMLStreamReader xml(byte[] data) throws XMLStreamException {
@@ -494,8 +498,11 @@ public final class DocxReader {
         String numId;
         boolean pageBreakBefore;
         boolean ruled;
-        /** The paragraph's own mark was inserted or deleted: with nothing left in it, it goes. */
-        boolean gone;
+        /** The settings of the part of the document that ends with this paragraph. */
+        Part part;
+        boolean tiny;
+        /** How its end was added or taken out. */
+        Change end;
         float line;
         float before = -1;
         float after = -1;
@@ -511,8 +518,12 @@ public final class DocxReader {
             // list paragraphs carry their list's own indents: only a level is kept
             ParaFormat f = style.isList() ? new ParaFormat(line, before, after, 0, 0, checked)
                     : new ParaFormat(line, before, after, left > 0 ? left - base : 0, first, false);
-            return new Block.Para(style, align, style.isList() ? level : 0, runs, f);
+            return new Block.Para(style, align, style.isList() ? level : 0, runs, f, end);
         }
+    }
+
+    /** A part of the document ("section"): where it starts, its columns, and how it follows the one before. */
+    private record Part(int at, int count, float gap, boolean line, String type) {
     }
 
     /** The run being read. */
@@ -523,8 +534,7 @@ public final class DocxReader {
         float size;
         String color;
         String highlight;
-        /** Tracked: 1 inserted, -1 deleted. */
-        int change;
+        Change change;
 
         /** A new run carrying on with the same formatting (after a line break inside a run). */
         Rn next() {
@@ -545,8 +555,6 @@ public final class DocxReader {
         final List<List<String>> fills = new ArrayList<>();
         final List<Float> widths = new ArrayList<>();
         boolean header;
-        /** The row being read was inserted or deleted, and isn't shown. */
-        boolean rowGone;
         /** The cell being read: columns it covers, its colour. */
         int span = 1;
         String fill = "";
@@ -595,8 +603,7 @@ public final class DocxReader {
         String link = null;
         boolean inRunProps = false;
         boolean inParaProps = false;
-        int inserted = 0;    // inside tracked insertions and deletions that are being shown
-        int deleted = 0;
+        Deque<Change> open = new ArrayDeque<>();   // the tracked changes being read, innermost first
         int skipDepth = 0;   // inside deleted text, field codes, fallback content...
         // fields: true while reading a field's instructions (hidden), false once its result starts (shown)
         Deque<Boolean> fields = new ArrayDeque<>();
@@ -606,6 +613,10 @@ public final class DocxReader {
         boolean inRowProps = false;
         int sdt = 0;             // depth of content controls, and the one that holds the table of contents
         int tocSdt = 0;
+        // the parts of the document with their own settings: what matters here is their columns
+        List<Part> parts = new ArrayList<>();
+        int partStart = 0;
+        Part cols = null;
         String headerRel = null;
         String footerRel = null;
         boolean landscape = false;
@@ -627,28 +638,40 @@ public final class DocxReader {
                 boolean change = W.equals(ns) && (n.equals("ins") || n.equals("del") || n.equals("moveFrom") || n.equals("moveTo"));
                 if (change) {
                     boolean out = n.equals("del") || n.equals("moveFrom");
+                    Change made = new Change(!out, x.getAttributeValue(W, "author"), x.getAttributeValue(W, "date"));
                     if (inParaProps || inRunProps) {   // about the paragraph's end, not about words
-                        if (p != null && inParaProps && changes == (out ? WordExtras.Changes.ACCEPTED : WordExtras.Changes.ORIGINAL)) p.gone = true;
+                        if (p != null && inParaProps && (p.end == null || out)) p.end = made;
                         skipDepth = 1;
                         continue;
                     }
-                    if (inRowProps) {
-                        if (!tables.isEmpty() && changes == (out ? WordExtras.Changes.ACCEPTED : WordExtras.Changes.ORIGINAL)) tables.peek().rowGone = true;
+                    if (inRowProps) {   // the row stays: its words say they were taken out themselves
                         skipDepth = 1;
                         continue;
                     }
-                    if (changes == (out ? WordExtras.Changes.ACCEPTED : WordExtras.Changes.ORIGINAL)) {
-                        skipDepth = 1;
-                        continue;
-                    }
-                    if (out) deleted++;
-                    else inserted++;
+                    open.push(made);
                     continue;
                 }
                 if ("Fallback".equals(n) || (W.equals(ns) && (n.equals("instrText") || n.equals("delInstrText")
                         || n.endsWith("PrChange") || n.equals("tblGridChange")
                         || n.equals("commentReference")))) {
                     skipDepth = 1;
+                    continue;
+                }
+                if (ns != null && ns.endsWith("/math") && (n.equals("oMath") || n.equals("oMathPara"))) {
+                    Xml m = Xml.read(x);   // the reader is at its end now
+                    if (p == null || tocSdt > 0) continue;
+                    boolean own = n.equals("oMathPara");
+                    boolean alone = own && p.runs.isEmpty() && (r == null || r.text.isEmpty());
+                    boolean first = true;
+                    for (Xml one : own ? m.children().stream().filter(c -> c.name().equals("oMath")).toList() : List.of(m)) {
+                        if (!first) p.runs.add(Run.of(Break.LINE).withChange(open.peek()));
+                        first = false;
+                        p.runs.add(new Run(Run.OBJECT, Set.of(), link, null, 0f, null, null, Formula.ofWord(one, own), remark(remarks), open.peek()));
+                    }
+                    if (alone) {   // in the middle, unless it says otherwise
+                        String jc = m.children().stream().filter(c -> c.name().equals("oMathParaPr")).flatMap(c -> c.children().stream()).filter(c -> c.name().equals("jc")).map(c -> c.attributes().get("val")).findFirst().orElse("centerGroup");
+                        p.align = jc.equals("left") ? Align.LEFT : jc.equals("right") ? Align.RIGHT : Align.CENTER;
+                    }
                     continue;
                 }
                 if (!W.equals(ns)) continue;
@@ -680,7 +703,6 @@ public final class DocxReader {
                         if (!tables.isEmpty()) {
                             rows.push(new ArrayList<>());
                             tables.peek().fills.add(new ArrayList<>());
-                            tables.peek().rowGone = false;
                             tables.peek().row.clear();
                         }
                     }
@@ -759,6 +781,7 @@ public final class DocxReader {
                         p.after = points(x.getAttributeValue(W, "after"), p.after);
                         int line = parseInt(x.getAttributeValue(W, "line"), 0);
                         String rule = x.getAttributeValue(W, "lineRule");
+                        p.tiny = line > 0 && line <= 20 && "exact".equals(rule);
                         if (line > 0 && (rule == null || rule.equals("auto"))) p.line = line / 240f;
                     }
                     case "ind" -> {
@@ -800,7 +823,7 @@ public final class DocxReader {
                     }
                     case "r" -> {
                         r = new Rn();
-                        if (changes == WordExtras.Changes.MARKED) r.change = deleted > 0 ? -1 : inserted > 0 ? 1 : 0;
+                        for (Change c : open) if (r.change == null || !c.added()) r.change = c;   // taken out again counts as taken out
                         inRunProps = false;
                     }
                     case "rPr" -> inRunProps = !inParaProps;
@@ -846,8 +869,12 @@ public final class DocxReader {
                             if (!p.runs.isEmpty() || p.done.isEmpty() && p.style != Style.NORMAL) p.done.add(p.build());
                             p.done.add(new Block.PageBreak());
                             p.runs.clear();
-                        } else if (!"column".equals(type)) {
-                            p.runs.add(Run.of(Break.LINE));
+                        } else if ("column".equals(type)) {
+                            if (!p.runs.isEmpty()) p.done.add(p.build());
+                            p.done.add(new Block.ColumnBreak());
+                            p.runs.clear();
+                        } else {
+                            p.runs.add(Run.of(Break.LINE).withChange(r.change));
                         }
                     }
                     case "fldChar" -> {
@@ -860,6 +887,15 @@ public final class DocxReader {
                         } else if ("end".equals(t) && !fields.isEmpty()) {
                             fields.pop();
                         }
+                    }
+                    case "sectPr" -> {
+                        cols = new Part(partStart, 1, Block.Columns.GAP, false, "nextPage");
+                    }
+                    case "type" -> {
+                        if (cols != null) cols = new Part(cols.at, cols.count, cols.gap, cols.line, String.valueOf(val(x)));
+                    }
+                    case "cols" -> {
+                        if (cols != null) cols = new Part(cols.at, parseInt(x.getAttributeValue(W, "num"), 1), parseInt(x.getAttributeValue(W, "space"), 720) / 20f, "1".equals(x.getAttributeValue(W, "sep")) || "true".equals(x.getAttributeValue(W, "sep")) || "on".equals(x.getAttributeValue(W, "sep")), cols.type);
                     }
                     case "pgSz" -> {
                         int w = parseInt(x.getAttributeValue(W, "w"), 0);
@@ -883,8 +919,7 @@ public final class DocxReader {
                 }
                 if (!W.equals(x.getNamespaceURI())) continue;
                 switch (x.getLocalName()) {
-                    case "del", "moveFrom" -> deleted--;
-                    case "ins", "moveTo" -> inserted--;
+                    case "del", "moveFrom", "ins", "moveTo" -> open.poll();
                     default -> {
                     }
                 }
@@ -894,6 +929,11 @@ public final class DocxReader {
                 }
                 if (tocSdt > 0) continue;
                 switch (x.getLocalName()) {
+                    case "sectPr" -> {
+                        if (cols != null && p != null) p.part = cols;
+                        else if (cols != null && cells.isEmpty()) parts.add(cols);
+                        cols = null;
+                    }
                     case "pPr" -> inParaProps = false;
                     case "trPr" -> inRowProps = false;
                     case "tcPr" -> inCellProps = false;
@@ -905,24 +945,31 @@ public final class DocxReader {
                     case "hyperlink" -> link = null;
                     case "p" -> {
                         if (p == null) break;
+                        Part part = p.part;
+                        if (part != null && p.tiny && p.runs.isEmpty() && p.done.isEmpty()) {   // only there to hold the settings
+                            parts.add(part);
+                            partStart = body.size();
+                            p = null;
+                            break;
+                        }
                         List<Block> made = new ArrayList<>();
                         if (p.ruled && p.runs.isEmpty() && p.done.isEmpty() && cells.isEmpty()) {
                             body.add(new Block.Rule());
                             p = null;
                             break;
                         }
-                        if (p.gone && p.runs.isEmpty() && p.done.isEmpty() && (cells.isEmpty() || !cells.peek().isEmpty())) {
-                            p = null;
-                            break;
-                        }
                         if (p.pageBreakBefore) made.add(new Block.PageBreak());
                         made.addAll(p.done);
                         // text after a page break continues the paragraph; nothing after it means nothing to add
-                        if (p.done.isEmpty() || !p.runs.isEmpty() || !(p.done.getLast() instanceof Block.PageBreak)) made.add(p.build());
+                        if (p.done.isEmpty() || !p.runs.isEmpty() || !(p.done.getLast() instanceof Block.PageBreak || p.done.getLast() instanceof Block.ColumnBreak)) made.add(p.build());
                         if (!cells.isEmpty()) {
                             for (Block b : made) if (b instanceof Block.Para para) cells.peek().add(para);
                         } else {
                             body.addAll(made);
+                            if (part != null) {
+                                parts.add(part);
+                                partStart = body.size();
+                            }
                         }
                         p = null;
                     }
@@ -943,11 +990,8 @@ public final class DocxReader {
                         if (rows.isEmpty() || tables.isEmpty()) break;
                         T t = tables.peek();
                         List<List<Block.Para>> row = rows.pop();
-                        if (t.rowGone) t.fills.removeLast();
-                        else {
-                            t.rows.add(row);
-                            t.endRow();
-                        }
+                        t.rows.add(row);
+                        t.endRow();
                     }
                     case "tbl" -> {
                         if (tables.isEmpty()) break;
@@ -973,6 +1017,15 @@ public final class DocxReader {
                 }
             }
         }
+        for (int i = parts.size() - 1; i >= 0; i--) {
+            Part c = parts.get(i);
+            int at = Math.min(c.at, body.size());
+            body.add(at, new Block.Columns(c.count, c.gap, c.line));
+            if (i == 0 || c.type.equals("continuous")) continue;
+            if (c.type.equals("nextColumn")) body.add(at, new Block.ColumnBreak());
+            else if (at > 0 && at < body.size() - 1 && !(body.get(at - 1) instanceof Block.PageBreak)) body.add(at, new Block.PageBreak());
+        }
+        body = new ArrayList<>(Block.Columns.tidy(body));
         // the empty paragraph Word puts after every table isn't needed in Quill
         List<Block> tidy = new ArrayList<>();
         for (int i = 0; i < body.size(); i++) {
@@ -987,7 +1040,7 @@ public final class DocxReader {
         }
         String header = readPageLine(headerRel);
         String footer = footerRel == null ? meta.page().footer() : readPageLine(footerRel);
-        return new Doc(new Doc.Meta(meta.title(), meta.author(), size, margin, new Doc.Page(landscape, top, right, bottom, header, footer)), tidy);
+        return new Doc(new Doc.Meta(meta.title(), meta.author(), size, margin, new Doc.Page(landscape, top, right, bottom, header, footer), tracking), tidy);
     }
 
     private static void mark(Rn r, boolean inRunProps, XMLStreamReader x, Mark m) {
@@ -1004,8 +1057,8 @@ public final class DocxReader {
 
     private static void addInline(P p, Rn r, String link, Inline what, Comment remark) {
         flushRun(p, r, link, remark);
-        p.runs.add(what instanceof Note ? new Run(Run.OBJECT, Set.of(), null, null, 0f, null, null, what, remark)
-                : new Run(Run.OBJECT, r.marks, link, null, 0f, null, null, what, remark));
+        p.runs.add(what instanceof Note ? new Run(Run.OBJECT, Set.of(), null, null, 0f, null, null, what, remark, r.change)
+                : new Run(Run.OBJECT, r.marks, link, null, 0f, null, null, what, remark, r.change));
     }
 
     private static float points(String twips, float otherwise) {
@@ -1013,11 +1066,7 @@ public final class DocxReader {
     }
 
     private static void flushRun(P p, Rn r, String link, Comment remark) {
-        if (r.change != 0) {
-            r.marks.add(r.change > 0 ? Mark.UNDERLINE : Mark.STRIKE);
-            r.color = r.change > 0 ? INSERTED : DELETED;
-        }
-        if (!r.text.isEmpty()) p.runs.add(new Run(r.text.toString(), r.marks, link, r.font, r.size, r.color, r.highlight, null, remark));
+        if (!r.text.isEmpty()) p.runs.add(new Run(r.text.toString(), r.marks, link, r.font, r.size, r.color, r.highlight, null, remark, r.change));
         r.text.setLength(0);
     }
 

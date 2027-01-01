@@ -6,6 +6,7 @@ import io.github.edxx11.quill.io.HtmlReader;
 import io.github.edxx11.quill.io.Pictures;
 import io.github.edxx11.quill.io.WebExport;
 import io.github.edxx11.quill.model.Block;
+import io.github.edxx11.quill.model.Change;
 import io.github.edxx11.quill.model.Comment;
 import io.github.edxx11.quill.model.Doc;
 import io.github.edxx11.quill.model.Inline;
@@ -91,11 +92,13 @@ public final class EditorPane extends JTextPane {
             @Override
             public void insertUpdate(javax.swing.event.DocumentEvent e) {
                 if (!silent) onEdit.run();
+                keepWidths(doc.hasColumns() && doc.holdsObjects(e.getOffset(), e.getLength()));
             }
 
             @Override
             public void removeUpdate(javax.swing.event.DocumentEvent e) {
                 if (!silent) onEdit.run();
+                keepWidths(false);
             }
 
             @Override
@@ -166,7 +169,14 @@ public final class EditorPane extends JTextPane {
     public String getToolTipText(java.awt.event.MouseEvent e) {
         int at = viewToModel2D(e.getPoint());
         for (int p = Math.max(0, at - 1); p <= at; p++) {
+            if (inline(p) instanceof io.github.edxx11.quill.model.Formula) {
+                java.awt.Rectangle r = boxOf(p);
+                if (r != null && r.contains(e.getPoint())) return "Double-click to change this equation";
+            }
             if (inline(p) instanceof Note n) return tip("Footnote: " + n.text(), "Double-click to edit");
+        }
+        for (QuillDocument.Found f : changed() ? doc.changes() : List.<QuillDocument.Found>of()) {
+            if (f.table() == null && at >= f.from() && at < f.to()) return tip(describe(f.change()), "Right-click to accept or reject it");
         }
         Comment c = at >= 0 && at < doc.getLength() ? Look.commentOf(doc.getCharacterElement(at).getAttributes()) : null;
         if (c != null) return tip((c.author().isEmpty() ? "" : c.author() + ": ") + c.text(), "Comment");
@@ -197,7 +207,7 @@ public final class EditorPane extends JTextPane {
     public void load(Doc d) {
         silent = true;
         try {
-            doc.load(d);
+            doc.untracked(() -> doc.load(d));
         } finally {
             silent = false;
         }
@@ -583,21 +593,102 @@ public final class EditorPane extends JTextPane {
             String now = doc.getText(start, end - start);
             String then = how.apply(now);
             if (then.length() != now.length()) return;   // a few letters change length (ß): leave them all alone
-            int pos = start;
-            while (pos < end) {
-                Element leaf = doc.getCharacterElement(pos);
-                int e = Math.min(end, leaf.getEndOffset());
-                String part = then.substring(pos - start, e - start);
-                if (!part.equals(now.substring(pos - start, e - start)) && Inlines.of(leaf.getAttributes()) == null) {
+            for (int pos = end; pos > start; ) {   // from the end, so that what's still to do stays where it is
+                Element leaf = doc.getCharacterElement(pos - 1);
+                int from = Math.max(start, leaf.getStartOffset());
+                String part = then.substring(from - start, pos - start);
+                Change c = Look.changeOf(leaf.getAttributes());
+                if (!part.equals(now.substring(from - start, pos - start)) && Inlines.of(leaf.getAttributes()) == null && (c == null || c.added())) {
                     AttributeSet a = leaf.getAttributes().copyAttributes();
-                    doc.insertString(e, part, a);
-                    doc.remove(pos, e - pos);
+                    doc.insertString(pos, part, a);
+                    doc.remove(from, pos - from);
                 }
-                pos = e;
+                pos = from;
             }
             select(s, end);
         } catch (BadLocationException e) {
             Toolkit.getDefaultToolkit().beep();
+        } finally {
+            endGroup();
+        }
+    }
+
+    // --------------------------------------------------------------------------------- tracked changes
+
+    /** Starts keeping what's typed and deleted as changes made by {@code who}; null stops. */
+    void track(String who) {
+        doc.track(who, this::struck);
+    }
+
+    /** Text taken out while changes are tracked is still there, so the caret has to step over it. */
+    private void struck(int from, int kept, int added) {
+        int dot = getCaret().getDot();
+        int mark = getCaret().getMark();
+        if (added > 0) setCaretPosition(Math.min(doc.getLength(), from + kept + added));
+        else if (dot != mark) {
+            if (Math.min(dot, mark) >= from && Math.max(dot, mark) <= from + kept) setCaretPosition(from);
+        } else if (kept > 0 && dot == from + kept) setCaretPosition(from);
+        else if (dot == from) setCaretPosition(Math.min(doc.getLength(), from + kept));
+    }
+
+    /** "Added by Ana, 1 Jan 2027, 13:30" */
+    static String describe(Change c) {
+        String when = "";
+        try {
+            if (!c.when().isEmpty()) {
+                // Word writes the clock on the wall there, whatever the Z says
+                when = ", " + java.time.LocalDateTime.parse(c.when().substring(0, 16)).format(java.time.format.DateTimeFormatter.ofLocalizedDateTime(java.time.format.FormatStyle.MEDIUM, java.time.format.FormatStyle.SHORT));
+            }
+        } catch (java.time.DateTimeException e) {
+            // no date, then
+        }
+        return (c.added() ? "Added" : "Deleted") + (c.by().isEmpty() ? "" : " by " + c.by()) + when;
+    }
+
+    /** Whether there may be any changes: quick, for asking often. */
+    private boolean changed() {
+        return doc.tracker() != null || !doc.changes().isEmpty();
+    }
+
+    /** The change at the caret or in the selection, or null. */
+    QuillDocument.Found changeHere() {
+        int s = getSelectionStart();
+        int e = getSelectionEnd();
+        QuillDocument.Found near = null;
+        for (QuillDocument.Found f : doc.changes()) {
+            if (f.table() != null) continue;
+            if (s < e ? f.from() < e && f.to() > s : s >= f.from() && s < f.to()) return f;
+            if (s == e && f.to() == s) near = f;   // just after it will do
+        }
+        return near;
+    }
+
+    /** Accepts or rejects the changes in the selection, or the one at the caret. False if there's none. */
+    boolean settleHere(boolean accept) {
+        int s = getSelectionStart();
+        int e = getSelectionEnd();
+        QuillDocument.Found f = changeHere();
+        if (f == null) return false;
+        boolean several = f.from() < s || f.to() < e && doc.changes().stream().anyMatch(o -> o.table() == null && o.from() >= f.to() && o.from() < e);
+        settle(several ? s : f.from(), several ? e : f.to(), accept);
+        return true;
+    }
+
+    void settleAll(boolean accept) {
+        settle(0, doc.getLength() + 1, accept);
+    }
+
+    private void settle(int from, int to, boolean accept) {
+        beginGroup();
+        try {
+            doc.untracked(() -> {
+                try {
+                    doc.settle(from, to, accept);
+                } catch (BadLocationException e) {
+                    Toolkit.getDefaultToolkit().beep();
+                }
+            });
+            setCaretPosition(Math.min(from, doc.getLength()));
         } finally {
             endGroup();
         }
@@ -799,8 +890,114 @@ public final class EditorPane extends JTextPane {
 
     // ---------------------------------------------------------------------------------------- inserting
 
-    /** Inserts a table or page break as its own paragraph at the caret. */
+    /** Inserts a table or page break as its own paragraph at the caret. These aren't tracked. */
     public void insertBlock(Component block) {
+        doc.untracked(() -> putBlock(block));
+    }
+
+    private boolean keepsWidths = true;
+    private boolean setting;
+
+    void keepsWidths(boolean yes) {
+        keepsWidths = yes;
+    }
+
+    /** After an edit: where the columns changed, or something with a width of its own came into one, sets the text again. */
+    private void keepWidths(boolean added) {
+        if (!keepsWidths || doc.isCell() || setting) return;
+        if (!doc.columnsChanged() && !(added && doc.hasColumns())) return;
+        setting = true;
+        javax.swing.SwingUtilities.invokeLater(() -> {
+            setting = false;
+            quietly(() -> doc.restyle(doc.paper(), doc.zoom(), doc.contentWidth()));
+        });
+    }
+
+    /** The mark that starts the columns the caret is in, or -1 where there's none before it. */
+    private int columnMark(int offset) {
+        Element root = doc.getDefaultRootElement();
+        for (int i = root.getElementIndex(offset); i >= 0; i--) if (QuillDocument.blockOf(root.getElement(i)) instanceof Blocks.Columns && root.getElement(i).getStartOffset() <= offset) return root.getElement(i).getStartOffset();
+        return -1;
+    }
+
+    /**
+     * Puts text in columns: the selected paragraphs if there are some, or everything that has the same columns as the
+     * place the caret is in.
+     */
+    void setColumns(Block.Columns c) {
+        int from = getSelectionStart();
+        int to = getSelectionEnd();
+        boolean some = to > from && doc.getParagraphElement(from) != doc.getParagraphElement(Math.max(from, to - 1));
+        List<Block> body = new ArrayList<>(doc.blocks(0, doc.getLength()));
+        Element root = doc.getDefaultRootElement();
+        int first = root.getElementIndex(from);
+        int last = root.getElementIndex(Math.max(from, to - 1));
+        List<Block> now = new ArrayList<>();
+        Block.Columns here = Block.Columns.ONE;
+        int mark = some ? -1 : columnMark(from);
+        if (!some && mark < 0) now.add(c);
+        for (int i = 0; i < body.size(); i++) {
+            Block b = body.get(i);
+            if (some && i == first) now.add(c);
+            if (b instanceof Block.Columns was) {
+                here = was;
+                if (some && i >= first && i <= last) continue;
+                if (!some && root.getElement(i).getStartOffset() == mark) b = c;
+            }
+            now.add(b);
+            if (some && i == last) now.add(here);
+        }
+        now = Block.Columns.tidy(now);
+        if (now.equals(body)) return;
+        List<Block> settled = now;
+        int caret = getCaretPosition();
+        int shift = (int) (settled.stream().filter(Block.Columns.class::isInstance).count() - body.stream().filter(Block.Columns.class::isInstance).count());
+        beginGroup();
+        try {
+            // only the marks change, from the end so that the places before them stay put
+            doc.untracked(() -> marks(body, settled));
+        } finally {
+            endGroup();
+        }
+        setCaretPosition(Math.max(0, Math.min(doc.getLength(), caret + (shift > 0 && from == caret ? 2 * (int) settled.subList(0, Math.min(settled.size(), first + 1)).stream().filter(Block.Columns.class::isInstance).count() : 0))));
+    }
+
+    /** Takes out every mark and puts the new ones in. */
+    private void marks(List<Block> was, List<Block> now) {
+        Element root = doc.getDefaultRootElement();
+        try {
+            for (int i = root.getElementCount() - 1; i >= 0; i--) {
+                Element e = root.getElement(i);
+                if (QuillDocument.blockOf(e) instanceof Blocks.Columns) doc.remove(e.getStartOffset(), Math.min(e.getEndOffset(), doc.getLength()) - e.getStartOffset());
+            }
+            int at = 0;   // which paragraph the next one goes before
+            for (Block b : now) {
+                if (b instanceof Block.Columns c) {
+                    Element before = root.getElement(Math.min(at, root.getElementCount() - 1));
+                    boolean block = QuillDocument.isBlock(before);
+                    int pos = before.getStartOffset();
+                    javax.swing.text.AttributeSet look = before.getAttributes().copyAttributes();
+                    // a paragraph of its own in front, then what was there gets its looks back
+                    doc.insertString(pos, "\n", null);
+                    Element mine = root.getElement(at);
+                    doc.setParagraph(mine.getStartOffset(), 0, Style.NORMAL, Align.LEFT, 0);
+                    SimpleAttributeSet ca = new SimpleAttributeSet();
+                    StyleConstants.setComponent(ca, doc.component(c));
+                    doc.insertString(pos, " ", ca);
+                    SimpleAttributeSet tight = new SimpleAttributeSet();
+                    StyleConstants.setSpaceAbove(tight, 0);
+                    StyleConstants.setSpaceBelow(tight, 0);
+                    doc.setParagraphAttributes(pos, 0, tight, false);
+                    if (!block) doc.setParagraphAttributes(root.getElement(at + 1).getStartOffset(), 0, look, true);
+                }
+                at++;
+            }
+        } catch (BadLocationException e) {
+            Toolkit.getDefaultToolkit().beep();
+        }
+    }
+
+    private void putBlock(Component block) {
         beginGroup();
         try {
             int pos = getSelectionStart();
@@ -871,6 +1068,52 @@ public final class EditorPane extends JTextPane {
         }
     }
 
+    /** The words of the paragraph the caret is in. */
+    String paragraphText() {
+        javax.swing.text.Element p = doc.getParagraphElement(getCaretPosition());
+        try {
+            return doc.getText(p.getStartOffset(), p.getEndOffset() - p.getStartOffset());
+        } catch (BadLocationException e) {
+            return "";
+        }
+    }
+
+    /** Where the one character at {@code pos} is drawn, or null. */
+    java.awt.Rectangle boxOf(int pos) {
+        try {
+            java.awt.geom.Rectangle2D a = modelToView2D(pos);
+            java.awt.geom.Rectangle2D b = modelToView2D(pos + 1);
+            if (a == null || b == null) return null;
+            int w = (int) Math.round(b.getX() - a.getX());
+            return new java.awt.Rectangle((int) a.getX(), (int) a.getY(), w > 0 ? w : StyleConstants.getIcon(doc.getCharacterElement(pos).getAttributes()).getIconWidth(), (int) a.getHeight());
+        } catch (BadLocationException e) {
+            return null;
+        }
+    }
+
+    /** Inserts an equation. One that has a line of its own gets a paragraph of its own, in the middle. */
+    void insertFormula(io.github.edxx11.quill.model.Formula f) {
+        beginGroup();
+        try {
+            if (f.display()) {
+                javax.swing.text.Element p = doc.getParagraphElement(getSelectionStart());
+                if (!doc.getText(p.getStartOffset(), getSelectionStart() - p.getStartOffset()).isBlank()) replaceSelection("\n");
+                p = doc.getParagraphElement(getSelectionStart());
+                int at = getSelectionStart();
+                if (!doc.getText(at, Math.max(0, p.getEndOffset() - 1 - at)).isBlank()) {
+                    doc.insertString(at, "\n", getInputAttributes());
+                    setCaretPosition(at);
+                }
+                if (Look.styleOf(doc.getParagraphElement(getCaretPosition()).getAttributes()) == io.github.edxx11.quill.model.Style.NORMAL) setAlign(io.github.edxx11.quill.model.Align.CENTER);
+            }
+            insertInline(f);
+        } catch (BadLocationException e) {
+            Toolkit.getDefaultToolkit().beep();
+        } finally {
+            endGroup();
+        }
+    }
+
     /** The biggest a new picture may be, in points: the width between the margins, and most of a page tall. */
     public float[] pictureRoom() {
         float w = doc.contentWidth() / Look.PX_PER_PT / doc.zoom();
@@ -904,8 +1147,9 @@ public final class EditorPane extends JTextPane {
     }
 
     /** Inserts document content (from paste or a template) at the caret, keeping its formatting. */
-    public void insertBlocks(List<Block> blocks) {
-        if (blocks.isEmpty()) return;
+    public void insertBlocks(List<Block> copied) {
+        if (copied.isEmpty()) return;
+        List<Block> blocks = Doc.settle(copied, true);   // what's copied comes without other people's changes
         beginGroup();
         try {
             int pos = getSelectionStart();
@@ -1402,8 +1646,29 @@ public final class EditorPane extends JTextPane {
         }
     }
 
+    private final java.util.Map<java.awt.Font, java.awt.FontMetrics> even = new java.util.HashMap<>();
+    private static final java.awt.Graphics2D RULER = ruler();
+
+    private static java.awt.Graphics2D ruler() {
+        java.awt.Graphics2D g = new java.awt.image.BufferedImage(1, 1, java.awt.image.BufferedImage.TYPE_INT_RGB).createGraphics();
+        g.setRenderingHint(java.awt.RenderingHints.KEY_TEXT_ANTIALIASING, java.awt.RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+        g.setRenderingHint(java.awt.RenderingHints.KEY_FRACTIONALMETRICS, java.awt.RenderingHints.VALUE_FRACTIONALMETRICS_ON);
+        return g;
+    }
+
+    /**
+     * Letters are measured at their true widths, not rounded to whole pixels: words are spaced evenly, and lines break
+     * at the same words on screen, on paper and in a PDF.
+     */
+    @Override
+    public java.awt.FontMetrics getFontMetrics(java.awt.Font f) {
+        // called while the superclass is being made, before the map is
+        return even == null ? RULER.getFontMetrics(f) : even.computeIfAbsent(f, RULER::getFontMetrics);
+    }
+
     @Override
     protected void paintComponent(java.awt.Graphics g) {
+        if (g instanceof java.awt.Graphics2D g2) g2.setRenderingHint(java.awt.RenderingHints.KEY_FRACTIONALMETRICS, java.awt.RenderingHints.VALUE_FRACTIONALMETRICS_ON);
         super.paintComponent(g);
         if (Blocks.printing) return;
         java.awt.Rectangle r = ghost;

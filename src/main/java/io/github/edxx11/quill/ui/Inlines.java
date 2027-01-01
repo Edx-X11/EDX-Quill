@@ -34,6 +34,10 @@ public final class Inlines {
     /** An icon that stands for part of the document. */
     public interface Item extends Icon {
         Inline inline();
+
+        /** Says how wide the text it's in is, when that isn't the whole page. */
+        default void room(int width) {
+        }
     }
 
     /** The picture or footnote a character stands for, or null. */
@@ -47,6 +51,7 @@ public final class Inlines {
             case Break b -> new BreakIcon();
             case Picture p -> new PictureIcon(p, doc);
             case Note n -> new NoteIcon(n, doc);
+            case io.github.edxx11.quill.model.Formula f -> new FormulaIcon(f, doc);
         };
     }
 
@@ -70,6 +75,7 @@ public final class Inlines {
         private final QuillDocument doc;
         private SoftReference<BufferedImage> scaled = new SoftReference<>(null);
         private String broken;
+        private int width;
 
         PictureIcon(Picture picture, QuillDocument doc) {
             this.picture = picture;
@@ -81,10 +87,15 @@ public final class Inlines {
             return picture;
         }
 
+        @Override
+        public void room(int width) {
+            this.width = width;
+        }
+
         /** Wider pictures than the text shrink to fit it on screen and on paper; the document keeps their real size. */
         private float fit() {
             float w = Look.px(picture.width(), doc.zoom());
-            float room = Math.max(8, doc.contentWidth() - 4);
+            float room = Math.max(8, (width > 0 ? Math.min(width, doc.contentWidth()) : doc.contentWidth()) - 4);
             return w > room ? room / w : 1f;
         }
 
@@ -105,6 +116,10 @@ public final class Inlines {
             Graphics2D g2 = (Graphics2D) g.create();
             try {
                 if (broken == null) {
+                    if (g2 instanceof PdfGraphics pdf) {
+                        pdf.picture(picture, x, y, w, h);
+                        return;
+                    }
                     AffineTransform t = g2.getTransform();
                     int pw = Math.max(1, (int) Math.round(w * Math.hypot(t.getScaleX(), t.getShearY())));
                     int ph = Math.max(1, (int) Math.round(h * Math.hypot(t.getScaleY(), t.getShearX())));
@@ -201,6 +216,71 @@ public final class Inlines {
             g2.setFont(font());
             g2.setColor(doc.paper().heading);
             g2.drawString(text(), x, y + g2.getFontMetrics().getAscent() * 0.9f);
+            g2.dispose();
+        }
+    }
+
+    // ------------------------------------------------------------------------------------ equations
+
+    static final class FormulaIcon implements Item {
+        private final io.github.edxx11.quill.model.Formula formula;
+        private final QuillDocument doc;
+        private io.github.edxx11.quill.math.Setting set;
+        private float size;
+        private int width;
+
+        @Override
+        public void room(int width) {
+            if (this.width != width) set = null;
+            this.width = width;
+        }
+
+        FormulaIcon(io.github.edxx11.quill.model.Formula formula, QuillDocument doc) {
+            this.formula = formula;
+            this.doc = doc;
+        }
+
+        @Override
+        public io.github.edxx11.quill.model.Formula inline() {
+            return formula;
+        }
+
+        /** How it's set at the present zoom. One wider than the text shrinks to fit. */
+        private io.github.edxx11.quill.math.Setting set() {
+            float s = Look.px(Look.BASE_SIZE, doc.zoom());
+            if (set == null || size != s) {
+                size = s;
+                var tree = formula.tree();
+                set = new io.github.edxx11.quill.math.Setting(tree, s, formula.display(), false);
+                float room = Math.max(20, (width > 0 ? Math.min(width, doc.contentWidth()) : doc.contentWidth()) - 6);
+                if (set.width() > room) set = new io.github.edxx11.quill.math.Setting(tree, (float) Math.max(s * 0.3, s * room / set.width()), formula.display(), false);
+            }
+            return set;
+        }
+
+        /** From the top to the line the letters stand on. */
+        int ascent() {
+            return (int) Math.ceil(set().ascent()) + 1;
+        }
+
+        @Override
+        public int getIconWidth() {
+            return Math.max(4, (int) Math.ceil(set().width()) + 2);
+        }
+
+        @Override
+        public int getIconHeight() {
+            return ascent() + (int) Math.ceil(set().descent()) + 1;
+        }
+
+        @Override
+        public void paintIcon(Component c, Graphics g, int x, int y) {
+            Graphics2D g2 = (Graphics2D) g.create();
+            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+            g2.setRenderingHint(RenderingHints.KEY_FRACTIONALMETRICS, RenderingHints.VALUE_FRACTIONALMETRICS_ON);
+            g2.setColor(doc.paper().text);
+            set().draw(g2, x + 1, y + ascent());
             g2.dispose();
         }
     }

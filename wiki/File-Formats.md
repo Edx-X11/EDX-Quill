@@ -42,14 +42,15 @@ EDX Quill looks at what's inside a file, not just its name, so a `.doc` that is 
 | Links | ✓ | ✓ | | | ✓ | clickable | ✓ | ✓ |
 | Tables | ✓ | ✓ | ✓ | as tab-separated lines | ✓ | ✓ | ✓ | ✓ |
 | Page breaks | ✓ | ✓ | ✓ | as a form feed | ✓ | new pages | when printed | as `---` |
+| Columns and column breaks | ✓ | | | | ✓ | side by side | ✓ | |
 | Title and author | ✓ | title | | | ✓ | ✓ | ✓ | |
 | Table heading row, column widths, cell colours | ✓ | ✓ | | | ✓ | ✓ | ✓ | |
 | Paper size, direction and margins | ✓ | ✓ | | | ✓ | ✓ | | |
 | Header and footer | ✓ | ✓ | | | ✓ | ✓ | | |
 
-**Not kept yet:** tracked changes (the document opens as it would look with changes accepted), columns, text boxes (their words are kept), charts, equations, and tables inside tables. Merged table cells are kept in Word, OpenDocument, JSON, web page and PDF files. Endnotes become footnotes. A different header on the first page, or in each section, becomes one header for the whole document. Pictures in formats EDX Quill can't draw (EMF, WMF, SVG) show as a labelled box and are saved again untouched. Footnotes inside table cells are kept in the file but don't print at the foot of the page.
+**Not kept yet:** text boxes (their words are kept), charts, equations made with the old Equation Editor or kept in `.doc` files, and tables inside tables. Merged table cells are kept in Word, OpenDocument, JSON, web page and PDF files. Columns are kept up to four, all the same width. Endnotes become footnotes. A different header on the first page, or in each section, becomes one header for the whole document. Pictures in formats EDX Quill can't draw (EMF, WMF, SVG) show as a labelled box and are saved again untouched. Footnotes inside table cells are kept in the file but don't print at the foot of the page.
 
-Old `.doc` files open with their tracked changes accepted (phones show them as changes). The words in their text boxes come across as ordinary paragraphs; drawings don't.
+Tracked changes are kept in Word, OpenDocument and JSON files, and read from old `.doc` files. Everything else gets the text with them accepted. The words in a `.doc` file's text boxes come across as ordinary paragraphs; drawings don't.
 
 Saving to `.txt` warns you first if the document has formatting that plain text can't hold.
 
@@ -78,8 +79,9 @@ Saving to `.txt` warns you first if the document has formatting that plain text 
 
 **File → Export → PDF** saves the document exactly as it prints: the paper size and margins from **File → Page setup**, white paper, page breaks starting new pages, and page numbers. Inside:
 
-- Each page is a sharp picture of the printed page (192 dpi), so every font, list marker and table looks the same as in EDX Quill, whichever fonts the reader has.
-- The text is laid invisibly over each page, so you can search the PDF, select and copy text, and screen readers and search engines can read it. (Characters outside Western European ones show in the picture but copy as `?`.)
+- The text is real text in the document's own fonts, so it's sharp at any zoom and in print, and you can search, select and copy it, in any alphabet. It looks the same whichever fonts the reader has. Only the letters a document uses go in, which keeps the file small.
+- Photos go in exactly as they are in the document. Other pictures go in without losing quality (very big ones at up to 3200 pixels), and see-through parts stay see-through.
+- The lines of a table of contents lead to their headings, and the bookmarks are nested like the headings.
 - Links are clickable, headings become bookmarks in the PDF's sidebar, and the document's title and author are set.
 
 Pages break between lines and between table rows, never through them.

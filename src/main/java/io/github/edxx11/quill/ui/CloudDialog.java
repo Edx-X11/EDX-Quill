@@ -49,12 +49,12 @@ final class CloudDialog extends JDialog {
 
     private static final String HELP = Dialogs.WIKI + "/Backup-and-Cloud";
 
-    private final EditorWindow window;
+    private final DocTab window;
     private final Cloud cloud = Cloud.get();
     private final JPanel body = new JPanel();
 
-    CloudDialog(EditorWindow window) {
-        super(window, "Backup and cloud", ModalityType.APPLICATION_MODAL);
+    CloudDialog(DocTab window) {
+        super(window.window(), "Backup and cloud", ModalityType.APPLICATION_MODAL);
         this.window = window;
         body.setLayout(new BoxLayout(body, BoxLayout.Y_AXIS));
         body.setBackground(Theme.NIGHT2);
@@ -90,7 +90,7 @@ final class CloudDialog extends JDialog {
         getRootPane().registerKeyboardAction(e -> dispose(), KeyStroke.getKeyStroke("ESCAPE"), JComponent.WHEN_IN_FOCUSED_WINDOW);
         fill();
         setSize(620, 600);
-        setLocationRelativeTo(window);
+        setLocationRelativeTo(window.window());
     }
 
     private static JButton button(String text, Runnable r) {
@@ -343,8 +343,8 @@ final class CloudDialog extends JDialog {
     // --------------------------------------------------------------------------------- version history
 
     /** Lists a document's saved versions, here and in the cloud, and opens the chosen one as a copy. */
-    static void history(EditorWindow window, Path file) {
-        JDialog d = new JDialog(window, "Version history: " + file.getFileName(), ModalityType.APPLICATION_MODAL);
+    static void history(DocTab window, Path file) {
+        JDialog d = new JDialog(window.window(), "Version history: " + file.getFileName(), ModalityType.APPLICATION_MODAL);
         List<CloudStore> stores = new ArrayList<>(List.of(Cloud.get().history()));
         stores.addAll(Cloud.get().stores());
         JComboBox<String> where = new JComboBox<>(stores.stream().map(CloudStore::label).toArray(String[]::new));
@@ -374,7 +374,7 @@ final class CloudDialog extends JDialog {
             new SwingWorker<List<CloudStore.Item>, Void>() {
                 @Override
                 protected List<CloudStore.Item> doInBackground() throws Exception {
-                    return Backups.copies(s == Cloud.get().history() ? Cloud.key(file) : EditorWindow.stripExtension(file.getFileName().toString()), s);
+                    return Backups.copies(s == Cloud.get().history() ? Cloud.key(file) : DocTab.stripExtension(file.getFileName().toString()), s);
                 }
 
                 @Override
@@ -410,7 +410,7 @@ final class CloudDialog extends JDialog {
                         Formats.Opened o = get();
                         d.dispose();
                         LocalDateTime t = Backups.when(it.name());
-                        String name = EditorWindow.stripExtension(file.getFileName().toString()) + (t == null ? "" : " (" + t.toLocalDate() + " " + String.format("%02d.%02d", t.getHour(), t.getMinute()) + ")");
+                        String name = DocTab.stripExtension(file.getFileName().toString()) + (t == null ? "" : " (" + t.toLocalDate() + " " + String.format("%02d.%02d", t.getHour(), t.getMinute()) + ")");
                         QuillApp.newWindow().showDownloaded(o.doc(), name, "An earlier version: save it to keep it");
                     } catch (InterruptedException e) {
                         Thread.currentThread().interrupt();
@@ -452,7 +452,7 @@ final class CloudDialog extends JDialog {
         d.setContentPane(root);
         d.getRootPane().registerKeyboardAction(e -> d.dispose(), KeyStroke.getKeyStroke("ESCAPE"), JComponent.WHEN_IN_FOCUSED_WINDOW);
         d.setSize(560, 460);
-        d.setLocationRelativeTo(window);
+        d.setLocationRelativeTo(window.window());
         load.run();
         d.setVisible(true);
     }

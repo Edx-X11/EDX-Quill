@@ -9,6 +9,17 @@
 
 In a narrow window the toolbar wraps onto a second row, so every button stays reachable.
 
+## Several documents at once
+
+Open or start another document and it gets a tab at the top of the window. Opening a file from your file manager puts it there too.
+
+- **Switch** with a click, or `Ctrl+Tab`. An orange dot marks a document with unsaved changes.
+- **Reorder** by dragging a tab along the row.
+- **Side by side**: drag a tab out of the row, or choose **View → Move to a window of its own**. Drag it onto another window's tabs to put it back, or choose **View → Bring every window's documents here**.
+- **Close** with the ×, the middle mouse button or `Ctrl+W`.
+
+Rather have a window for each document? Turn off **View → Open documents in tabs**.
+
 ## Paragraph styles
 
 Pick a style from the toolbar's style box or **Format → Paragraph style**:
@@ -59,6 +70,23 @@ With nothing selected, the formatting applies to what you type next.
 - **Double-click** it for its exact size and its description, which screen readers read aloud.
 - A picture sits in the text like a letter. Centre the paragraph to centre the picture.
 
+## Equations
+
+**Insert → Equation** (`Ctrl+Alt+E`) opens a window with the equation at the top, as it will look. Build it with the buttons (fractions, roots, sums, matrices, signs, Greek letters), or type LaTeX:
+
+| Type | For |
+|---|---|
+| `\frac{a}{b}` | a fraction |
+| `x^2`, `x_1`, `x^{10}` | raised and lowered |
+| `\sqrt{x}`, `\sqrt[3]{x}` | roots |
+| `\sum_{i=1}^{n}`, `\int_a^b` | sums and integrals |
+| `\alpha`, `\leq`, `\to` | letters and signs |
+| `\text{if }` | ordinary words |
+
+If something can't be read, the window says what. Turn on **On a line of its own** for a bigger one in the middle of the page. Double-click an equation to change it.
+
+Equations are real equations in Word and LibreOffice, real text in PDFs, and `$…$` in Markdown. The letters use your computer's mathematics font: Cambria Math on Windows, STIX Two Math on a Mac.
+
 ## Footnotes, comments and contents
 
 - **Insert → Footnote** (`Ctrl+Alt+F`) numbers itself and prints at the foot of its page. Point at the number to read it, double-click to change it.
@@ -104,6 +132,16 @@ Like Word, typing straight after a link, or pressing Enter at its end, carries o
 ## Page breaks
 
 `Ctrl+Enter` (or **Insert → Page break**) starts a new page when printed or opened in Word. It shows as a dashed line labelled *Page break*; delete it like a character.
+
+## Columns
+
+Select the paragraphs you want side by side and choose **Format → Columns**: two, three or four columns, the gap between them, and a line down the middle if you like. With nothing selected, it changes the whole part the cursor is in.
+
+On the page you write on, the text stays in one long column as wide as it will print, with a mark where the columns start and end. **File → Page preview** (`Ctrl+F2`) shows them side by side, as the printer and the PDF will. Double-click a mark to change its columns.
+
+- **Insert → Column break** (`Ctrl+Shift+Enter`) moves on to the next column.
+- When something follows the columns, they end level with each other. At the end of a document they fill up one after another, as in Word.
+- A picture wider than its column is narrowed to fit it.
 
 ## Find and replace
 

@@ -1,6 +1,7 @@
 // Editing: the page is one contenteditable element. The browser does the typing; what it would do badly to a document
 // (splitting and joining paragraphs, lists, tables, pasting, undo) is done here.
 import { Docx, drawn, grid, hex, family } from "./docx.js";
+import { add, between, compare, ending, mark, neaten, place, size, strike } from "./track.js";
 import { fromHtml, fromText, para, picture } from "./other.js";
 
 const BLOCKS = "p,h1,h2,h3,h4,h5,h6";
@@ -9,16 +10,18 @@ const el = (t, ...k) => { const e = document.createElement(t); e.append(...k); r
 export class Editor {
   constructor(page, changed) {
     this.page = page; this.changed = changed; this.d = null; this.undos = []; this.redos = []; this.saved = null;
+    this.by = null; this.was = null; this.busy = false; // whose changes are tracked, the paragraph as it was before the keyboard started on it, and whether it's still at it
+    page.addEventListener("compositionstart", () => { this.busy = true; if (!this.by) return; const r = this.range(); if (r && !r.collapsed && this.spans(r)) { this.flush(); this.hold(); this.erase(); } this.base(); }); page.addEventListener("compositionend", () => { this.busy = false; setTimeout(() => { if (!this.busy && this.was) { this.flush(); this.done(); } }); });
     page.contentEditable = "true"; page.spellcheck = true; page.setAttribute("autocapitalize", "sentences");
     page.addEventListener("beforeinput", e => this.before(e)); page.addEventListener("input", e => this.after(e));
     page.addEventListener("keydown", e => this.key(e)); page.addEventListener("paste", e => { e.preventDefault(); this.paste(e.clipboardData); });
-    page.addEventListener("copy", e => this.copy(e)); page.addEventListener("cut", e => { if (this.copy(e)) this.edit(() => this.erase()); });
+    page.addEventListener("copy", e => this.copy(e)); page.addEventListener("cut", e => { if (this.copy(e)) this.edit(() => this.erase(true)); });
     page.addEventListener("drop", e => { e.preventDefault(); if (e.dataTransfer) this.paste(e.dataTransfer); });
     page.addEventListener("click", e => this.click(e));
   }
 
   start(d) {
-    this.d = d; this.undos = []; this.redos = []; this.last = this.snap(); this.typing = 0;
+    this.d = d; this.was = null; this.by = null; this.undos = []; this.redos = []; this.last = this.snap(); this.typing = 0;
     try { document.execCommand("defaultParagraphSeparator", false, "p"); document.execCommand("styleWithCSS", false, false); } catch { /* old browsers */ }
   }
 
@@ -35,13 +38,41 @@ export class Editor {
     this.typing = typing ? now : 0; const s = this.snap(), top = this.undos.at(-1); if (!top || top.html !== s.html) this.undos.push(s); this.redos = [];
     let size = this.undos.reduce((n, x) => n + x.html.length, 0); while (this.undos.length > 1 && (size > 30e6 || this.undos.length > 200)) size -= this.undos.shift().html.length;
   }
-  back(from, to) { const s = from.pop(); if (!s) return; const now = this.snap(); if (s.html === now.html) return this.back(from, to); to.push(now); this.page.innerHTML = s.html; this.page.focus(); this.go(s.sel); this.typing = 0; this.done(); }
+  back(from, to) { this.was = null; const s = from.pop(); if (!s) return; const now = this.snap(); if (s.html === now.html) return this.back(from, to); to.push(now); this.page.innerHTML = s.html; this.page.focus(); this.go(s.sel); this.typing = 0; this.done(); }
   undo() { this.back(this.undos, this.redos); } redo() { this.back(this.redos, this.undos); }
-  edit(f) { this.restore(); this.hold(); f(); this.tidy(); this.done(); }
+  edit(f) { this.flush(); this.restore(); this.hold(); f(); this.tidy(); this.done(); }
   done() { this.d.number(this.page); this.changed(); }
   /** Keeps the place while a sheet has the keyboard. */
   keep() { const w = this.where(); if (w) this.saved = w; }
   restore() { if (!this.where() && this.saved) { this.page.focus({ preventScroll: true }); this.go(this.saved); } else if (!this.where()) { this.page.focus(); const l = this.page.querySelector(BLOCKS); if (l) this.caret(l, 0); } this.saved = null; }
+
+  // ------------------------------------------------------------------------------------------ tracking
+
+  /** Remembers the paragraph at the caret as it is before the keyboard changes it. */
+  base() { const b = this.block(); if (this.was && this.was.b !== b) this.flush(); if (!this.was && b) this.was = { b, old: b.cloneNode(true) }; }
+  /** Marks what the keyboard has done since. */
+  flush() { const w = this.was; this.was = null; if (w && this.by && w.b.isConnected) compare(w.b, w.old, this.by, w.forward); }
+  /** Does something inside one paragraph, and marks what it did. */
+  within(b, f) { if (!this.by || !b) return f(); const old = b.cloneNode(true), x = f(); if (b.isConnected) compare(b, old, this.by); return x; }
+  /** Erasing while tracking: everything stays, marked. The caret goes after it, or before it. */
+  strike(before) {
+    const r = this.range(), l = this.chosen(), a = this.blockOf(r.startContainer), z = this.blockOf(r.endContainer); if (!a || !l.length) return; const last = z && l.includes(z) ? z : l.at(-1), from = place(a, r.startContainer, r.startOffset), to = z === last ? place(z, r.endContainer, r.endOffset) : 0, over = z && !l.includes(z), cells = a.closest("td") !== (z || last).closest("td");
+    for (const t of this.page.querySelectorAll("table")) if (r.comparePoint(t.parentNode, [...t.parentNode.childNodes].indexOf(t)) === 0 && !t.contains(a) && !(z && t.contains(z))) t.remove();
+    let at = before ? [a, from] : [last, z === last ? to : size(last)]; const ends = [], now = new Map();
+    for (const b of l) { const was = size(b); strike(b, b === a ? from : 0, b === last && z === last ? to : was, this.by); if (b === last && !before) at[1] -= was - size(b); if (!cells && (b !== last || over)) ends.push(b); }
+    for (const x of ends) { const b = now.get(x) || x, e = ending(b), n = this.next(b); if (!e) mark(b, "del", this.by); else if (e.nodeName === "INS" && n?.matches(BLOCKS) && n.closest("td") === b.closest("td")) { if (at[0] === n) at = [b, size(b) + at[1]]; now.set(n, b); this.fuse(b, n); } }
+    for (const b of l) if (b.isConnected) { neaten(b, this.by); this.full(b); } this.sit(...at);
+  }
+  /** Puts the caret at a letter of a paragraph. */
+  sit(b, i) {
+    const w = document.createTreeWalker(b, 4); while (w.nextNode()) {
+      const t = w.currentNode, z = t.data.length; if (!z || t.parentElement.closest("[contenteditable=false]")) continue; const from = place(b, t, 0); if (i > from + z) continue; if (i < from) break;
+      let top = t; while (top.parentNode !== b) top = top.parentNode; if (top.nodeName === "DEL" && i === from + z) between(b, top.nextSibling); else getSelection().collapse(t, i - from); return;
+    }
+    const e = ending(b); let o = e ? [...b.childNodes].indexOf(e) : b.childNodes.length; if (o && b.childNodes[o - 1].nodeName === "BR") o--; getSelection().collapse(b, i || e ? o : 0);
+  }
+  /** Two paragraphs really become one; the end that stays is the second's. */
+  fuse(a, b) { ending(a)?.remove(); if (a.lastChild?.nodeName === "BR") a.lastChild.remove(); if (size(b) || ending(b)) a.append(...[...b.childNodes].filter(x => x.nodeName !== "BR" || size(b))); b.remove(); this.full(a); }
 
   // ------------------------------------------------------------------------------------------- finding out
 
@@ -65,28 +96,28 @@ export class Editor {
   before(e) {
     const t = e.inputType; if (t === "historyUndo") { e.preventDefault(); this.undo(); return; } if (t === "historyRedo") { e.preventDefault(); this.redo(); return; }
     this.hold(/^(insertText|insertCompositionText|deleteContent)/.test(t));
-    if (t === "insertParagraph") { e.preventDefault(); this.split(); this.tidy(); this.done(); return; }
-    if (t === "insertLineBreak") { e.preventDefault(); this.lineBreak(); this.done(); return; }
+    if (t === "insertParagraph") { e.preventDefault(); this.flush(); this.split(); this.tidy(); this.done(); return; }
+    if (t === "insertLineBreak") { e.preventDefault(); this.flush(); if (!this.range()?.collapsed) this.erase(); this.within(this.block(), () => this.lineBreak()); this.done(); return; }
     if (/^format(Bold|Italic|Underline|StrikeThrough)$/.test(t)) { e.preventDefault(); this.inline({ formatBold: "bold", formatItalic: "italic", formatUnderline: "underline", formatStrikeThrough: "strikeThrough" }[t], null, true); return; }
-    const r = this.range(); if (!r) return;
+    const r = this.range(); if (!r) return; if (this.by) { this.base(); if (this.was) this.was.forward = /Forward/.test(t); }
     if (/^delete/.test(t)) {
       const back = /Backward/.test(t), b = this.block();
-      if (!r.collapsed) { if (this.spans(r)) { if (e.cancelable) { e.preventDefault(); this.erase(); this.tidy(); this.done(); } } return; }
+      if (!r.collapsed) { if (this.spans(r)) { if (e.cancelable) { e.preventDefault(); this.erase(true); this.tidy(); this.done(); } } return; }
       if (b && back && this.atStart(b, r.startContainer, r.startOffset)) { if (e.cancelable) { e.preventDefault(); this.joinBack(b); this.tidy(); this.done(); } return; }
-      if (b && !back && this.atEnd(b, r.startContainer, r.startOffset)) { e.preventDefault(); const n = this.next(b); if (n) { const w = this.where(); this.joinBack(n, true); this.go(w); } this.tidy(); this.done(); return; }
-      const near = back && this.beside(r); if (near) { e.preventDefault(); near.remove(); this.tidy(); this.done(); }
-    } else if (!r.collapsed && this.spans(r) && /^insert(Text|FromPaste|ReplacementText)/.test(t) && e.cancelable) { e.preventDefault(); this.erase(); if (e.data) this.insertText(e.data); this.tidy(); this.done(); }
+      if (b && !back && this.atEnd(b, r.startContainer, r.startOffset)) { e.preventDefault(); const n = this.next(b); if (n) { const w = this.where(); this.moved = false; this.joinBack(n, true); if (!this.moved) this.go(w); } this.tidy(); this.done(); return; }
+      const near = back && this.beside(r); if (near) { e.preventDefault(); this.was = null; this.within(b, () => { const p = near.parentNode, i = [...p.childNodes].indexOf(near); near.remove(); getSelection().collapse(p, i); }); this.tidy(); this.done(); }
+    } else if (!r.collapsed && this.spans(r) && /^insert(Text|FromPaste|ReplacementText)/.test(t) && e.cancelable) { e.preventDefault(); this.erase(); if (e.data) this.within(this.block(), () => this.insertText(e.data)); this.tidy(); this.done(); }
   }
   after() {
     for (const f of this.page.querySelectorAll("font[size]")) { if (f.size === "7" && this.size) { const s = el("span"); s.style.fontSize = this.size + "pt"; s.append(...f.childNodes); const w = getSelection().anchorNode; const o = getSelection().anchorOffset, had = s.contains(w); f.replaceWith(s); if (had) getSelection().collapse(w, o); } }
     if (this.page.querySelector(":scope > br") || [...this.page.childNodes].some(n => n.nodeType === 3 && n.data.trim()) || !this.page.querySelector(BLOCKS)) this.tidy();
-    this.shortcuts(); this.done();
+    if (this.was && !this.busy) this.flush(); this.shortcuts(); this.done();
   }
   /** "- ", "1. ", "[] " and "# " at the start of a line make a list or a heading. */
   shortcuts() {
     const r = this.range(), b = this.block(); if (!r?.collapsed || !b || b.dataset.l || b.nodeName !== "P" || b.classList.contains("k-code")) return;
     const s = document.createRange(); s.setStart(b, 0); s.setEnd(r.startContainer, r.startOffset); const m = /^(?:([-*])|(1[.)])|(\[ ?\])|(#{1,3}))[ \u00a0]$/.exec(s.toString()); if (!m) return;
-    this.hold(); s.deleteContents(); if (!b.firstChild || !b.textContent && !b.querySelector("img")) b.replaceChildren(el("br")); this.caret(b);
+    this.hold(); s.deleteContents(); this.was = null; if (this.by) neaten(b, this.by); if (!b.firstChild || !b.textContent && !b.querySelector("img")) b.replaceChildren(el("br")); this.caret(b);
     if (m[4]) this.setStyle(this.d.styleFor("h" + m[4].length)); else this.toList([b], m[1] ? "b" : m[2] ? "n" : "c"); this.tidy();
   }
   spans(r) { return this.blockOf(r.startContainer) !== this.blockOf(r.endContainer) || !this.blockOf(r.startContainer); }
@@ -100,6 +131,7 @@ export class Editor {
     const end = this.atEnd(b, r.startContainer, r.startOffset), kind = this.d.styles.get(b.dataset.s)?.kind || "p"; let n = b.cloneNode(false);
     if (end && /^(h\d|title|subtitle)$/.test(kind)) n = this.d.newPara();
     else { const x = document.createRange(); x.setStart(r.startContainer, r.startOffset); x.setEnd(b, b.childNodes.length); n.append(x.extractContents()); }
+    if (this.by) { const e = ending(b); if (e && !ending(n)) n.append(e); mark(b, "ins", this.by); }
     n.classList.remove("newpage"); if (n.dataset.c) { delete n.dataset.c; n.dataset.num = this.d.listFor("c"); }
     b.after(n); this.full(b); this.full(n); this.caret(n); this.show();
   }
@@ -111,18 +143,19 @@ export class Editor {
     const p = this.prev(b), c = b.closest("td"); if (!p) return;
     if (p.matches("div.x")) { if (!c) { this.hold(); p.remove(); } return; }
     if (p.closest("td") !== c) { if (!c && !b.textContent && !b.querySelector("img") && b.nextElementSibling) b.remove(); this.caretEnd(p); return; }
+    if (this.by) { this.was = null; const e = ending(p); if (e?.nodeName === "INS") { const at = size(p), own = !at && e; if (own && !at) { p.remove(); this.caret(b); return; } this.fuse(p, b); this.sit(p, at); return; } if (!e) { mark(p, "del", this.by); this.full(p); if (forced) { this.caret(b); this.moved = true; } else this.sit(p, size(p)); } else if (forced) { this.caret(b); this.moved = true; } else this.sit(p, size(p)); return; }
     if (!p.textContent && !p.querySelector("img,.x,.fn")) { const k = b; p.remove(); this.caret(k); return; } // the one with words in keeps its looks
     if (p.lastChild?.nodeName === "BR") p.lastChild.remove(); this.caretEnd(p); const w = this.where(); for (const x of [...b.childNodes]) if (!(x.nodeName === "BR" && !b.textContent)) p.append(x); b.remove(); this.full(p); this.go(w);
   }
-  erase() {
-    const r = this.range(); if (!r || r.collapsed) return; const a = this.blockOf(r.startContainer), z = this.blockOf(r.endContainer), ca = a?.closest("td"), cz = z?.closest("td");
+  erase(before) {
+    const r = this.range(); if (!r || r.collapsed) return; if (this.by) { this.was = null; this.strike(before); return; } const a = this.blockOf(r.startContainer), z = this.blockOf(r.endContainer), ca = a?.closest("td"), cz = z?.closest("td");
     if (a && z && a !== z && ca !== cz) { for (const b of this.chosen()) { const x = document.createRange(); x.selectNodeContents(b); if (b === a) x.setStart(r.startContainer, r.startOffset); if (b === z) x.setEnd(r.endContainer, r.endOffset); x.deleteContents(); this.full(b); } for (const t of this.page.querySelectorAll("table")) if (r.comparePoint(t.parentNode, [...t.parentNode.childNodes].indexOf(t)) === 0 && !t.contains(a) && !t.contains(z)) t.remove(); this.caretEnd(a); return; }
     const w = a && this.path(r.startContainer, r.startOffset); r.deleteContents();
     if (a && z && a !== z && a.isConnected && z.isConnected) { if (a.lastChild?.nodeName === "BR") a.lastChild.remove(); const at = a.childNodes.length; for (const x of [...z.childNodes]) a.append(x); const box = z.parentNode; z.remove(); if (box !== this.page && box.nodeName === "DIV" && !box.children.length) box.remove(); this.full(a); getSelection().collapse(a, Math.min(at, a.childNodes.length)); if (w) this.go([w, w]); }
     this.tidy();
   }
   insertText(s) { const r = this.range(), t = document.createTextNode(s); r.insertNode(t); getSelection().collapse(t, s.length); }
-  full(b) { for (const e of [...b.querySelectorAll("b,i,u,s,sup,sub,span:not([data-x]):not(.fn):not(.cm),a,font")]) if (!e.childNodes.length && !e.dataset.cs) e.remove(); if (!b.textContent.replace(/\u200b/g, "") && !b.querySelector("img,br,.x,.fn,.cm,.pb")) b.append(el("br")); }
+  full(b) { for (const e of [...b.querySelectorAll("b,i,u,s,sup,sub,span:not([data-x]):not(.fn):not(.cm),a,font")]) if (!e.childNodes.length && !e.dataset.cs) e.remove(); if (!b.textContent.replace(/\u200b/g, "") && !b.querySelector("img,br,.x,.fn,.cm,.pb,.end")) b.append(el("br")); }
   /** Puts right anything a browser left that isn't a paragraph, and makes sure there's somewhere to type. */
   tidy() {
     const boxes = [this.page, ...this.page.querySelectorAll("td,div.w")];
@@ -138,7 +171,7 @@ export class Editor {
 
   key(e) {
     const m = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
-    if (e.key === "Tab" && !m) { e.preventDefault(); if (this.cell()) this.tab(e.shiftKey ? -1 : 1); else if (this.block()?.dataset.l) this.indent(e.shiftKey ? -1 : 1); else if (!e.shiftKey) this.edit(() => { if (!this.range().collapsed) this.erase(); this.insertText("\t"); }); return; }
+    if (e.key === "Tab" && !m) { e.preventDefault(); if (this.cell()) this.tab(e.shiftKey ? -1 : 1); else if (this.block()?.dataset.l) this.indent(e.shiftKey ? -1 : 1); else if (!e.shiftKey) this.edit(() => { if (!this.range().collapsed) this.erase(); this.within(this.block(), () => this.insertText("\t")); }); return; }
     if (!m) return; const hit = f => { e.preventDefault(); f(); };
     if (k === "z") hit(() => e.shiftKey ? this.redo() : this.undo()); else if (k === "y") hit(() => this.redo()); else if (k === "b") hit(() => this.inline("bold")); else if (k === "i") hit(() => this.inline("italic")); else if (k === "u") hit(() => this.inline("underline")); else if (e.key === "Enter") hit(() => this.pageBreak());
   }
@@ -182,12 +215,14 @@ export class Editor {
   // ---------------------------------------------------------------------------------- putting things in
 
   insert(frag) {
+    for (const e of [...frag.querySelectorAll("ins,del")].reverse()) if (e.nodeName === "DEL" || e.classList.contains("end")) e.remove(); else e.replaceWith(...e.childNodes); // what's copied comes without its changes
     if (!this.range().collapsed) this.erase(); const l = [...frag.childNodes].filter(n => n.nodeType === 1 || n.data?.trim()), b = this.block(); if (!l.length || !b) return;
-    if (l.length === 1 && l[0].matches?.("p:not([data-l])")) { const p = l[0]; if (p.lastChild?.nodeName === "BR") p.lastChild.remove(); const last = p.lastChild; if (!last) return; const r = this.range(); if (b.lastChild?.nodeName === "BR" && !b.textContent) b.lastChild.remove(); r.insertNode((() => { const f = document.createDocumentFragment(); f.append(...p.childNodes); return f; })()); getSelection().collapse(last.parentNode, [...last.parentNode.childNodes].indexOf(last) + 1); return; }
+    if (l.length === 1 && l[0].matches?.("p:not([data-l])")) { const p = l[0]; if (p.lastChild?.nodeName === "BR") p.lastChild.remove(); const last = p.lastChild; if (!last) return; this.within(b, () => { const r = this.range(); if (b.lastChild?.nodeName === "BR" && !b.textContent) b.lastChild.remove(); r.insertNode((() => { const f = document.createDocumentFragment(); f.append(...p.childNodes); return f; })()); getSelection().collapse(last.parentNode, [...last.parentNode.childNodes].indexOf(last) + 1); }); return; }
     const inCell = !!b.closest("td"), nodes = inCell ? l.flatMap(n => n.nodeName === "TABLE" ? [...n.querySelectorAll(BLOCKS)] : [n]) : l; const r = this.range(), start = this.atStart(b, r.startContainer, r.startOffset); let after = b, tail = null;
     if (!start) { this.split(); tail = this.block(); after = tail.previousElementSibling; } else { tail = b; after = null; }
+    if (this.by) for (const n of nodes) for (const p of n.matches(BLOCKS) ? [n] : n.querySelectorAll(BLOCKS)) { add(p, this.by); if (p === n) mark(p, "ins", this.by); }
     for (const n of nodes) { if (after) after.after(n); else tail.before(n); after = n; }
-    if (tail && !tail.textContent && !tail.querySelector("img") && nodes.at(-1).nodeName !== "TABLE" && !tail.dataset.keep) tail.remove(); const end = nodes.at(-1); if (end.matches(BLOCKS)) this.caretEnd(end); else if (tail?.isConnected) this.caret(tail);
+    if (tail && !tail.textContent && !tail.querySelector("img") && nodes.at(-1).nodeName !== "TABLE" && !tail.dataset.keep) { if (this.by && nodes.at(-1).matches(BLOCKS)) { ending(nodes.at(-1))?.remove(); const e = ending(tail); if (e) nodes.at(-1).append(e); } tail.remove(); } const end = nodes.at(-1); if (end.matches(BLOCKS)) this.caretEnd(end); else if (tail?.isConnected) this.caret(tail);
   }
   copy(e) { const r = this.range(); if (!r || r.collapsed) return false; e.preventDefault(); const f = r.cloneContents(), box = el("div", f); const t = this.token = Math.random().toString(36).slice(2); const a = this.blockOf(r.startContainer), one = a && a === this.blockOf(r.endContainer); if (one) { const p = a.cloneNode(false); this.unlist(p); p.append(...box.childNodes); box.append(p); } this.clip = box.innerHTML; const pub = box.cloneNode(true); for (const x of pub.querySelectorAll(".m,.cm")) x.remove(); e.clipboardData.setData("text/html", `<meta charset="utf-8"><!--quill:${t}-->` + pub.innerHTML); e.clipboardData.setData("text/plain", getSelection().toString()); return true; }
   async paste(c) {
@@ -201,11 +236,11 @@ export class Editor {
     const url = URL.createObjectURL(new Blob([bytes], { type })), i = new Image(); i.src = url; await i.decode(); let w = i.naturalWidth, h = i.naturalHeight;
     if (!/png|jpeg|gif/.test(type) || turned(bytes) || w * h > 12e6) { const k = Math.min(1, 3000 / Math.max(w, h)), c = el("canvas"); c.width = w * k; c.height = h * k; c.getContext("2d").drawImage(i, 0, 0, c.width, c.height); b = await drawn(c, type === "image/jpeg" ? "image/jpeg" : "image/png"); } URL.revokeObjectURL(url);
     const s = this.d.setup(), most = Math.max(100, (s.w - s.left - s.right) / 15), k = Math.min(1, most / w); w = Math.round(w * k); h = Math.round(h * k);
-    this.edit(() => { if (!this.range().collapsed) this.erase(); const p = picture(this.d, b, w, h, alt); const at = this.block(); if (at && !at.textContent && at.lastChild?.nodeName === "BR") at.lastChild.remove(); this.range().insertNode(p); getSelection().collapse(p.parentNode, [...p.parentNode.childNodes].indexOf(p) + 1); });
+    this.edit(() => { if (!this.range().collapsed) this.erase(); const p = picture(this.d, b, w, h, alt); const at = this.block(); this.within(at, () => { if (at && !at.textContent && at.lastChild?.nodeName === "BR") at.lastChild.remove(); this.range().insertNode(p); getSelection().collapse(p.parentNode, [...p.parentNode.childNodes].indexOf(p) + 1); }); });
   }
   pageBreak() { this.edit(() => { this.split(); this.block()?.classList.add("newpage"); }); }
   link(href, text) { this.edit(() => { const r = this.range(), e = r.startContainer.nodeType === 1 ? r.startContainer : r.startContainer.parentElement, old = e.closest("a"); if (old) { if (href) { old.setAttribute("href", href); if (text && text !== old.textContent) old.textContent = text; } else old.replaceWith(...old.childNodes); return; } if (!href) return; if (r.collapsed || text && text !== r.toString()) { if (!r.collapsed) this.erase(); const a = el("a", text || href); a.setAttribute("href", href); this.range().insertNode(a); getSelection().collapse(a.parentNode, [...a.parentNode.childNodes].indexOf(a) + 1); } else document.execCommand("createLink", false, href); }); }
-  note(s) { this.edit(() => { const r = this.range(); r.collapse(false); const e = el("span"); e.className = "fn"; e.contentEditable = "false"; e.dataset.fn = this.d.addNote(s); const b = this.block(); if (b?.lastChild?.nodeName === "BR" && !b.textContent) b.lastChild.remove(); r.insertNode(e); getSelection().collapse(e.parentNode, [...e.parentNode.childNodes].indexOf(e) + 1); }); }
+  note(s) { this.edit(() => { const r = this.range(); r.collapse(false); const e = el("span"); e.className = "fn"; e.contentEditable = "false"; e.dataset.fn = this.d.addNote(s); const b = this.block(); this.within(b, () => { if (b?.lastChild?.nodeName === "BR" && !b.textContent) b.lastChild.remove(); r.insertNode(e); getSelection().collapse(e.parentNode, [...e.parentNode.childNodes].indexOf(e) + 1); }); }); }
   comment(s, by) { this.edit(() => { let r = this.range(); if (r.collapsed || this.spans(r)) { const b = this.block(); r = document.createRange(); r.selectNodeContents(b); if (b.lastChild?.nodeName === "BR") r.setEndBefore(b.lastChild); } const id = this.d.addComment(s, by), a = el("span"), z = el("span", "💬"); a.className = "m"; a.dataset.cs = id; z.className = "cm"; z.dataset.cm = id; a.contentEditable = z.contentEditable = "false"; const e = r.cloneRange(); e.collapse(false); e.insertNode(z); r.collapse(true); r.insertNode(a); }); }
   contents() { const h = [...this.page.querySelectorAll(BLOCKS)].map(b => ({ level: +(/^h([1-3])$/.exec(this.d.styles.get(b.dataset.s)?.kind || "")?.[1] || 0), text: b.textContent.trim() })).filter(x => x.level && x.text); if (!h.length) return false; this.edit(() => { const b = this.block(), c = this.d.contents(h); (b.closest("table") || b).before(c); }); return true; }
 
@@ -228,13 +263,15 @@ export class Editor {
 
   find(q, exact) {
     this.hits = []; if (!q) return 0; const fold = s => exact ? s : s.toLowerCase(), want = fold(q);
-    for (const b of this.page.querySelectorAll(BLOCKS)) { const w = document.createTreeWalker(b, 4, n => n.parentElement.closest("[contenteditable=false]") ? 2 : 1), l = []; let s = ""; while (w.nextNode()) { l.push([w.currentNode, s.length]); s += w.currentNode.data; } const f = fold(s); if (f.length !== s.length) continue; for (let i = f.indexOf(want); i >= 0; i = f.indexOf(want, i + want.length)) { const at = o => { for (let k = l.length - 1; k >= 0; k--) if (l[k][1] < o || l[k][1] === 0 || l[k][1] === o && o === i) return [l[k][0], o - l[k][1]]; }; const r = document.createRange(), a = at(i), z = (() => { for (let k = 0; k < l.length; k++) if (i + q.length <= l[k][1] + l[k][0].data.length) return [l[k][0], i + q.length - l[k][1]]; })(); if (!a || !z) continue; r.setStart(...a); r.setEnd(...z); this.hits.push(r); } }
+    for (const b of this.page.querySelectorAll(BLOCKS)) { const w = document.createTreeWalker(b, 4, n => n.parentElement.closest("[contenteditable=false],del") ? 2 : 1), l = []; let s = ""; while (w.nextNode()) { l.push([w.currentNode, s.length]); s += w.currentNode.data; } const f = fold(s); if (f.length !== s.length) continue; for (let i = f.indexOf(want); i >= 0; i = f.indexOf(want, i + want.length)) { const at = o => { for (let k = l.length - 1; k >= 0; k--) if (l[k][1] < o || l[k][1] === 0 || l[k][1] === o && o === i) return [l[k][0], o - l[k][1]]; }; const r = document.createRange(), a = at(i), z = (() => { for (let k = 0; k < l.length; k++) if (i + q.length <= l[k][1] + l[k][0].data.length) return [l[k][0], i + q.length - l[k][1]]; })(); if (!a || !z) continue; r.setStart(...a); r.setEnd(...z); this.hits.push(r); } }
     if (window.Highlight && CSS.highlights) CSS.highlights.set("find", new Highlight(...this.hits)); return this.hits.length;
   }
   hit(i) { const r = this.hits[i]; if (!r) return; if (window.Highlight && CSS.highlights) CSS.highlights.set("here", new Highlight(r)); else { const s = getSelection(); s.removeAllRanges(); s.addRange(r); } const q = r.getBoundingClientRect(), v = this.page.closest(".scroll").getBoundingClientRect(); this.page.closest(".scroll").scrollBy({ top: q.top - v.top - v.height / 3, behavior: "smooth" }); }
   unfind() { if (window.CSS?.highlights) { CSS.highlights.delete("find"); CSS.highlights.delete("here"); } }
-  replace(i, s) { const r = this.hits[i]; if (!r) return; this.hold(); const n = r.startContainer; r.deleteContents(); r.insertNode(document.createTextNode(s)); n.parentElement?.closest(BLOCKS)?.normalize(); this.tidy(); this.done(); }
-  replaceAll(s) { this.hold(); const n = this.hits.length; for (const r of [...this.hits].reverse()) { r.deleteContents(); r.insertNode(document.createTextNode(s)); } this.page.normalize(); this.tidy(); this.done(); return n; }
+  /** Puts other words where a find was. */
+  swap(r, s) { const b = this.by && this.blockOf(r.startContainer); if (!b) { r.deleteContents(); r.insertNode(document.createTextNode(s)); return; } const t = place(b, r.startContainer, r.startOffset), z = place(b, r.endContainer, r.endOffset), after = strike(b, t, z, this.by), n = el("ins", s); n.dataset.by = this.by; n.dataset.at = new Date().toISOString().slice(0, 16) + ":00Z"; if (s) b.insertBefore(n, after); neaten(b, this.by); }
+  replace(i, s) { const r = this.hits[i]; if (!r) return; this.flush(); this.hold(); const n = r.startContainer; this.swap(r, s); n.parentElement?.closest(BLOCKS)?.normalize(); this.tidy(); this.done(); }
+  replaceAll(s) { this.flush(); this.hold(); const n = this.hits.length; for (const r of [...this.hits].reverse()) this.swap(r, s); this.page.normalize(); this.tidy(); this.done(); return n; }
 
   count() { const c = this.page.cloneNode(true); for (const x of c.querySelectorAll(".m,.cm,.pb,.fn,del")) x.remove(); let words = 0, chars = 0; for (const b of c.querySelectorAll(BLOCKS)) { for (const br of b.querySelectorAll("br")) br.replaceWith(" "); const t = b.textContent.trim(); chars += t.length; words += (t.match(/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]|[^\s\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]+/gu) || []).length; } return { words, chars }; }
   heads() { return [...this.page.querySelectorAll(BLOCKS)].filter(b => /^(h\d|title)$/.test(this.d.styles.get(b.dataset.s)?.kind || "") && b.textContent.trim()); }
