@@ -113,8 +113,9 @@ class ExportFormatsTest {
         assertTrue(s.startsWith("%PDF-1.4"));
         assertTrue(s.endsWith("%%EOF\n"));
         assertEquals(2, s.split("/Type /Page /Parent", -1).length - 1, "the page break makes two pages");
+        assertFalse(s.contains("/Subtype /Image"), "text and tables aren't pictures");
         assertTrue(s.contains("/URI (https://example.com/a%20b)"));
-        assertTrue(s.contains("/Outlines 5 0 R"));
+        assertTrue(s.contains("/Outlines "));
         // every cross-reference entry points at its object
         int xref = Integer.parseInt(s.substring(s.lastIndexOf("startxref") + 10).strip().split("\\s")[0]);
         String[] rows = s.substring(xref).split("\n");
@@ -126,9 +127,84 @@ class ExportFormatsTest {
         assertEquals(Formats.Kind.PDF, Formats.sniff(pdf, "x.bin"));
     }
 
+    /** Every stream of a PDF, unpacked. */
+    private static List<String> streams(byte[] pdf) throws Exception {
+        String s = new String(pdf, StandardCharsets.ISO_8859_1);
+        List<String> out = new java.util.ArrayList<>();
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("/Length (\\d+) >>\nstream\n").matcher(s);
+        while (m.find()) {
+            byte[] body = java.util.Arrays.copyOfRange(pdf, m.end(), m.end() + Integer.parseInt(m.group(1)));
+            boolean packed = s.substring(s.lastIndexOf(" obj\n", m.start()), m.start()).contains("/FlateDecode");
+            out.add(new String(packed ? new java.util.zip.InflaterInputStream(new java.io.ByteArrayInputStream(body)).readAllBytes() : body, StandardCharsets.ISO_8859_1));
+        }
+        return out;
+    }
+
+    /** What the page's letters say, going by the font's own table, as a PDF reader copies them. */
+    private static String copied(byte[] pdf) throws Exception {
+        List<String> all = streams(pdf);
+        java.util.Map<Integer, String> table = new java.util.HashMap<>();
+        StringBuilder out = new StringBuilder();
+        // a document in one font: one table
+        for (String s : all) {
+            if (!s.contains("beginbfchar")) continue;
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("<(\\w{4})> <(\\w+)>\n").matcher(s);
+            while (m.find()) {
+                StringBuilder t = new StringBuilder();
+                for (int i = 0; i < m.group(2).length(); i += 4) t.append((char) Integer.parseInt(m.group(2).substring(i, i + 4), 16));
+                table.put(Integer.parseInt(m.group(1), 16), t.toString());
+            }
+        }
+        for (String s : all) {
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\[(.*?)] TJ").matcher(s);
+            while (m.find()) {
+                java.util.regex.Matcher letter = java.util.regex.Pattern.compile("[0-9A-F]{4}(?=[0-9A-F]*>)").matcher(m.group(1));
+                while (letter.find()) out.append(table.get(Integer.parseInt(letter.group(), 16)));
+                out.append('\n');
+            }
+        }
+        return out.toString();
+    }
+
+    private static byte[] pdf(Block... blocks) throws Exception {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        io.github.edxx11.quill.ui.PdfExport.write(new Doc(Doc.Meta.DEFAULT, List.of(blocks)), out);
+        return out.toByteArray();
+    }
+
     @Test
-    void pdfText() {
-        assertEquals("(caf\\351 \\(1\\) ?)", io.github.edxx11.quill.ui.PdfExport.winAnsiForTest("café (1) 日"));
+    void pdfTextIsRealText() throws Exception {
+        assertEquals("caf\u00e9 (1) \u017c\u00f3\u0142\u0107 \u2013 \u20ac5\n", copied(pdf(Block.Para.of(Style.NORMAL, "caf\u00e9 (1) \u017c\u00f3\u0142\u0107 \u2013 \u20ac5"))));
+    }
+
+    @Test
+    void pdfSaysEachLineOnce() throws Exception {
+        Block[] many = new Block[120];
+        for (int i = 0; i < many.length; i++) many[i] = Block.Para.of(Style.NORMAL, "Line-" + (i + 100) + ".");
+        String text = copied(pdf(many));
+        for (int i = 0; i < many.length; i++) {
+            String line = "Line-" + (i + 100) + ".";
+            assertEquals(text.indexOf(line), text.lastIndexOf(line), "said twice: " + line);
+            assertTrue(text.contains(line), "missing: " + line);
+        }
+    }
+
+    @Test
+    void pdfKeepsAPhotoAsItIs() throws Exception {
+        java.awt.image.BufferedImage img = new java.awt.image.BufferedImage(64, 40, java.awt.image.BufferedImage.TYPE_INT_RGB);
+        ByteArrayOutputStream jpg = new ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(img, "jpg", jpg);
+        var photo = Run.of(new io.github.edxx11.quill.model.Picture(jpg.toByteArray(), null, 64, 40, ""));
+        String s = new String(pdf(new Block.Para(Style.NORMAL, Align.LEFT, 0, List.of(photo)), new Block.Para(Style.NORMAL, Align.LEFT, 0, List.of(photo))), StandardCharsets.ISO_8859_1);
+        assertTrue(s.contains(jpg.toString(StandardCharsets.ISO_8859_1)));
+        assertEquals(s.indexOf("/DCTDecode"), s.lastIndexOf("/DCTDecode"), "used twice, kept once");
+    }
+
+    @Test
+    void pdfContentsLeadToTheirHeadings() throws Exception {
+        String s = new String(pdf(new Block.Contents(), Block.Para.of(Style.HEADING1, "One"), Block.Para.of(Style.HEADING2, "Two"), new Block.PageBreak(), Block.Para.of(Style.HEADING1, "Three")), StandardCharsets.ISO_8859_1);
+        assertEquals(3, s.split("/Subtype /Link /Border \\[0 0 0] /Rect \\[[^]]*] /Dest", -1).length - 1);
+        assertTrue(s.contains("/Count 1 /Dest"), "the smaller heading is under the bigger one");
     }
 
     @Test

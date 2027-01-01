@@ -197,9 +197,22 @@ public final class QuillEditorKit extends StyledEditorKit {
         @Override
         public Font getFont() {
             Font f = super.getFont();
-            // Swing only takes two pixels off raised text; Word sets it at about two thirds
-            return isSuperscript() || isSubscript() ? f.deriveFont((f.getSize2D() + 2) * 0.67f) : f;
+            if (!(getDocument() instanceof QuillDocument doc)) return f;
+            // Swing's sizes are whole pixels: 11 points would come out as 11.25, and lines would break elsewhere at each zoom
+            float points = Look.pointsOf(getAttributes());
+            if (points <= 0) points = Look.sizeOf(Look.styleOf(getElement().getParentElement().getAttributes()));
+            float size = Math.max(1f, Look.px(points, doc.zoom()));
+            // and it only takes two pixels off raised text; Word sets it at about two thirds
+            if (isSuperscript() || isSubscript()) size *= 0.67f;
+            if (f != rounded || exact == null || exact.getSize2D() != size) {
+                rounded = f;
+                exact = f.deriveFont(size);
+            }
+            return exact;
         }
+
+        private Font rounded;
+        private Font exact;
 
         private Change change() {
             return Look.changeOf(getElement().getAttributes());
@@ -352,7 +365,7 @@ public final class QuillEditorKit extends StyledEditorKit {
                 Graphics2D gm = (Graphics2D) g.create();
                 gm.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
                 gm.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-                Font f = new Font(Theme.BODY_FONT, Font.PLAIN, Math.round(Look.px(Look.BASE_SIZE, zoom)));
+                Font f = new Font(Theme.BODY_FONT, Font.PLAIN, 1).deriveFont(Look.px(Look.BASE_SIZE, zoom));
                 gm.setFont(f);
                 FontMetrics fm = gm.getFontMetrics();
                 Shape first = getChildAllocation(0, allocation);

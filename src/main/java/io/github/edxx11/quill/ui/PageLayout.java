@@ -28,12 +28,16 @@ import java.util.TreeSet;
  */
 public final class PageLayout {
 
-    /** A line of text on a page, for the PDF's searchable text layer. */
+    /** A line of text on a page. */
     public record Line(String text, Rectangle2D box) {
     }
 
     /** A link on a page. */
     public record Link(String url, Rectangle2D box) {
+    }
+
+    /** A line of a table of contents: where it is, and the page (from 0) and height it leads to. */
+    public record Jump(Rectangle2D box, int page, double y) {
     }
 
     /** A heading, for the PDF's bookmarks. */
@@ -561,6 +565,32 @@ public final class PageLayout {
             }
         } catch (BadLocationException | RuntimeException e) {
             // no clickable links on this page, the text is still there
+        }
+        return out;
+    }
+
+    /** The lines of tables of contents on page {@code index}, which lead to their headings. */
+    public List<Jump> jumps(int index) {
+        int[] p = pages.get(index);
+        List<Jump> out = new ArrayList<>();
+        Element root = pane.quillDocument().getDefaultRootElement();
+        for (int i = 0; i < root.getElementCount(); i++) {
+            if (!(QuillDocument.blockOf(root.getElement(i)) instanceof Blocks.Contents c)) continue;
+            java.awt.Point at = javax.swing.SwingUtilities.convertPoint(c, 0, 0, pane);
+            List<Line> lines = c.lines();
+            for (int k = 0; k < lines.size(); k++) {
+                Rectangle2D b = lines.get(k).box();
+                double y = at.y + b.getY();
+                if (y < p[0] || y >= p[1]) continue;
+                try {
+                    Rectangle2D to = pane.modelToView2D(c.targets().get(k));
+                    if (to == null) continue;
+                    int page = pageOf(to.getY());
+                    out.add(new Jump(new Rectangle2D.Double(margin + at.x, top + y - p[0], b.getWidth(), b.getHeight()), page, top + to.getY() - pages.get(page)[0]));
+                } catch (BadLocationException e) {
+                    // the heading has gone
+                }
+            }
         }
         return out;
     }

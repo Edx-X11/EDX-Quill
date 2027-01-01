@@ -29,7 +29,8 @@ Every change to `main` becomes a release: the full list, with downloads, is on t
 
 - **Flatpak and snap**: every release has a `.flatpak` and a `.snap` file, built and tested before the release goes out. Installed from those files, EDX Quill tells you when there's a new version.
 - **Saving in more places**: saving works in folders that don't allow hidden files, such as the home folder inside a snap.
-- **Export to PDF**: page for page as it prints, with searchable, copyable text, clickable links, bookmarks for headings, and the title and author.
+- **Export to PDF**: page for page as it prints, with real text in your fonts (sharp at any size, and small files), clickable links and contents, bookmarks for headings, and the title and author.
+- **Evener text**: letters are measured at their true widths, so words are evenly spaced, right-aligned text ends in a straight line, and 11 points is 11 points.
 - **Export to web page, Markdown, `.zip` and `.tar.gz`**: the archives hold the document as Word, PDF, EDX Quill JSON, Markdown and text. EDX Quill opens its own `.zip` again, and opens `.html` files.
 - **Open Google Docs**: **File → Open Google Doc…** takes a link (documents shared with "Anyone with the link"); `.gdoc` files from Google Drive for desktop open too, and `--convert` takes a link.
 - **Zoom like Word**: `Ctrl` + mouse wheel zooms around the pointer, and a zoom corner in the status bar has a slider, set sizes, **Page width** and **Whole page**.

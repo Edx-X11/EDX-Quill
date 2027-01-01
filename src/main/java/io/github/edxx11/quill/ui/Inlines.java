@@ -105,6 +105,10 @@ public final class Inlines {
             Graphics2D g2 = (Graphics2D) g.create();
             try {
                 if (broken == null) {
+                    if (g2 instanceof PdfGraphics pdf) {
+                        pdf.picture(picture, x, y, w, h);
+                        return;
+                    }
                     AffineTransform t = g2.getTransform();
                     int pw = Math.max(1, (int) Math.round(w * Math.hypot(t.getScaleX(), t.getShearY())));
                     int ph = Math.max(1, (int) Math.round(h * Math.hypot(t.getScaleY(), t.getShearX())));

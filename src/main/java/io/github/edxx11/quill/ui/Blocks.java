@@ -198,6 +198,11 @@ public final class Blocks {
             return out;
         }
 
+        /** Where each line's heading is in the text. */
+        List<Integer> targets() {
+            return rows.stream().map(Row::offset).toList();
+        }
+
         List<Integer> cuts() {
             List<Integer> out = new ArrayList<>();
             for (int i = 1; i <= rows.size(); i++) out.add(4 + rowHeight() * (i + 1));
@@ -233,7 +238,9 @@ public final class Blocks {
                 g2.drawString(no, getWidth() - nw, y);
                 g2.setColor(paper.faint);
                 int dot = Math.max(2, fm.charWidth('.') + Math.round(2 * zoom));
+                if (g2 instanceof PdfGraphics pdf) pdf.shapesOnly(true);
                 for (int dx = getWidth() - nw - dot * 2; dx > x + fm.stringWidth(t) + dot; dx -= dot) g2.drawString(".", dx, y);
+                if (g2 instanceof PdfGraphics pdf) pdf.shapesOnly(false);
             }
             g2.dispose();
         }

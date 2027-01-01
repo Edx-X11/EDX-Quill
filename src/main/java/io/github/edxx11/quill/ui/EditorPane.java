@@ -1492,8 +1492,29 @@ public final class EditorPane extends JTextPane {
         }
     }
 
+    private final java.util.Map<java.awt.Font, java.awt.FontMetrics> even = new java.util.HashMap<>();
+    private static final java.awt.Graphics2D RULER = ruler();
+
+    private static java.awt.Graphics2D ruler() {
+        java.awt.Graphics2D g = new java.awt.image.BufferedImage(1, 1, java.awt.image.BufferedImage.TYPE_INT_RGB).createGraphics();
+        g.setRenderingHint(java.awt.RenderingHints.KEY_TEXT_ANTIALIASING, java.awt.RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+        g.setRenderingHint(java.awt.RenderingHints.KEY_FRACTIONALMETRICS, java.awt.RenderingHints.VALUE_FRACTIONALMETRICS_ON);
+        return g;
+    }
+
+    /**
+     * Letters are measured at their true widths, not rounded to whole pixels: words are spaced evenly, and lines break
+     * at the same words on screen, on paper and in a PDF.
+     */
+    @Override
+    public java.awt.FontMetrics getFontMetrics(java.awt.Font f) {
+        // called while the superclass is being made, before the map is
+        return even == null ? RULER.getFontMetrics(f) : even.computeIfAbsent(f, RULER::getFontMetrics);
+    }
+
     @Override
     protected void paintComponent(java.awt.Graphics g) {
+        if (g instanceof java.awt.Graphics2D g2) g2.setRenderingHint(java.awt.RenderingHints.KEY_FRACTIONALMETRICS, java.awt.RenderingHints.VALUE_FRACTIONALMETRICS_ON);
         super.paintComponent(g);
         if (Blocks.printing) return;
         java.awt.Rectangle r = ghost;

@@ -11,7 +11,6 @@ Ideas for EDX Quill, roughly in order. None are promised; [open an issue](https:
 
 - Equations.
 - Columns.
-- Text in PDFs as real type rather than a picture with text over it.
 
 ## Done
 
