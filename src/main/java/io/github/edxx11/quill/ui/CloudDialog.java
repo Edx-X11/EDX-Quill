@@ -288,6 +288,11 @@ final class CloudDialog extends JDialog {
 
     /** Asks for the person's own app key, for services this copy came without one for. */
     private void keys(OnlineStore o) {
+        if (askKeys(this, o)) fill();
+    }
+
+    /** Asks for a key and keeps it; false if none was given. */
+    static boolean askKeys(Component parent, OnlineStore o) {
         String service = o.id().replace("-online", "");
         JPanel p = new JPanel(new GridLayout(0, 1, 0, 6));
         p.add(new JLabel("<html><div style='width:360px'>To connect directly, " + o.label() + " wants to know which app is asking. You make a free app key on its developer site once, and paste it here. "
@@ -301,18 +306,26 @@ final class CloudDialog extends JDialog {
             p.add(secret);
         }
         p.add(button("Show me how", () -> Dialogs.browse(HELP + "#connecting-directly")));
-        if (!Dialogs.ask(this, "Set up " + o.label(), p, "Save key") || id.getText().isBlank()) return;
+        if (!Dialogs.ask(parent, "Set up " + o.label(), p, "Save key") || id.getText().isBlank()) return false;
         Map<String, String> k = Settings.get().cloudKeys;
         k.put(service + ".id", id.getText().strip());
         if (service.equals("google")) k.put("google.secret", secret.getText().strip());
         Settings.get().save();
-        fill();
+        Cloud.get().refresh();
+        return true;
     }
 
     private void connect(OnlineStore o) {
+        if (signIn(this, o)) cloud.set(o.id(), true);
+        fill();
+    }
+
+    /** Waits while the person signs in on the service's own page. True once they have. */
+    static boolean signIn(Component parent, OnlineStore o) {
+        boolean[] in = {false};
         JOptionPane waiting = new JOptionPane("Finish signing in to " + o.label() + " in your web browser.\nThis closes by itself when you're connected.", JOptionPane.INFORMATION_MESSAGE,
                 JOptionPane.DEFAULT_OPTION, null, new Object[]{"Cancel"});
-        JDialog d = waiting.createDialog(this, "Connecting to " + o.label());
+        JDialog d = waiting.createDialog(parent, "Connecting to " + o.label());
         SwingWorker<Void, Void> w = new SwingWorker<>() {
             @Override
             protected Void doInBackground() throws Exception {
@@ -326,18 +339,18 @@ final class CloudDialog extends JDialog {
                 if (isCancelled()) return;
                 try {
                     get();
-                    cloud.set(o.id(), true);
+                    in[0] = true;
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
                 } catch (ExecutionException e) {
-                    JOptionPane.showMessageDialog(CloudDialog.this, e.getCause().getMessage(), "Couldn't connect to " + o.label(), JOptionPane.WARNING_MESSAGE);
+                    JOptionPane.showMessageDialog(parent, e.getCause().getMessage(), "Couldn't connect to " + o.label(), JOptionPane.WARNING_MESSAGE);
                 }
-                fill();
             }
         };
         w.execute();
         d.setVisible(true);
         if (!w.isDone()) w.cancel(true);
+        return in[0];
     }
 
     // --------------------------------------------------------------------------------- version history

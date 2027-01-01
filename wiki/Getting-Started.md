@@ -55,7 +55,7 @@ Every 30 seconds while there are unsaved changes, EDX Quill also keeps a recover
 
 - `Ctrl+O`, **File → Open recent**, or drag the file onto the window.
 - EDX Quill opens `.docx`, old `.doc` files from Word 97 to 2003, `.rtf`, `.html`, `.txt`, `.md`, `.json` and `.rbicrate`.
-- **File → Open Google Doc…** opens a Google Doc from its link.
+- **File → Open Google Doc…** opens a Google Doc from its link, and **File → Save to Google Docs…** makes one.
 - An old `.doc` is never changed: **Save** makes a new `.docx` next to it.
 
 [Working with Word documents](Working-with-Word) explains what comes through, what doesn't yet, and how to send documents back to Word users safely.

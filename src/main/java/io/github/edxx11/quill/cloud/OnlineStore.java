@@ -155,7 +155,11 @@ public abstract sealed class OnlineStore implements CloudStore permits OnlineSto
 
     // ------------------------------------------------------------------------------------------ Google
 
-    static final class Google extends OnlineStore {
+    public static final class Google extends OnlineStore {
+        private static final String DOCUMENT = "application/vnd.google-apps.document";
+        private static final String WORD = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+        /** Google takes up to 5 MB in one go; anything bigger is announced first and then sent. */
+        static final int ONE_GO = 4 << 20;
         private static final String FOLDER = "application/vnd.google-apps.folder";
         private final Map<String, String> folders = new HashMap<>();
 
@@ -224,14 +228,89 @@ public abstract sealed class OnlineStore implements CloudStore permits OnlineSto
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("name", name);
             if (old == null) m.put("parents", List.of(in));
-            String b = "edx-quill-" + java.util.UUID.randomUUID();
-            ByteArrayOutputStream body = new ByteArrayOutputStream();
-            body.write(("--" + b + "\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n" + Json.write(m) + "\r\n--" + b + "\r\nContent-Type: application/octet-stream\r\n\r\n").getBytes(StandardCharsets.UTF_8));
-            body.write(data);
-            body.write(("\r\n--" + b + "--\r\n").getBytes(StandardCharsets.UTF_8));
-            String url = hosts.get("api") + "/upload/drive/v3/files" + (old == null ? "" : "/" + old) + "?uploadType=multipart&fields=id";
-            send(() -> HttpRequest.newBuilder(URI.create(url)).header("Content-Type", "multipart/related; boundary=" + b)
-                    .method(old == null ? "POST" : "PATCH", HttpRequest.BodyPublishers.ofByteArray(body.toByteArray())));
+            upload(old, m, "application/octet-stream", data, "id");
+        }
+
+        /** Sends a file's contents: to a new file, or over {@code old}. What Google says about it comes back. */
+        private Map<?, ?> upload(String old, Map<String, Object> about, String type, byte[] data, String fields) throws IOException {
+            String url = hosts.get("api") + "/upload/drive/v3/files" + (old == null ? "" : "/" + OAuth.enc(old)) + "?fields=" + OAuth.enc(fields) + "&uploadType=";
+            String method = old == null ? "POST" : "PATCH";
+            if (data.length <= ONE_GO) {
+                String b = "edx-quill-" + java.util.UUID.randomUUID();
+                ByteArrayOutputStream body = new ByteArrayOutputStream();
+                body.write(("--" + b + "\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n" + Json.write(about) + "\r\n--" + b + "\r\nContent-Type: " + type + "\r\n\r\n").getBytes(StandardCharsets.UTF_8));
+                body.write(data);
+                body.write(("\r\n--" + b + "--\r\n").getBytes(StandardCharsets.UTF_8));
+                return json(send(() -> HttpRequest.newBuilder(URI.create(url + "multipart")).header("Content-Type", "multipart/related; boundary=" + b)
+                        .method(method, HttpRequest.BodyPublishers.ofByteArray(body.toByteArray()))));
+            }
+            for (int attempt = 0; ; attempt++) {
+                var begun = send(() -> HttpRequest.newBuilder(URI.create(url + "resumable")).header("Content-Type", "application/json; charset=UTF-8")
+                        .header("X-Upload-Content-Type", type).header("X-Upload-Content-Length", String.valueOf(data.length))
+                        .method(method, HttpRequest.BodyPublishers.ofString(Json.write(about))));
+                String at = begun.headers().firstValue("Location").orElse("");
+                if (!at.startsWith(hosts.get("api") + "/")) throw new IOException("Google Drive didn't say where to send the file.");   // the token goes to Google only
+                int[] stumbles = attempt < 2 ? new int[]{500, 502, 503, 504} : new int[0];
+                var r = send(() -> HttpRequest.newBuilder(URI.create(at)).header("Content-Type", type).PUT(HttpRequest.BodyPublishers.ofByteArray(data)), stumbles);
+                if (r.statusCode() < 300) return json(r);
+                // half of it may have arrived: begin again from the start
+            }
+        }
+
+        // Google Docs: a Word file sent as one of these is turned into a Google Doc, and a Google Doc comes back as a Word file
+
+        /**
+         * A Google Doc.
+         *
+         * @param modified when it was last changed, and {@code by} whom ("" if Google doesn't say)
+         */
+        public record Document(String id, String name, Instant modified, String by) {
+            public String link() {
+                return "https://docs.google.com/document/d/" + OAuth.enc(id) + "/edit";
+            }
+        }
+
+        private static final String ABOUT = "id,name,mimeType,trashed,modifiedTime,lastModifyingUser(displayName)";
+
+        private static Document document(Map<?, ?> f) throws IOException {
+            String id = Json.str(f, "id", "");
+            if (id.isEmpty()) throw new IOException("Google's answer made no sense.");
+            return new Document(id, Json.str(f, "name", "Google Doc"), time(Json.str(f, "modifiedTime", "")), f.get("lastModifyingUser") instanceof Map<?, ?> u ? Json.str(u, "displayName", "") : "");
+        }
+
+        /** The Google Docs that EDX Quill made, newest first. It can't see any others. */
+        public List<Document> documents() throws IOException {
+            List<Document> out = new ArrayList<>();
+            var m = json(send(() -> HttpRequest.newBuilder(URI.create(hosts.get("api") + "/drive/v3/files?pageSize=200&orderBy=" + OAuth.enc("modifiedTime desc") + "&fields=" + OAuth.enc("files(" + ABOUT + ")")
+                    + "&q=" + OAuth.enc("mimeType = '" + DOCUMENT + "' and trashed = false")))));
+            for (var f : maps(m.get("files"))) out.add(document(f));
+            return out;
+        }
+
+        /** A Google Doc as it is now; null if it's gone, in the bin, or not one that EDX Quill may see. */
+        public Document document(String id) throws IOException {
+            var r = send(() -> HttpRequest.newBuilder(URI.create(hosts.get("api") + "/drive/v3/files/" + OAuth.enc(id) + "?fields=" + OAuth.enc(ABOUT))), 404);
+            if (r.statusCode() == 404) return null;
+            Map<?, ?> m = json(r);
+            return Boolean.TRUE.equals(m.get("trashed")) || !DOCUMENT.equals(m.get("mimeType")) ? null : document(m);
+        }
+
+        /** Makes a new Google Doc out of a Word file. */
+        public Document make(String name, byte[] docx) throws IOException {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("name", name);
+            m.put("mimeType", DOCUMENT);
+            return document(upload(null, m, WORD, docx, ABOUT));
+        }
+
+        /** Puts a Word file's contents in place of everything in a Google Doc, which keeps its link, name and sharing. */
+        public Document replace(String id, byte[] docx) throws IOException {
+            return document(upload(id, Map.of(), WORD, docx, ABOUT));
+        }
+
+        /** A Google Doc as a Word file. */
+        public byte[] word(String id) throws IOException {
+            return send(() -> HttpRequest.newBuilder(URI.create(hosts.get("api") + "/drive/v3/files/" + OAuth.enc(id) + "/export?mimeType=" + OAuth.enc(WORD)))).body();
         }
 
         @Override

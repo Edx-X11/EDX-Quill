@@ -9,7 +9,7 @@
 | Plain text (`.txt`) | Yes | Yes | UTF-8. Opening also understands UTF-16 and older Windows text. |
 | JSON (`.json`) | Yes | Yes | See below. |
 | RBI crate (`.rbicrate`) | Yes | Export | See below. |
-| Google Docs (link or `.gdoc`) | Yes | No | **File → Open Google Doc**. See [Google Docs](#google-docs) below. |
+| Google Docs (link or `.gdoc`) | Yes | Yes | **File → Open Google Doc** and **Save to Google Docs**. See [Google Docs](#google-docs) below. |
 | PDF (`.pdf`) | No | Export | Page for page as it prints, with searchable text, links and bookmarks. See below. |
 | Web page (`.html`) | Yes | Export | One self-contained page, styled like EDX Quill's White paper. |
 | Markdown (`.md`) | as text | Export | GitHub-style Markdown. Opening a `.md` edits it as the text it is. |
@@ -97,15 +97,26 @@ Pages break between lines and between table rows, never through them.
 
 ## Google Docs
 
+### Opening
+
 **File → Open Google Doc…** takes a link to a Google Doc (if you've just copied one, it's already filled in). EDX Quill downloads it from Google as a Word document and opens it, unsaved: **Save** makes a `.docx` on your computer. It also opens:
 
 - `.gdoc` files from Google Drive for desktop: open them like any file. They hold the document's link.
 - Links to Word files kept in Google Drive (`drive.google.com/file/d/…`).
 - From the command line: `edx-quill --convert "https://docs.google.com/document/d/…/edit" notes.docx`.
 
-Google only lets apps download documents shared with **Anyone with the link**; EDX Quill doesn't sign in to your Google account. For a private document, either share it that way (**Share → General access**), or in Google Docs choose **File → Download → Microsoft Word (.docx)** and open the file. Google Sheets, Slides and "Publish to the web" links aren't documents EDX Quill can open, and it says so.
+Google only lets apps download documents shared with **Anyone with the link**, unless it's one EDX Quill saved there itself (below). For another private document, either share it that way (**Share → General access**), or in Google Docs choose **File → Download → Microsoft Word (.docx)** and open the file. Google Sheets, Slides and "Publish to the web" links aren't documents EDX Quill can open, and it says so.
 
-To send a document back to Google Docs, upload the `.docx` to Google Drive: Google Docs opens it.
+### Saving
+
+**File → Save to Google Docs** works in one of two ways:
+
+- **Connected to Google Drive** (see [Connecting directly](Backup-and-Cloud#connecting-directly); it needs a free app key). EDX Quill makes a new Google Doc of your document. The next time, it updates that same Google Doc, which keeps its link, its name and the people it's shared with. **File → Open Google Doc** lists the ones EDX Quill saved; open one from there, and **Save** puts it back.
+- **Not connected**: EDX Quill copies the whole document and opens a new Google Doc in your browser for you to paste it into. Headers, footers, footnotes and page setup don't come along, and pictures may not.
+
+Updating a Google Doc puts your version in place of everything in it. If someone changed it in Google Docs since EDX Quill last saw it, EDX Quill says so first and offers to save yours as a new Google Doc instead. It can only see and change the Google Docs it made, never the others in your account.
+
+Without either, upload the `.docx` to Google Drive: Google Docs opens it.
 
 ## RBI crates
 

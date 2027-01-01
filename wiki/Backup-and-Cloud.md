@@ -63,7 +63,9 @@ Without the service's app, EDX Quill can sign in to Google Drive, OneDrive or Dr
 1. In the [Google Cloud console](https://console.cloud.google.com/), make a project and switch on the **Google Drive API**.
 2. Set up the consent screen, and add yourself as a test user.
 3. Under **Credentials**, create an **OAuth client ID** of the type **Desktop app**.
-4. Copy the client ID and client secret into EDX Quill. While Google lists the app as "testing", it asks you to connect again every seven days.
+4. Copy the client ID and client secret into EDX Quill. While Google lists the app as "testing", it asks you to connect again every seven days; **Publish app** on the consent screen page ends that.
+
+The same connection is used by **File → Save to Google Docs**.
 
 **Dropbox**
 1. In the [Dropbox app console](https://www.dropbox.com/developers/apps), create an app with **Scoped access** and **App folder**.
@@ -71,7 +73,7 @@ Without the service's app, EDX Quill can sign in to Google Drive, OneDrive or Dr
 3. Add the redirect address `http://localhost:53683/`.
 4. Copy the **App key** into EDX Quill.
 
-Then press **Connect** and sign in on the page that opens. EDX Quill can only reach the folder it makes: not the rest of your files. **Disconnect** forgets the sign-in.
+Then press **Connect** and sign in on the page that opens. EDX Quill can only reach what it puts there itself: not the rest of your files. **Disconnect** forgets the sign-in.
 
 iCloud Drive has no way in for other makers' apps on Windows and Linux, so it works through its synced folder.
 

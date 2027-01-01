@@ -11,6 +11,8 @@ Every change to `main` becomes a release: the full list, with downloads, is on t
 - **Android, iPhone and the browser**: a phone version that opens, edits and saves the same files, and sends them to any app. See [Phones](Phones).
 - **Your own drive**: backups can go to an EDX Drive, a NAS or Nextcloud over WebDAV.
 - **Equations**: **Insert → Equation** writes them with buttons or LaTeX and shows them as you go. Kept in Word, OpenDocument, web page, Markdown, JSON and PDF files, and shown on phones.
+- **Save to Google Docs**: **File → Save to Google Docs** makes a Google Doc of your document, and updates the same one each time after that. Open it again from **File → Open Google Doc**. See [File formats](File-Formats#google-docs).
+- **Backups over 4 MB** straight to Google Drive are sent the way Google asks for big files.
 - **Columns**: **Format → Columns** sets a few paragraphs or the whole document in two, three or four columns, kept in Word, OpenDocument, web page, JSON and PDF files. There's a **Newsletter** template to start from.
 - **Page preview** (`Ctrl+F2`) shows the pages exactly as they print, in a window you can leave open while you write.
 - **Tidier page ends**: a paragraph never leaves a single line alone at the foot of a page or the top of the next, and headings stay with their text.

@@ -25,6 +25,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.*;
 
 /** Backups against real folders and stand-ins for the three cloud services' APIs. */
@@ -212,6 +213,103 @@ class CloudTest {
         } finally {
             s.stop(0);
         }
+    }
+
+    @Test
+    void googleDocs() throws Exception {
+        Accounts a = new Accounts();
+        String gdoc = "application/vnd.google-apps.document";
+        String word = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+        Map<String, Map<String, Object>> docs = new LinkedHashMap<>();
+        Map<String, byte[]> data = new HashMap<>();
+        Map<String, String[]> sessions = new HashMap<>();
+        int[] stumble = {0};
+        boolean[] stranger = {false};
+        HttpServer s = serve((x, base) -> {
+            if (a.handle(x)) return;
+            a.check(x);
+            String p = x.getRequestURI().getPath();
+            Map<String, String> q = query(x.getRequestURI().getRawQuery());
+            byte[] body = x.getRequestBody().readAllBytes();
+            if (p.startsWith("/upload/drive/v3/files")) {
+                String id = p.length() > 23 ? p.substring(23) : null;
+                assertEquals(id == null ? "POST" : "PATCH", x.getRequestMethod());
+                Map<?, ?> m;
+                byte[] sent = null;
+                if (q.get("uploadType").equals("multipart")) {
+                    assertTrue(body.length < 5 << 20, "Google takes no more than 5 MB this way");
+                    String[] parts = new String(body, StandardCharsets.ISO_8859_1).split("--" + java.util.regex.Pattern.quote(x.getRequestHeaders().getFirst("Content-Type").replaceFirst(".*boundary=", "")));
+                    m = (Map<?, ?>) Json.parse(new String(parts[1].split("\r\n\r\n", 2)[1].getBytes(StandardCharsets.ISO_8859_1), StandardCharsets.UTF_8));
+                    assertTrue(parts[2].contains("Content-Type: " + word));
+                    sent = parts[2].split("\r\n\r\n", 2)[1].replaceFirst("\r\n$", "").getBytes(StandardCharsets.ISO_8859_1);
+                } else {
+                    m = (Map<?, ?>) Json.parse(new String(body, StandardCharsets.UTF_8));
+                    assertEquals(word, x.getRequestHeaders().getFirst("X-Upload-Content-Type"));
+                }
+                if (id == null) {
+                    assertEquals(gdoc, m.get("mimeType"), "otherwise it stays a Word file");
+                    id = "doc" + (docs.size() + sessions.size());
+                }
+                if (sent == null) {
+                    sessions.put("s" + sessions.size(), new String[]{id, (String) m.get("name"), x.getRequestHeaders().getFirst("X-Upload-Content-Length")});
+                    x.getResponseHeaders().add("Location", (stranger[0] ? "http://elsewhere.example" : base) + "/session/s" + (sessions.size() - 1));
+                    reply(x, 200, new byte[0]);
+                    return;
+                }
+                keep(docs, id, (String) m.get("name"), gdoc);
+                data.put(id, sent);
+                reply(x, docs.get(id));
+            } else if (p.startsWith("/session/")) {
+                if (stumble[0]-- > 0) {
+                    reply(x, 503, new byte[0]);
+                    return;
+                }
+                String[] to = sessions.get(p.substring(9));
+                assertEquals(to[2], "" + body.length);
+                keep(docs, to[0], to[1], gdoc);
+                data.put(to[0], body);
+                reply(x, docs.get(to[0]));
+            } else if (p.equals("/drive/v3/files")) {
+                assertTrue(q.get("q").contains("mimeType = '" + gdoc + "'"));
+                reply(x, Map.of("files", List.copyOf(docs.values())));
+            } else if (p.endsWith("/export")) {
+                assertEquals(word, q.get("mimeType"));
+                reply(x, 200, data.get(p.split("/")[4]));
+            } else if (docs.containsKey(p.split("/")[4])) reply(x, docs.get(p.split("/")[4]));
+            else reply(x, 404, new byte[0]);
+        });
+        try {
+            var g = new OnlineStore.Google(auth(s, a), Map.of("api", base(s)));
+            assertEquals(List.of(), g.documents());
+            byte[] small = {0, (byte) 200, 13, 10, 45, 45, 7};
+            var one = g.make("It's “one”", small);
+            assertEquals("It's “one”", one.name());
+            assertEquals("Maddie", one.by());
+            assertEquals("https://docs.google.com/document/d/" + one.id() + "/edit", one.link());
+            assertArrayEquals(small, g.word(one.id()));
+            byte[] big = new byte[6 << 20];
+            new java.util.Random(1).nextBytes(big);
+            stumble[0] = 1;
+            assertEquals(one.id(), g.replace(one.id(), big).id());
+            assertArrayEquals(big, g.word(one.id()), "a big one, though Google stumbled half-way");
+            assertEquals("It's “one”", g.document(one.id()).name(), "it keeps its name");
+            assertEquals(1, g.documents().size());
+            g.make("two", big);
+            assertEquals(2, g.documents().size());
+            docs.get(one.id()).put("trashed", true);
+            assertNull(g.document(one.id()), "in the bin");
+            assertNull(g.document("nobody's"));
+            stranger[0] = true;
+            assertThrows(IOException.class, () -> g.make("three", big), "the token goes to Google only");
+        } finally {
+            s.stop(0);
+        }
+    }
+
+    private static void keep(Map<String, Map<String, Object>> docs, String id, String name, String type) {
+        Map<String, Object> m = docs.computeIfAbsent(id, k -> new HashMap<>(Map.of("id", id, "mimeType", type, "trashed", false, "lastModifyingUser", Map.of("displayName", "Maddie"))));
+        if (name != null) m.put("name", name);
+        m.put("modifiedTime", "2027-01-01T20:00:00.123Z");
     }
 
     @Test

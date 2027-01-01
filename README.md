@@ -48,6 +48,7 @@ Every release lists a `SHA256SUMS` file to check downloads with. Windows and mac
 - **Does the paperwork**: footnotes, comments, a table of contents with page numbers, headers and footers, checklists, line spacing and indents, text colour and highlighting, portrait or landscape on eight paper sizes, and templates to start from.
 - **Has real tables**: formatted text and pictures in every cell, heading rows, cell colours, sorting, and columns you drag to size.
 - **Checks your spelling** as you type, British or American, and uses any Hunspell dictionaries already on your computer.
+- **Saves to Google Docs**: makes a Google Doc of your document and keeps the same one up to date, once it's connected to your Google Drive.
 - **Backs up to the cloud**: each save can put a dated copy in your Google Drive, OneDrive, Dropbox or iCloud Drive folder, or on your own EDX Drive, NAS or Nextcloud, and **File → Version history** brings back any earlier version. See [Backup and cloud](https://github.com/Edx-X11/EDX-Quill/wiki/Backup-and-Cloud).
 - **Zooms like Word**: `Ctrl` + mouse wheel, or the zoom corner's slider, set sizes and page fitting.
 - **Writes** with title, three heading levels, quotes, code blocks, bulleted and numbered lists (nested, with Tab), bold, italic, underline, strikethrough, inline code, fonts and sizes, links, tables, page breaks, and four alignments.

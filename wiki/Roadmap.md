@@ -4,7 +4,6 @@ Ideas for EDX Quill, roughly in order. None are promised; [open an issue](https:
 
 ## Next
 
-- **Saving to Google Docs** directly (today: save a `.docx` to your Google Drive folder, and Google Docs opens it).
 - **Signed installers**, so Windows and macOS stop asking before the first start.
 
 ## Done

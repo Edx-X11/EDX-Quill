@@ -72,6 +72,12 @@ final class Cloud {
         return online;
     }
 
+    /** Google, if it's connected. */
+    OnlineStore.Google google() {
+        for (OnlineStore o : online) if (o instanceof OnlineStore.Google g && g.auth().configured() && g.auth().signedIn()) return g;
+        return null;
+    }
+
     CloudStore history() {
         return history;
     }
