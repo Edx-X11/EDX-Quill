@@ -14,6 +14,7 @@ import java.util.Random;
 import static org.junit.jupiter.api.Assertions.*;
 
 /** Typing and deleting while changes are tracked. */
+@org.junit.jupiter.api.extension.ExtendWith(OnSwing.class)
 class TrackingTest {
 
     private static EditorPane editor(String... paras) {
@@ -114,7 +115,7 @@ class TrackingTest {
 
     @Test
     void tablesAreDecidedToo() throws Exception {
-        javax.swing.SwingUtilities.invokeAndWait(() -> {
+        PageLayout.onSwing(() -> {
             EditorPane e = editor("x");
             Run r = Run.plain("new").withChange(new Change(true, "Ana", ""));
             e.load(new Doc(Doc.Meta.DEFAULT, List.of(Block.Para.of("a"), new Block.Table(List.of(List.of(List.of(new Block.Para(Style.NORMAL, Align.LEFT, 0, List.of(Run.plain("old "), r)))))), Block.Para.of("b"))));

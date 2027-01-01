@@ -19,6 +19,7 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.*;
 
 /** Pictures, notes, comments, colours, spacing and rich tables in the editor itself. */
+@org.junit.jupiter.api.extension.ExtendWith(OnSwing.class)
 class OfficeEditorTest {
 
     private static EditorPane editor() {
@@ -333,7 +334,7 @@ class OfficeEditorTest {
 
     @Test
     void mergingAndSplittingCells() throws Exception {
-        javax.swing.SwingUtilities.invokeAndWait(() -> {
+        PageLayout.onSwing(() -> {
             List<List<List<Block.Para>>> rows = new java.util.ArrayList<>();
             for (int r = 0; r < 3; r++) {
                 List<List<Block.Para>> row = new java.util.ArrayList<>();

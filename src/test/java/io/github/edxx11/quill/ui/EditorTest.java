@@ -17,6 +17,7 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.*;
 
 /** The editor without a window: loading, formatting, keys and undo. */
+@org.junit.jupiter.api.extension.ExtendWith(OnSwing.class)
 class EditorTest {
 
     private static EditorPane editor() {
@@ -471,7 +472,7 @@ class EditorTest {
     /** With the menu's commands in the action map, as in the app: they once called each other for ever. */
     @Test
     void copyCutAndPasteAsTheMenuDoesThem() throws Exception {
-        javax.swing.SwingUtilities.invokeAndWait(() -> {
+        PageLayout.onSwing(() -> {
             EditorPane e = new EditorPane(new QuillDocument(Theme.Paper.WHITE, 1f, 600));
             e.load(new Doc(Doc.Meta.DEFAULT, List.of(Block.Para.of(Style.NORMAL, "one two three"))));
             e.getActionMap().put("copy", command(e::copy));
