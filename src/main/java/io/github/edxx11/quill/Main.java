@@ -77,7 +77,9 @@ public final class Main {
                             err.println("IN and OUT are the same file.");
                             return 2;
                         }
-                        doc = Formats.open(in).doc();
+                        Formats.Opened o = Formats.open(in);
+                        if (o.repaired()) err.println("This file is damaged: some of it may be missing or out of place.");
+                        doc = o.doc();
                     }
                     Formats.Kind kind = Formats.Kind.byName(to.getFileName().toString());
                     Formats.save(doc, to, kind);

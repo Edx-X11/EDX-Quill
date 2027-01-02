@@ -278,7 +278,7 @@ function letters(out, t, look) {
   }
 }
 
-const esc = s => s.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]), gap = n => n.em <= 0 ? "" : n.em < .2 ? "\u2009" : n.em < .25 ? "\u205F" : n.em < .3 ? "\u2005" : n.em < .7 ? "\u00A0" : "\u2003".repeat(Math.max(1, Math.round(n.em)));
+const esc = s => s.replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]/g, "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]), gap = n => n.em <= 0 ? "" : n.em < .2 ? "\u2009" : n.em < .25 ? "\u205F" : n.em < .3 ? "\u2005" : n.em < .7 ? "\u00A0" : "\u2003".repeat(Math.max(1, Math.round(n.em)));
 const nameIn = n => n?.k === "sym" ? n.look === "name" ? n.text : null : n?.k === "script" || n?.k === "limits" ? nameIn(n.base) : null;
 const box = (n, x) => `<m:${n}>${list(items(x))}</m:${n}>`, rel = n => n.k === "sym" && n.look === "auto" && kindOf(n.text) === "rel";
 const text = (s, look) => !s ? "" : "<m:r>" + ({ text: "<m:rPr><m:nor/></m:rPr>", upright: '<m:rPr><m:sty m:val="p"/></m:rPr>', name: '<m:rPr><m:sty m:val="p"/></m:rPr>', bold: '<m:rPr><m:sty m:val="b"/></m:rPr>' }[look] || "") + `<w:rPr><w:rFonts w:ascii="Cambria Math" w:hAnsi="Cambria Math"/></w:rPr><m:t xml:space="preserve">${esc(s)}</m:t></m:r>`;

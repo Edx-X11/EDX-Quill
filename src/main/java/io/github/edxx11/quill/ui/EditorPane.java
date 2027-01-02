@@ -448,7 +448,7 @@ public final class EditorPane extends JTextPane {
     @Override
     public void replaceSelection(String content) {
         // other programs' page breaks and the like have no business in the text
-        if (content != null) content = content.replaceAll("\\r\\n?|[\\f\\x0B\\x85\\u2028\\u2029]", "\n").replaceAll("[\\x00-\\x08\\x0E-\\x1F\\x7F\\uFFFC]", "");
+        if (content != null) content = content.replaceAll("\\r\\n?|[\\f\\x0B\\x85\\u2028\\u2029]", "\n").replaceAll("[\\x00-\\x08\\x0E-\\x1F\\x7F\\uFFFC\\uFFFE\\uFFFF]", "");
         String inside = content == null || content.indexOf('\n') >= 0 ? null : linkAround(getSelectionStart(), getSelectionEnd());
         if (inside == null) {
             super.replaceSelection(content);

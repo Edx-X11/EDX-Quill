@@ -49,7 +49,7 @@ const FMT = { decimal: String, lowerLetter: alpha, upperLetter: n => alpha(n).to
 const kids2 = (e, n) => [...e.children].filter(c => c.localName === n), drawn2 = x => document.importNode(new DOMParser().parseFromString(x, "text/xml").documentElement, true);
 export class Docx {
   constructor(bytes) {
-    this.files = unzip(bytes);
+    this.files = bytes instanceof Map ? bytes : unzip(bytes);
     const root = this.rels("");
     const main = [...root.values()].find(r => r.type.endsWith("/officeDocument"));
     this.main = main ? main.target.replace(/^\//, "") : "word/document.xml";

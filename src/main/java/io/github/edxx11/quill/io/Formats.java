@@ -67,7 +67,11 @@ public final class Formats {
     }
 
     /** A file that was opened, and the type it turned out to be. */
-    public record Opened(Doc doc, Kind kind, WordExtras extras) {
+    public record Opened(Doc doc, Kind kind, WordExtras extras, boolean repaired) {
+        public Opened(Doc doc, Kind kind, WordExtras extras) {
+            this(doc, kind, extras, false);
+        }
+
         public Opened(Doc doc, Kind kind) {
             this(doc, kind, WordExtras.NONE);
         }
@@ -82,7 +86,29 @@ public final class Formats {
         byte[] data = Files.readAllBytes(file);
         String name = file.getFileName().toString();
         Kind kind = sniff(data, name);
-        return new Opened(read(data, kind), kind, WordExtras.of(data, kind));
+        String n = name.toLowerCase(Locale.ROOT);
+        boolean packed = kind == Kind.DOCX || kind == Kind.ODT || n.endsWith(".docx") || n.endsWith(".odt");
+        try {
+            // a Word or OpenDocument file whose very start is gone looks like text, and very strange text
+            if (packed && kind == Kind.TXT && binary(data)) throw new IOException("This file is too damaged to open.");
+            return new Opened(read(data, kind), kind, WordExtras.of(data, kind));
+        } catch (IOException | RuntimeException e) {
+            // damaged: bring back what can be read of it
+            Doc saved = packed ? Repair.read(data) : null;
+            if (saved == null) {
+                String m = e.getMessage();
+                boolean ours = e instanceof IOException && !(e instanceof java.util.zip.ZipException) && !(e instanceof java.io.EOFException) && m != null && !m.contains("ParseError");
+                if (ours || !packed) throw e;
+                throw new IOException("This file is too damaged to open. If you have a backup or an older version, try that.", e);
+            }
+            return new Opened(saved, n.endsWith(".odt") ? Kind.ODT : Kind.DOCX, WordExtras.NONE, true);
+        }
+    }
+
+    private static boolean binary(byte[] data) {
+        int odd = 0;
+        for (int i = 0; i < Math.min(data.length, 4096); i++) if (data[i] >= 0 && data[i] < 32 && data[i] != '\t' && data[i] != '\n' && data[i] != '\r' && data[i] != '\f') odd++;
+        return odd > 8 && TextIO.decode(data).indexOf('\0') >= 0;
     }
 
     /** Copies a file beside itself as "Report (original).docx", or "(original 2)" if that's taken. */

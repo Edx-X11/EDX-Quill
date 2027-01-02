@@ -296,7 +296,9 @@ public final class WebExport {
 
     static String esc(String s) {
         StringBuilder b = new StringBuilder(s.length() + 16);
-        for (char c : s.toCharArray()) {
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (!DocxWriter.storable(s, i)) continue;
             switch (c) {
                 case '&' -> b.append("&amp;");
                 case '<' -> b.append("&lt;");

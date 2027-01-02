@@ -152,7 +152,7 @@ const at = (e, p, n) => e?.getAttributeNS(NS[p], n) || null, kid = (e, n) => e &
 const pt = s => { const n = parseFloat(s); return !isFinite(n) ? 0 : /cm$/.test(s) ? n * 28.3465 : /mm$/.test(s) ? n * 2.83465 : /in$/.test(s) ? n * 72 : /px$/.test(s) ? n * 0.75 : n; };
 
 export function fromOdt(d, bytes) {
-  const z = unzip(bytes), content = z.get("content.xml"); if (!content) throw new Error("That isn't an OpenDocument text."); if (/spreadsheet|presentation/.test(dec.decode(z.get("mimetype") || new Uint8Array()))) throw new Error("That's a spreadsheet or a presentation. EDX Quill opens text documents.");
+  const z = bytes instanceof Map ? bytes : unzip(bytes), content = z.get("content.xml"); if (!content) throw new Error("That isn't an OpenDocument text."); if (/spreadsheet|presentation/.test(dec.decode(z.get("mimetype") || new Uint8Array()))) throw new Error("That's a spreadsheet or a presentation. EDX Quill opens text documents.");
   const doc = parse(content), sty = z.has("styles.xml") ? parse(z.get("styles.xml")) : null, styles = new Map(), lists = new Map(), lost = new Set();
   for (const x of [sty, doc]) if (x) { for (const s of x.getElementsByTagNameNS(NS.style, "style")) styles.set(at(s, "style", "family") + ":" + at(s, "style", "name"), s); for (const l of x.getElementsByTagNameNS(NS.text, "list-style")) lists.set(at(l, "style", "name"), l); }
   const chain = (f, n) => { const l = []; for (let s = styles.get(f + ":" + n), k = 0; s && k < 20; s = styles.get(f + ":" + at(s, "style", "parent-style-name")), k++) l.unshift(s); return l; };
@@ -274,6 +274,19 @@ export async function toHtml(d, page, title) {
 
 /** Opens a file of any kind that's known. Gives { d, kind, note } with the page filled. */
 export async function openAny(name, bytes, page) {
+  try { return await openSound(name, bytes, page); } catch (e) {
+    // damaged: bring back what can be read of it
+    if (bytes[0] !== 0x50 && !/\.(docx|odt)$/i.test(name)) throw e;
+    const { repair, justWords } = await import("./repair.js"), r = repair(bytes, unzip(Docx.blank)); if (!r) throw e;
+    const s = dec.decode(r.files.get(r.main)), all = justWords(s, r.word), title = ""; let d;
+    const show = async files => { if (r.word) { d = new Docx(files); d.render(page); } else { d = new Docx(Docx.blank); await fresh(d, page, fromOdt(d, files).body); } };
+    try { await show(r.files); } catch { try { await show(r.word ? new Map(unzip(Docx.blank)).set(r.main, r.files.get(r.main)) : new Map([[r.main, r.files.get(r.main)]])); } catch { d = null; } }
+    // the damage can leave everything after it inside something that isn't shown: then the words alone are better
+    const bare = x => x.replace(/\s+/g, "").length; if (!d || bare(all) > 2 * bare(page.textContent)) { d = new Docx(Docx.blank); await fresh(d, page, fromText(d, all)); }
+    if (!page.textContent.trim()) throw e; return { d, kind: r.word ? "docx" : "odt", title, repaired: true };
+  }
+}
+async function openSound(name, bytes, page) {
   const n = name.toLowerCase(), z = bytes[0] === 0x50 && bytes[1] === 0x4b, head = dec.decode(bytes.subarray(0, 600)).replace(/^\ufeff/, "").trimStart();
   if (bytes[0] === 0xd0 && bytes[1] === 0xcf) { const d = new Docx(Docx.blank), { fromDoc } = await import("./doc.js"), r = fromDoc(d, bytes); await fresh(d, page, r.body); if (r.setup) d.setSetup(r.setup); return { d, kind: "doc", title: r.title, lost: r.lost }; }
   if (z) {

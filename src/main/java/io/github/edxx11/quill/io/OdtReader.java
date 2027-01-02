@@ -89,6 +89,11 @@ public final class OdtReader {
         } else {
             for (String n : new String[]{"content.xml", "styles.xml", "meta.xml"}) parts.put(n, data);   // "flat" .fodt: everything in one file
         }
+        return read(parts);
+    }
+
+    /** The document in an .odt file that's already unzipped. */
+    static Doc read(Map<String, byte[]> parts) throws IOException {
         return new OdtReader(parts).read();
     }
 

@@ -94,12 +94,15 @@ async function fresh(t) {
   if (html) { page.replaceChildren(fromHtml(d, html)); page.querySelector("h1") && t !== "Blank" && (() => { const x = page.querySelector("h1"), n = document.createElement("p"), s = d.styleFor("title"); n.dataset.s = s; n.className = "s-" + d.cls(s) + " k-title"; n.append(...x.childNodes); x.replaceWith(n); })(); }
   await show({ d, name: t === "Blank" ? "Document" : t, kind: "docx", id: null, dirty: false, fresh: true }); page.focus(); ed.caret(page.querySelector(BLOCKS));
 }
-async function openOwn(x) { const f = await phone.read({ id: x.id }); const o = await openAny(x.name, f.bytes, $("page")); await show({ ...o, name: x.name, id: x.id, seen: f.when, dirty: false }); }
+async function openOwn(x) { const f = await phone.read({ id: x.id }); const o = await openAny(x.name, f.bytes, $("page")); if (o.repaired) return await showRepaired(o, x.name); await show({ ...o, name: x.name, id: x.id, seen: f.when, dirty: false }); }
+/** A damaged file, as far as it could be read: a new document, so what's left of the old one stays as it was. */
+async function showRepaired(o, name) { await show({ ...o, name: stem(name) + " (repaired)" + (o.kind === "odt" ? ".odt" : ".docx"), id: null, dirty: false }); changed(); }
 async function openAway(x) { let f; try { f = await phone.readUri({ uri: x.uri }); } catch { kept("away", (kept("away") || []).filter(a => a.uri !== x.uri)); home(); throw new Error("That file has moved, or EDX Quill isn't allowed to open it any more. Open it again from your files."); } await take({ ...f, uri: x.uri, name: x.name }); }
 async function openFile() { const f = await phone.open(); if (f?.bytes) await take(f); }
 /** A file from outside: the phone's folders, a cloud app, or another app's share sheet. */
 async function take(f) {
   if (cur && !await leave()) return; const o = await openAny(f.name, f.bytes, $("page"));
+  if (o.repaired) return await showRepaired(o, f.name);
   await show({ ...o, name: f.name, uri: f.uri || null, locked: !!f.locked || !f.uri, id: null, dirty: false });
   if (f.uri && !f.locked && !f.lent) kept("away", [{ uri: f.uri, name: f.name, when: Date.now() }, ...(kept("away") || []).filter(a => a.uri !== f.uri)].slice(0, 20));
 }
@@ -126,8 +129,9 @@ function change(i) {
   c.forEach(x => x.classList.add("on")); e.scrollIntoView({ block: "center" });
 }
 function notice() {
-  const n = $("notice"), ch = Docx.changes($("page")), by = [...new Set(ch.map(c => c[0].dataset.by).filter(Boolean))]; marks = ch.length; n.hidden = cur.calm || !ch.length && !cur.lost?.length; if (n.hidden) return;
+  const n = $("notice"), ch = Docx.changes($("page")), by = [...new Set(ch.map(c => c[0].dataset.by).filter(Boolean))]; marks = ch.length; n.hidden = !cur.repaired && (cur.calm || !ch.length && !cur.lost?.length); if (n.hidden) return;
   const calm = () => { cur.calm = true; n.hidden = true; };
+  if (cur.repaired) { n.replaceChildren(h("div", "This file is damaged, and EDX Quill put back what it could read: some of it may be missing or out of place. This is a new document, and the damaged file is left as it was.", h("div.row", h("button", { onclick: () => { cur.repaired = false; notice(); } }, "OK")))); return; }
   const settle = take => () => { ed.edit(() => Docx.settle($("page"), take)); notice(); toast(take ? "Changes accepted." : "Changes rejected."); };
   n.replaceChildren(ch.length ? h("div", `${ch.length} tracked change${ch.length > 1 ? "s" : ""}${by.length ? " by " + by.slice(0, 2).join(" and ") + (by.length > 2 ? " and others" : "") : ""}.`, h("div.row", h("button", { onclick: settle(true) }, "Accept all"), h("button", { onclick: settle(false) }, "Reject all"), h("button", { onclick: () => change(0) }, "One by one"), h("button", { onclick: calm }, "Keep"))) : h("div", cur.kind === "doc" ? `This old Word file has ${cur.lost.join(" and ")}, which EDX Quill can't show fully. Saving makes a new Word document, and the original stays as it is.` : `This file's ${cur.lost.join(" and ")} can't be kept in an OpenDocument file. The original is safe until you save.`, h("div.row", h("button", { onclick: calm }, "OK"))));
 }

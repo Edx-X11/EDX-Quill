@@ -506,10 +506,16 @@ public final class DocTab extends JPanel {
     }
 
     /** The strip over the page: how many tracked changes there are, and what the file holds that can't be kept. */
+    private boolean repaired;
+
     private void aboutChanges() {
         List<io.github.edxx11.quill.model.Change> l = currentDoc().changes();
         StringBuilder b = new StringBuilder();
         List<Notice.Choice> choices = new ArrayList<>();
+        if (repaired) {
+            b.append("This file is damaged, and EDX Quill put back what it could read: some of it may be missing or out of place. Check it through and save it under a new name. The damaged file is left as it was. ");
+            repaired = false;
+        }
         if (!l.isEmpty()) {
             List<String> people = l.stream().map(io.github.edxx11.quill.model.Change::by).filter(n -> !n.isEmpty()).distinct().toList();
             String by = people.isEmpty() ? "" : " by " + (people.size() > 2 ? people.getFirst() + " and " + (people.size() - 1) + " others" : String.join(" and ", people));
@@ -2121,16 +2127,17 @@ public final class DocTab extends JPanel {
         try {
             Formats.Opened o = Formats.open(p);
             boolean raw = o.kind() == Formats.Kind.JSON && !isQuillJson(p);
-            Path keep = o.kind().writable ? p : null;
+            Path keep = o.kind().writable && !o.repaired() ? p : null;
             show(o.doc(), keep == null ? null : p, o.kind(), raw);
             if (keep != null) extras = o.extras();
+            repaired = o.repaired();
             aboutChanges();
             if (keep == null) {
                 file = null;
                 meta = meta.title().isBlank() ? meta.withTitle(stripExtension(p.getFileName().toString())) : meta;
                 updateTitle();
                 String n = p.getFileName().toString().toLowerCase(Locale.ROOT);
-                state.setText(switch (o.kind()) {
+                state.setText(o.repaired() ? "Repaired: the damaged file is left as it was" : switch (o.kind()) {
                     case CRATE -> "Opened from a crate: Save makes a new .docx";
                     case ZIP -> "Opened from a zip archive: Save makes a new .docx";
                     case HTML -> "Opened a web page: Save makes a .docx copy";
@@ -2138,8 +2145,9 @@ public final class DocTab extends JPanel {
                             : "Opened a Word 97–2003 file: Save makes a .docx copy";
                 });
                 state.setForeground(Theme.MIST);
-                suggested = p.resolveSibling(stripExtension(p.getFileName().toString()) + ".docx");
+                suggested = p.resolveSibling(stripExtension(p.getFileName().toString()) + (o.repaired() ? " (repaired)" : "") + ".docx");
             }
+            if (o.repaired()) dirty = true;   // it exists nowhere else yet
             settings.addRecent(p);
         } catch (IOException | RuntimeException e) {
             error("Couldn't open " + p.getFileName(), e);

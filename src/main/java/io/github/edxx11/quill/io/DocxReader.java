@@ -88,6 +88,11 @@ public final class DocxReader {
         } catch (IllegalArgumentException e) {
             throw new IOException("This isn't a readable .docx file (" + e.getMessage() + ").", e);
         }
+        return read(parts);
+    }
+
+    /** The document in a .docx file that's already unzipped. */
+    static Doc read(Map<String, byte[]> parts) throws IOException {
         byte[] main = parts.get("word/document.xml");
         if (main == null) throw new IOException("This isn't a Word document: there's no word/document.xml inside.");
         DocxReader r = new DocxReader();
@@ -742,7 +747,11 @@ public final class DocxReader {
                     }
                     case "pPr" -> inParaProps = true;
                     case "pStyle" -> {
-                        if (p != null && inParaProps) p.style = styles.getOrDefault(val(x), Style.NORMAL);
+                        if (p != null && inParaProps) {
+                            Style s = styles.get(val(x));
+                            if (s == null && styles.isEmpty()) s = byName(val(x));   // no list of styles: their ids say enough
+                            p.style = s == null ? Style.NORMAL : s;
+                        }
                     }
                     case "outlineLvl" -> {
                         if (p != null && inParaProps && p.style == Style.NORMAL) {

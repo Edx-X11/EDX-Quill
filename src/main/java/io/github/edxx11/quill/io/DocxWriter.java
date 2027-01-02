@@ -588,16 +588,23 @@ public final class DocxWriter {
         StringBuilder sb = new StringBuilder(s.length());
         for (int i = 0; i < s.length(); i++) {
             char c = s.charAt(i);
+            if (!storable(s, i)) continue;
             switch (c) {
                 case '&' -> sb.append("&amp;");
                 case '<' -> sb.append("&lt;");
                 case '>' -> sb.append("&gt;");
-                default -> {
-                    if (c >= 0x20 || c == '\t' || c == '\n' || c == '\r') sb.append(c);
-                }
+                default -> sb.append(c);
             }
         }
         return sb.toString();
+    }
+
+    /** Whether a file can hold the character at {@code i}: not control characters, U+FFFE, U+FFFF or half a surrogate pair. */
+    static boolean storable(CharSequence s, int i) {
+        char c = s.charAt(i);
+        if (Character.isHighSurrogate(c)) return i + 1 < s.length() && Character.isLowSurrogate(s.charAt(i + 1));
+        if (Character.isLowSurrogate(c)) return i > 0 && Character.isHighSurrogate(s.charAt(i - 1));
+        return c >= 0x20 && c < 0xFFFE || c == '\t' || c == '\n' || c == '\r';
     }
 
     static String attr(String s) {

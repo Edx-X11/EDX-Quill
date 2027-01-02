@@ -17,7 +17,9 @@ const DB = [1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385,
 const ORDER = [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15];
 let fixed;
 
-export function inflate(src, size) {
+/** Unpacks one file. With {@code part}, whatever comes out before the damage is given back instead of an error. */
+export function inflate(src, size, part) {
+  if (part) size = Math.min(MOST, src.length * 40 + 65536);
   if (size > MOST) throw new Error("That file unpacks to something enormous, so it wasn't opened.");
   const out = new Uint8Array(size);
   let pos = 0, buf = 0, n = 0, o = 0, last;
@@ -27,7 +29,7 @@ export function inflate(src, size) {
     for (let l = 1; l < 16; l++) { code |= bits(1); const c = h.count[l]; if (code - c < first) return h.out[index + (code - first)]; index += c; first = (first + c) << 1; code <<= 1; }
     throw new Error("The file is damaged.");
   };
-  do {
+  const all = () => { do {
     last = bits(1);
     const type = bits(2);
     if (type === 0) {
@@ -57,12 +59,17 @@ export function inflate(src, size) {
       if (back > o || o + len > size) throw new Error("The file is damaged.");
       while (len--) { out[o] = out[o - back]; o++; }
     }
-  } while (!last);
-  return out.subarray(0, o);
+  } while (!last); };
+  if (!part) { all(); return out.subarray(0, o); }
+  try { all(); part.used = pos; } catch { /* the rest is lost */ }
+  return out.slice(0, o);
 }
 
 /** A zip's files, by name. */
 export function unzip(b) {
+  try { return sound(b); } catch (e) { throw e instanceof RangeError ? new Error("The file is damaged.") : e; }
+}
+function sound(b) {
   const v = new DataView(b.buffer, b.byteOffset, b.byteLength), files = new Map();
   let e = b.length - 22;
   while (e >= 0 && v.getUint32(e, true) !== 0x06054b50) e--;
