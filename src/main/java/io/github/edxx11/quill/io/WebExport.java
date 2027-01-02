@@ -191,12 +191,14 @@ public final class WebExport {
             default -> "p";
         };
         String close = tag.split(" ")[0];
-        String id = linked && p.style().outlineLevel() > 0 && !p.text().isBlank() ? " id=\"h-" + ++headings + "\"" : "";
+        String id = linked && !inCell && p.style().outlineLevel() > 0 && !p.text().isBlank() ? " id=\"h-" + ++headings + "\"" : "";
         b.append('<').append(tag).append(id).append(look(p)).append('>');
         if (p.runs().isEmpty()) b.append("<br>");
         runs(b, p.runs());
         b.append("</").append(close).append(">\n");
     }
+
+    private boolean inCell;
 
     private void table(StringBuilder b, Block.Table t) {
         b.append("<table>\n");
@@ -218,6 +220,13 @@ public final class WebExport {
                 if (m != null && m.cols() > 1) b.append(" colspan=\"").append(m.cols()).append('"');
                 if (m != null && m.rows() > 1) b.append(" rowspan=\"").append(m.rows()).append('"');
                 b.append(fill == null ? "" : " style=\"background-color:#" + fill + "\"").append('>');
+                if (cell.stream().anyMatch(p -> p.style() != Style.NORMAL)) {   // lists, headings and the like, as on the page
+                    inCell = true;
+                    blocks(b.append('\n'), new ArrayList<>(cell));
+                    inCell = false;
+                    b.append("</").append(tag).append('>');
+                    continue;
+                }
                 boolean paras = cell.size() > 1 || !look(cell.getFirst()).isEmpty();
                 for (Block.Para p : cell) {
                     if (paras) b.append("<p").append(look(p)).append('>');

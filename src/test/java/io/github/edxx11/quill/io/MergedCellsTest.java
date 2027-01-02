@@ -2,7 +2,10 @@ package io.github.edxx11.quill.io;
 
 import io.github.edxx11.quill.model.Block;
 import io.github.edxx11.quill.model.Block.Table.Merge;
+import io.github.edxx11.quill.model.Align;
 import io.github.edxx11.quill.model.Doc;
+import io.github.edxx11.quill.model.Run;
+import io.github.edxx11.quill.model.Style;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -69,5 +72,18 @@ class MergedCellsTest {
         Block.Table t = new Block.Table(table(2, 2).rows(), false, List.of(), List.of(), List.of(new Merge(0, 0, 9, 1), new Merge(1, 0, 1, 2), new Merge(-1, 0, 2, 2), new Merge(5, 5, 2, 2), new Merge(0, 1, 1, 1)));
         assertEquals(List.of(new Merge(0, 0, 2, 1)), t.merges());
         assertTrue(t.covered(1, 0) && !t.covered(0, 0) && !t.covered(1, 1));
+    }
+
+    /** Lists, headings and quotes in cells stay what they are, in web pages too. */
+    @Test
+    void cellsHoldMoreThanText() throws Exception {
+        List<Block.Para> cell = List.of(Block.Para.of(Style.HEADING2, "Head"), new Block.Para(Style.BULLET, Align.LEFT, 0, List.of(Run.plain("one"))), new Block.Para(Style.BULLET, Align.LEFT, 1, List.of(Run.plain("two"))),
+                new Block.Para(Style.NUMBERED, Align.LEFT, 0, List.of(Run.plain("three"))), Block.Para.of(Style.QUOTE, "four"), Block.Para.of(Style.NORMAL, "five"));
+        List<Block> body = List.of(Block.Para.of(Style.HEADING1, "Before"), new Block.Table(List.of(List.of(cell, List.of(Block.Para.of(Style.NORMAL, "x"))))), Block.Para.of(Style.HEADING1, "After"));
+        for (Formats.Kind k : new Formats.Kind[]{Formats.Kind.HTML, Formats.Kind.DOCX, Formats.Kind.ODT, Formats.Kind.JSON}) {
+            Path f = tmp.resolve("cells" + k.extension);
+            Formats.save(new Doc(Doc.Meta.DEFAULT, body), f, k);
+            assertEquals(body, Formats.open(f).doc().body(), k.label);
+        }
     }
 }

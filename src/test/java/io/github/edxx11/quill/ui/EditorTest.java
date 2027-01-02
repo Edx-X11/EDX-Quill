@@ -477,6 +477,12 @@ class EditorTest {
     }
 
     @Test
+    void tablesSortNumbersHoweverTheyreWritten() {
+        Object[][] some = {{"1,5", 1.5}, {"1.5", 1.5}, {"1,234", 1234.0}, {"1,234.5", 1234.5}, {"1.234,5", 1234.5}, {"1.234.567", 1234567.0}, {"£12", 12.0}, {"-€3,20", -3.2}, {"3,20 €", 3.2}, {"45 %", 45.0}, {"1 000", 1000.0}, {"ten", null}, {"1.2.3", null}, {"", null}, {"12a", null}, {"NaN", null}};
+        for (Object[] x : some) assertEquals(x[1], Blocks.Table.number((String) x[0]), (String) x[0]);
+    }
+
+    @Test
     void undoGoesBackALongWay() {
         EditorPane e = new EditorPane(new QuillDocument(Theme.Paper.WHITE, 1f, 600));
         for (int i = 0; i < 600; i++) {

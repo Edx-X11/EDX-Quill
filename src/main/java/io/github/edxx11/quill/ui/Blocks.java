@@ -666,7 +666,7 @@ public final class Blocks {
             stopEditing();
             int pos = Math.max(0, Math.min(at, model.getRowCount()));
             model.insertRow(pos, blankRow(model.getColumnCount()));
-            List<List<String>> f = grownFills();
+            List<List<String>> f = grownFills(model.getRowCount() - 1, model.getColumnCount());
             f.add(pos, blankFills(model.getColumnCount()));
             fills = f;
             merges = merges.stream().map(m -> m.row() >= pos ? new Block.Table.Merge(m.row() + 1, m.col(), m.rows(), m.cols())
@@ -856,9 +856,15 @@ public final class Blocks {
             changed();
         }
 
-        private static Double number(String s) {
+        /** 1,234.5 and 1.234,5 and 1,5: with or without a sign for money or per cent. Null if it isn't a number. */
+        static Double number(String s) {
+            String n = s.replaceAll("[\\s\\u00A0\\u202F]", "").replace('−', '-').replaceAll("^(-?)[£$€]", "$1").replaceAll("[€%]$", "");
+            if (!n.matches("-?[0-9.,]*[0-9]")) return null;
+            if (n.matches("-?\\d{1,3}(,\\d{3})+(\\.\\d+)?")) n = n.replace(",", "");
+            else if (n.matches("-?\\d{1,3}(\\.\\d{3})+,\\d+|-?\\d{1,3}(\\.\\d{3}){2,}")) n = n.replace(".", "").replace(',', '.');
+            else n = n.replace(',', '.');
             try {
-                return Double.valueOf(s.replaceAll("^[£$€]", "").replaceAll("%$", "").replace(",", "").strip());
+                return Double.valueOf(n);
             } catch (NumberFormatException e) {
                 return null;
             }

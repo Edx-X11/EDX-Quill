@@ -96,7 +96,7 @@ public sealed interface Block permits Block.Para, Block.Table, Block.PageBreak, 
             }
             rows = List.copyOf(copy);
             widths = shares(widths, cols);
-            fills = tidy(fills);
+            fills = tidy(fills == null || fills.size() <= rows.size() ? fills : fills.subList(0, rows.size()));
         }
 
         public Table(List<List<List<Para>>> rows) {
