@@ -305,7 +305,7 @@ public final class Blocks {
         private final Runnable onChange;
         private final EditorPane painter = cellPane();
         private final EditorPane typing = cellPane();
-        private final Map<Object, Integer> heights = new IdentityHashMap<>();
+        private final Map<Object, int[]> heights = new IdentityHashMap<>();
         private boolean header;
         /** Column shares of the width, or empty for equal columns. */
         private List<Float> widths = List.of();
@@ -1003,11 +1003,12 @@ public final class Blocks {
         @Override
         public void restyle(Theme.Paper paper, float zoom, int width) {
             boolean look = paper != this.paper || zoom != this.zoom || width != this.width;
+            // a long table is slow to measure: only what changed is measured again
+            if (paper != this.paper || zoom != this.zoom || heights.size() > 3 * model.getRowCount() * model.getColumnCount()) heights.clear();
             this.paper = paper;
             this.zoom = zoom;
             this.width = width;
             if (look && grid.isEditing()) stopEditing();
-            heights.clear();
             grid.setBackground(paper.page);
             grid.setForeground(paper.text);
             grid.setGridColor(paper.rule);
@@ -1058,11 +1059,12 @@ public final class Blocks {
                 return tall(typing, wide(r, c) - 1);
             }
             Object v = model.getValueAt(r, c);
-            Integer known = heights.get(v);
-            if (known != null) return known;
+            int w = wide(r, c);
+            int[] known = heights.get(v);   // {at this width, this tall}
+            if (known != null && known[0] == w) return known[1];
             load(painter, r, c);
-            int h = tall(painter, wide(r, c) - 1);
-            heights.put(v, h);
+            int h = tall(painter, w - 1);
+            heights.put(v, new int[]{w, h});
             return h;
         }
 

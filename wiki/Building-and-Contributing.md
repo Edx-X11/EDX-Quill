@@ -28,7 +28,7 @@ EDX Quill has no runtime dependencies: it uses only the JDK (Swing for the windo
 
 - round trips through every format, including a document with every feature;
 - real files written by python-docx and LibreOffice (`.docx`, Word 97 `.doc`, RTF saved as `.doc`), which must read the same;
-- 600 deliberately damaged files, which must fail with a clear message, never a crash or a hang;
+- 600 deliberately damaged files, which must fail with a clear message, never a crash or a hang, and cut-off or patched Word and OpenDocument files, which must be repaired (`Repair`, and `mobile/web/repair.js` on phones: change both);
 - the editor itself: typing, Markdown shortcuts, lists, marks, links, tables, undo and paste.
 
 ## Releases

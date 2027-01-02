@@ -7,6 +7,7 @@ Every change to `main` becomes a release: the full list, with downloads, is on t
 - **Undo** goes back 1,000 steps instead of 100.
 - **Damaged files are repaired**: a Word or OpenDocument file that was cut short or has a bad patch in it opens with everything that can still be read, on computers and phones. It opens as a new document, so the damaged one is left as it was.
 - Invisible characters that made a saved Word file impossible to open again are left out.
+- **Long tables** are quick to work in: leaving a cell, undo and adding rows no longer wait for the whole table to be measured again.
 - **Tables** sort numbers however they're written (`1,5`, `1.234,50 €`, `12%`), and lists, headings and quotes inside cells are kept in web pages.
 - **OpenDocument files** keep the kind of paragraph and the comments in deletions that are still tracked, so turning one down brings a heading back as a heading.
 - **Copy, cut and paste work again**, from the menu and the keyboard. They did nothing in earlier versions.
